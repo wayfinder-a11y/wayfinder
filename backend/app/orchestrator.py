@@ -390,8 +390,12 @@ class WayfinderSessionController:
             if payload.auto_heal and (before_status != "completed" or len(last_probe.issues) > 0):
                 await self._set_phase(
                     PhaseId.HEAL,
-                    f"Diagnosing {len(last_probe.issues)} DOM finding{'s' if len(last_probe.issues) != 1 else ''} with Gemini 4 Neon…",
+                    f"Diagnosing {len(last_probe.issues)} DOM finding{'s' if len(last_probe.issues) != 1 else ''} & testing live Tab order…",
                 )
+                try:
+                    last_probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=12)
+                except Exception:
+                    pass
                 failing_jpeg = await browser.capture_jpeg(quality=70)
                 self._before_wipe_b64 = base64.b64encode(failing_jpeg).decode("ascii")
 

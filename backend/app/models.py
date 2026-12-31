@@ -72,6 +72,16 @@ class DOMProbeIssue(BaseModel):
     text: str = ""
 
 
+class KeyboardAuditSummary(BaseModel):
+    tab_stops_visited: int = 0
+    tab_order_selectors: list[str] = Field(default_factory=list)
+    focus_trap_detected: bool = False
+    trap_selectors: list[str] = Field(default_factory=list)
+    invisible_focus_selectors: list[str] = Field(default_factory=list)
+    skipped_clickable_selectors: list[str] = Field(default_factory=list)
+    duration_ms: int = 0
+
+
 class DOMProbeFacts(BaseModel):
     url: str = ""
     title: str = ""
@@ -86,6 +96,7 @@ class DOMProbeFacts(BaseModel):
     compact_html: str = ""
     visible_text_excerpt: str = ""
     issues: list[DOMProbeIssue] = Field(default_factory=list)
+    keyboard_audit: KeyboardAuditSummary | None = None
     is_bot_challenge: bool = False
     bot_challenge_reason: str = ""
 

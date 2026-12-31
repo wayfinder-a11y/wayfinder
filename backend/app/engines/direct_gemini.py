@@ -616,6 +616,15 @@ class DirectGeminiEngine:
             trace_lines.append(f"Step {s.step_number} ({s.action_summary}): {s.monologue}{slip}{dec}")
 
         issues_json = json.dumps([i.model_dump() for i in probe.issues], indent=2)
+        kb_block = ""
+        if probe.keyboard_audit:
+            ka = probe.keyboard_audit
+            kb_block = (
+                f"\n### Empirical Keyboard Tab Audit ({ka.tab_stops_visited} Tab presses, {ka.duration_ms}ms)\n"
+                f"- Focus trap detected: {ka.focus_trap_detected} {ka.trap_selectors or ''}\n"
+                f"- Invisible focus ring controls: {ka.invisible_focus_selectors or 'none'}\n"
+                f"- Skipped custom clickable controls: {ka.skipped_clickable_selectors or 'none'}\n"
+            )
         retry_note = f"\nPREVIOUS PATCH HAD A JS ERROR — FIX IT: {retry_error}\n" if retry_error else ""
 
         prompt = f"""You are a principal web accessibility engineer (WCAG 2.2 AA/AAA + Modern Web Guidance).
@@ -627,7 +636,7 @@ and encountered accessibility barriers.
 
 ### Deterministic DOM Probe Findings (with real CSS selectors on the page)
 {issues_json}
-
+{kb_block}
 ### Current Accessibility Tree
 {probe.aria_snapshot}
 

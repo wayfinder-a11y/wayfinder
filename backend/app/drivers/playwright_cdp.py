@@ -3,13 +3,14 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import socket
+import time
 from typing import Any
 from urllib.parse import urlparse
 
 from playwright.async_api import Browser, BrowserContext, CDPSession, Page, Playwright, async_playwright
 
 from app.config import settings
-from app.models import DOMProbeFacts, DOMProbeIssue, PersonaId, Point, Rect
+from app.models import DOMProbeFacts, DOMProbeIssue, KeyboardAuditSummary, PersonaId, Point, Rect
 from app.personas import apply_motor_tremor
 from app.protocols.browser import FrameCallback
 
@@ -630,6 +631,130 @@ class PlaywrightCDPSession:
             issues=issues,
             is_bot_challenge=bool(raw.get("is_bot_challenge", False)),
             bot_challenge_reason=raw.get("bot_challenge_reason", ""),
+        )
+
+    async def audit_keyboard_navigation(self, max_tabs: int = 12) -> KeyboardAuditSummary:
+        """Empirically Tab through visible controls to detect real focus traps, invisible focus rings, and skipped clickables."""
+        t0 = time.perf_counter()
+        prev_active_info = await self._page.evaluate(
+            """() => {
+              const el = document.activeElement;
+              if (el && el !== document.body && !el.getAttribute("data-wf-prev-focus")) {
+                el.setAttribute("data-wf-prev-focus", "1");
+                return true;
+              }
+              return false;
+            }"""
+        )
+
+        # Gather visible custom clickable controls that should be keyboard-reachable
+        candidates = await self._page.evaluate(
+            """() => {
+              const vw = window.innerWidth || 1280;
+              const vh = window.innerHeight || 800;
+              const out = [];
+              const els = Array.from(document.querySelectorAll(
+                "button, a[href], input, select, textarea, [onclick], [role='button'], [role='switch'], [role='menuitem'], .x-btn, .pay-btn, .toggle, .menu-trigger, .menu-item"
+              )).slice(0, 120);
+              let idx = 1;
+              for (const el of els) {
+                const st = getComputedStyle(el);
+                if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) continue;
+                const r = el.getBoundingClientRect();
+                if (r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.right <= 0 || r.top >= vh || r.left >= vw) continue;
+                if (el.disabled) continue;
+                if (!el.getAttribute("data-wf-id")) el.setAttribute("data-wf-id", `wf-kb-${idx++}`);
+                const sel = el.id ? `#${CSS.escape(el.id)}` : `[data-wf-id="${el.getAttribute("data-wf-id")}"]`;
+                const tag = el.tagName.toLowerCase();
+                const isNative = ["a", "button", "input", "select", "textarea"].includes(tag);
+                const hasPointer = el.hasAttribute("onclick") || typeof el.onclick === "function" || st.cursor === "pointer";
+                out.push({ selector: sel, isCustomClickable: !isNative && hasPointer, tag });
+              }
+              return out;
+            }"""
+        )
+
+        # Start from document body cleanly
+        await self._page.evaluate("() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); window.scrollTo(0, 0); }")
+
+        visited: list[str] = []
+        invisible_focus: list[str] = []
+        seen_invisible: set[str] = set()
+        trap_detected = False
+        trap_selectors: list[str] = []
+        consecutive_same = 0
+
+        for _ in range(max_tabs):
+            await self._page.keyboard.press("Tab")
+            await asyncio.sleep(0.025)
+            info = await self._page.evaluate(
+                """() => {
+                  const el = document.activeElement;
+                  if (!el || el === document.body || el === document.documentElement) {
+                    return { isBody: true, selector: "body", visibleFocus: true };
+                  }
+                  if (!el.getAttribute("data-wf-id")) el.setAttribute("data-wf-id", `wf-kb-a-${Math.random().toString(36).slice(2,7)}`);
+                  const sel = el.id ? `#${CSS.escape(el.id)}` : `[data-wf-id="${el.getAttribute("data-wf-id")}"]`;
+                  const st = getComputedStyle(el);
+                  const hasOutline = st.outlineStyle !== "none" && parseFloat(st.outlineWidth || "0") > 0;
+                  const hasShadow = st.boxShadow && st.boxShadow !== "none";
+                  return { isBody: false, selector: sel, visibleFocus: Boolean(hasOutline || hasShadow) };
+                }"""
+            )
+            sel = str(info.get("selector", "body"))
+            if visited and sel == visited[-1] and not info.get("isBody"):
+                consecutive_same += 1
+            else:
+                consecutive_same = 0
+            visited.append(sel)
+
+            if not info.get("isBody") and not info.get("visibleFocus") and sel not in seen_invisible:
+                seen_invisible.add(sel)
+                invisible_focus.append(sel)
+
+            # Real focus trap check: stuck on 1 element (2+ repeats) OR tight 2-element loop across last 4 presses
+            if consecutive_same >= 2:
+                trap_detected = True
+                trap_selectors = [sel]
+                break
+            if len(visited) >= 4:
+                tail = visited[-4:]
+                uniq = set(tail)
+                if "body" not in uniq and len(uniq) <= 2:
+                    trap_detected = True
+                    trap_selectors = sorted(uniq)
+                    break
+
+        visited_set = set(visited)
+        skipped_clickables: list[str] = []
+        for c in candidates:
+            csel = c["selector"]
+            if c["isCustomClickable"] and csel not in visited_set and csel not in skipped_clickables:
+                skipped_clickables.append(csel)
+        skipped_clickables = skipped_clickables[:12]
+
+        # Restore previous focus cleanly without side effects
+        if prev_active_info:
+            await self._page.evaluate(
+                """() => {
+                  const prev = document.querySelector("[data-wf-prev-focus='1']");
+                  if (prev) {
+                    prev.removeAttribute("data-wf-prev-focus");
+                    try { prev.focus(); } catch (_) {}
+                  }
+                }"""
+            )
+        else:
+            await self._page.evaluate("() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }")
+
+        return KeyboardAuditSummary(
+            tab_stops_visited=len(visited),
+            tab_order_selectors=visited,
+            focus_trap_detected=trap_detected,
+            trap_selectors=trap_selectors,
+            invisible_focus_selectors=invisible_focus[:12],
+            skipped_clickable_selectors=skipped_clickables,
+            duration_ms=int((time.perf_counter() - t0) * 1000),
         )
 
     def _denorm_x(self, x: float) -> int:

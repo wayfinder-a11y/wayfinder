@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Awaitable, Callable, Protocol
 
-from app.models import DOMProbeFacts, PersonaId, Point, Rect
+from app.models import DOMProbeFacts, KeyboardAuditSummary, PersonaId, Point, Rect
 
 FrameCallback = Callable[[str, int, int], Awaitable[None]]
 
@@ -19,6 +19,8 @@ class BrowserSession(Protocol):
     async def capture_jpeg(self, quality: int = 72) -> bytes: ...
 
     async def probe_dom(self) -> DOMProbeFacts: ...
+
+    async def audit_keyboard_navigation(self, max_tabs: int = 12) -> KeyboardAuditSummary: ...
 
     async def execute_computer_use(
         self,

@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+from playwright.async_api import async_playwright
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app.config import DEMOS_DIR
+from app.drivers.playwright_cdp import PlaywrightCDPSession
+
+
+ACCESSIBLE_HTML = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Keyboard Accessible Page</title>
+  <style>
+    button, a { display: inline-block; margin: 12px; padding: 10px 16px; }
+    button:focus-visible, a:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Demo</h1>
+    <button id="b1" type="button">One</button>
+    <a id="l1" href="#next">Two</a>
+    <button id="b2" type="button">Three</button>
+  </main>
+</body>
+</html>"""
+
+
+@pytest.mark.asyncio
+async def test_keyboard_audit_detects_real_nimbus_cookie_trap_and_skipped_controls():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        ctx = await browser.new_context(viewport={"width": 1280, "height": 800})
+        page = await ctx.new_page()
+        await page.set_content((DEMOS_DIR / "saas_billing.html").read_text(encoding="utf-8"))
+        sess = PlaywrightCDPSession(ctx, page)
+        audit = await sess.audit_keyboard_navigation(max_tabs=12)
+        await ctx.close()
+        await browser.close()
+
+    assert audit.focus_trap_detected is True, audit
+    assert "#cookie-prefs" in audit.trap_selectors or "#cookie-accept" in audit.trap_selectors, audit
+    assert len(audit.invisible_focus_selectors) >= 1, audit
+    assert len(audit.skipped_clickable_selectors) >= 1, audit
+    assert audit.duration_ms < 2500, audit
+
+
+@pytest.mark.asyncio
+async def test_keyboard_audit_detects_checkout_and_civic_barriers():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        for demo, expect_skipped in [("checkout.html", True), ("civic_portal.html", False)]:
+            ctx = await browser.new_context(viewport={"width": 1280, "height": 800})
+            page = await ctx.new_page()
+            await page.set_content((DEMOS_DIR / demo).read_text(encoding="utf-8"))
+            sess = PlaywrightCDPSession(ctx, page)
+            audit = await sess.audit_keyboard_navigation(max_tabs=12)
+            await ctx.close()
+
+            assert audit.tab_stops_visited >= 1, (demo, audit)
+            assert len(audit.invisible_focus_selectors) >= 1, (demo, audit)
+            if expect_skipped:
+                assert len(audit.skipped_clickable_selectors) >= 1, (demo, audit)
+            assert audit.duration_ms < 2500, (demo, audit)
+        await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_keyboard_audit_clean_on_accessible_page():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        ctx = await browser.new_context(viewport={"width": 1280, "height": 800})
+        page = await ctx.new_page()
+        await page.set_content(ACCESSIBLE_HTML)
+        sess = PlaywrightCDPSession(ctx, page)
+        audit = await sess.audit_keyboard_navigation(max_tabs=8)
+        await ctx.close()
+        await browser.close()
+
+    assert audit.focus_trap_detected is False, audit
+    assert audit.invisible_focus_selectors == [], audit
+    assert audit.skipped_clickable_selectors == [], audit
+    assert "#b1" in audit.tab_order_selectors and "#b2" in audit.tab_order_selectors, audit
