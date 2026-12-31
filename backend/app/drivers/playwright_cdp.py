@@ -173,27 +173,33 @@ DOM_PROBE_SCRIPT = r"""
 
   // Tag visible notable elements deterministically
   let counter = 1;
-  const all = Array.from(document.querySelectorAll("a, button, input, select, textarea, [role], [onclick], [tabindex], .x-btn, .pay-btn, .toggle, .menu-trigger, .menu-item, .day-cell, .subtle-hint, .promo-fineprint, .panel-sub, .promo-overlay, .cookie-banner"));
+  const all = Array.from(document.querySelectorAll("a, button, input, select, textarea, [role], [onclick], [tabindex], .x-btn, .pay-btn, .toggle, .menu-trigger, .menu-item, .day-cell, .subtle-hint, .promo-fineprint, .panel-sub, .promo-overlay, .cookie-banner")).slice(0, 320);
   const issues = [];
   const seenIssueKeys = new Set();
+  const kindCounts = Object.create(null);
+  const MAX_ISSUES = 45;
+  const MAX_PER_KIND = 8;
 
   function addIssue(el, kind, detail) {
-    if (!el.getAttribute("data-wf-id")) {
-      el.setAttribute("data-wf-id", `wf-${counter++}`);
+    const target = el && el.nodeType === 1 ? el : document.body;
+    if (!target.getAttribute("data-wf-id")) {
+      target.setAttribute("data-wf-id", `wf-${counter++}`);
     }
-    const wfId = el.getAttribute("data-wf-id");
+    const wfId = target.getAttribute("data-wf-id");
     const key = `${wfId}:${kind}`;
-    if (seenIssueKeys.has(key) || issues.length >= 28) return;
+    if (seenIssueKeys.has(key) || issues.length >= MAX_ISSUES) return;
+    if ((kindCounts[kind] || 0) >= MAX_PER_KIND) return;
     seenIssueKeys.add(key);
-    const r = el.getBoundingClientRect();
+    kindCounts[kind] = (kindCounts[kind] || 0) + 1;
+    const r = target.getBoundingClientRect();
     issues.push({
       wf_id: wfId,
-      selector: selectorFor(el),
-      tag: el.tagName.toLowerCase(),
+      selector: selectorFor(target),
+      tag: target.tagName.toLowerCase(),
       kind,
       detail,
       rect: toRect(r),
-      text: (el.innerText || el.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 60),
+      text: (target.innerText || target.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 60),
     });
   }
 
@@ -226,8 +232,9 @@ DOM_PROBE_SCRIPT = r"""
       }
     }
 
-    // 3. Undersized hit target (<24x24px)
-    if ((isNativeInteractive || hasClick) && (r.width < 24 || r.height < 24) && !el.classList.contains("promo-overlay")) {
+    // 3. Undersized hit target (<24x24px) — WCAG 2.5.8 exempts inline links inside prose sentences
+    const isInlineProseLink = tag === "a" && st.display === "inline" && Boolean(el.closest("p, li, dd, td, blockquote"));
+    if ((isNativeInteractive || hasClick) && !isInlineProseLink && (r.width < 24 || r.height < 24) && !el.classList.contains("promo-overlay")) {
       addIssue(el, "tiny_target", `Target ${selectorFor(el)} is ${Math.round(r.width)}×${Math.round(r.height)}px, below 24×24px minimum (WCAG 2.5.8).`);
     }
 
@@ -250,7 +257,7 @@ DOM_PROBE_SCRIPT = r"""
       }
     }
 
-    // 6. Explicitly suppressed focus outline (heuristic on non-input/custom clickable controls or focused el)
+    // 6. Explicitly suppressed focus outline on focused control
     if ((isNativeInteractive || hasClick) && (st.outlineStyle === "none" || parseFloat(st.outlineWidth) === 0) && st.boxShadow === "none") {
       if (document.activeElement === el) {
         addIssue(el, "focus_outline_hidden", `Focused control ${selectorFor(el)} hides its visible focus ring (WCAG 2.4.7).`);
@@ -259,7 +266,7 @@ DOM_PROBE_SCRIPT = r"""
   }
 
   // 7. Missing image alt text (WCAG 1.1.1)
-  for (const img of Array.from(document.querySelectorAll("img"))) {
+  for (const img of Array.from(document.querySelectorAll("img")).slice(0, 120)) {
     if (!isVisible(img)) continue;
     const r = img.getBoundingClientRect();
     if (r.width < 24 || r.height < 24) continue;
@@ -272,6 +279,182 @@ DOM_PROBE_SCRIPT = r"""
   // 8. Missing <main> landmark (WCAG 1.3.1 / 2.4.1)
   if (!document.querySelector("main, [role='main']")) {
     addIssue(document.body, "missing_landmark", "Page is missing a semantic <main> or role='main' landmark (WCAG 1.3.1 / 2.4.1).");
+  }
+
+  // 9. Missing <html lang> or <title> (WCAG 3.1.1 / 2.4.2)
+  const docLang = (document.documentElement.getAttribute("lang") || "").trim();
+  const docTitle = (document.title || "").trim();
+  if (!docLang) {
+    addIssue(document.documentElement, "missing_lang_or_title", "Document <html> is missing a valid lang attribute (WCAG 3.1.1).");
+  }
+  if (!docTitle) {
+    addIssue(document.body, "missing_lang_or_title", "Document is missing a descriptive <title> element (WCAG 2.4.2).");
+  }
+
+  // 10. Heading hierarchy (missing h1 or skipped levels e.g. h1 -> h3) (WCAG 1.3.1 / 2.4.6)
+  const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).filter((h) => isVisible(h));
+  if (headings.length > 0) {
+    const hasH1 = headings.some((h) => h.tagName.toLowerCase() === "h1");
+    if (!hasH1) {
+      addIssue(headings[0], "heading_hierarchy", `Page has ${headings.length} heading(s) starting at <${headings[0].tagName.toLowerCase()}> but no visible <h1> (WCAG 1.3.1 / 2.4.6).`);
+    }
+    let prevLvl = 0;
+    for (const h of headings) {
+      const lvl = parseInt(h.tagName[1], 10);
+      if (prevLvl > 0 && lvl > prevLvl + 1) {
+        addIssue(h, "heading_hierarchy", `Heading jumps from <h${prevLvl}> directly to <h${lvl}> (${selectorFor(h)}) (WCAG 1.3.1 / 2.4.6).`);
+      }
+      prevLvl = lvl;
+    }
+  }
+
+  // 11. Duplicate non-empty IDs (WCAG 4.1.2)
+  const idMap = new Map();
+  for (const el of Array.from(document.querySelectorAll("[id]")).slice(0, 600)) {
+    const idVal = (el.id || "").trim();
+    if (!idVal) continue;
+    idMap.set(idVal, (idMap.get(idVal) || 0) + 1);
+  }
+  for (const [idVal, count] of idMap.entries()) {
+    if (count > 1) {
+      const first = document.getElementById(idVal);
+      addIssue(first || document.body, "duplicate_id", `Duplicate id="${idVal}" appears ${count} times, breaking labels and ARIA references (WCAG 4.1.2).`);
+    }
+  }
+
+  // 12. Broken aria-labelledby, aria-describedby, or label[for] references (WCAG 4.1.2)
+  for (const el of Array.from(document.querySelectorAll("[aria-labelledby], [aria-describedby]")).slice(0, 200)) {
+    for (const attr of ["aria-labelledby", "aria-describedby"]) {
+      const rawRef = (el.getAttribute(attr) || "").trim();
+      if (!rawRef) continue;
+      const missing = rawRef.split(/\s+/).filter((rid) => rid && !document.getElementById(rid));
+      if (missing.length > 0) {
+        addIssue(el, "broken_aria_ref", `${selectorFor(el)} ${attr} references missing ID(s): ${missing.join(", ")} (WCAG 4.1.2).`);
+      }
+    }
+  }
+  for (const lbl of Array.from(document.querySelectorAll("label[for]")).slice(0, 120)) {
+    const targetId = (lbl.getAttribute("for") || "").trim();
+    if (targetId && !document.getElementById(targetId)) {
+      addIssue(lbl, "broken_aria_ref", `<label for="${targetId}"> points to a nonexistent element ID (WCAG 4.1.2 / 3.3.2).`);
+    }
+  }
+
+  // 13. Color-only indicator (prose links without underline/border & <3:1 vs parent text, or bare status dots) (WCAG 1.4.1)
+  for (const a of Array.from(document.querySelectorAll("p a, li a")).slice(0, 100)) {
+    if (!isVisible(a) || !a.parentElement) continue;
+    const ast = getComputedStyle(a);
+    const pst = getComputedStyle(a.parentElement);
+    const hasUnderline = ast.textDecorationLine.includes("underline") || parseFloat(ast.borderBottomWidth) >= 1;
+    if (!hasUnderline) {
+      const fg = parseRGB(ast.color);
+      const pfg = parseRGB(pst.color);
+      if (fg && pfg && contrastRatio(fg, pfg) < 3.0) {
+        addIssue(a, "color_only_indicator", `Inline link "${(a.innerText || "").trim().slice(0, 32)}" relies on color alone (<3:1 contrast vs surrounding text, no underline) (WCAG 1.4.1).`);
+      }
+    }
+  }
+  for (const dot of Array.from(document.querySelectorAll(".legend-dot, .status-dot, [data-status-color]")).slice(0, 40)) {
+    if (!isVisible(dot)) continue;
+    const dt = (dot.innerText || dot.textContent || "").trim();
+    const hasSvg = Boolean(dot.querySelector("svg"));
+    if (!dt && !hasSvg) {
+      addIssue(dot, "color_only_indicator", `Status indicator ${selectorFor(dot)} appears color-only with no text symbol or icon (WCAG 1.4.1).`);
+    }
+  }
+
+  // 14. Uncaptioned or unmuted autoplay media (WCAG 1.2.2 / 1.4.2)
+  for (const vid of Array.from(document.querySelectorAll("video")).slice(0, 20)) {
+    if (!isVisible(vid)) continue;
+    const hasTrack = Boolean(vid.querySelector('track[kind="captions"], track[kind="subtitles"]'));
+    if (!hasTrack) {
+      addIssue(vid, "uncaptioned_media", `<video> (${selectorFor(vid)}) lacks a <track kind="captions"> or subtitles track (WCAG 1.2.2).`);
+    }
+    if (vid.hasAttribute("autoplay") && !vid.hasAttribute("muted") && !vid.muted) {
+      addIssue(vid, "uncaptioned_media", `<video> (${selectorFor(vid)}) autoplays without muted attribute (WCAG 1.4.2).`);
+    }
+  }
+  for (const aud of Array.from(document.querySelectorAll("audio")).slice(0, 20)) {
+    if (aud.hasAttribute("autoplay") && !aud.hasAttribute("muted") && !aud.muted) {
+      addIssue(aud, "uncaptioned_media", `<audio> (${selectorFor(aud)}) autoplays without muted attribute (WCAG 1.4.2).`);
+    } else if (!aud.hasAttribute("controls")) {
+      addIssue(aud, "uncaptioned_media", `<audio> (${selectorFor(aud)}) lacks visible user controls (WCAG 1.4.2 / 2.1.1).`);
+    }
+  }
+
+  // 15. Uncontrolled motion (<marquee>/<blink> or infinite CSS animations) (WCAG 2.3.1 / 2.3.3)
+  for (const m of Array.from(document.querySelectorAll("marquee, blink")).slice(0, 10)) {
+    if (isVisible(m)) {
+      addIssue(m, "uncontrolled_motion", `Deprecated <${m.tagName.toLowerCase()}> creates unstoppable moving content (WCAG 2.2.2 / 2.3.1).`);
+    }
+  }
+  for (const el of Array.from(document.querySelectorAll("body *")).slice(0, 280)) {
+    if (!isVisible(el)) continue;
+    const st = getComputedStyle(el);
+    if (
+      st.animationName &&
+      st.animationName !== "none" &&
+      st.animationIterationCount === "infinite" &&
+      st.animationPlayState !== "paused" &&
+      parseFloat(st.animationDuration || "0") > 0
+    ) {
+      addIssue(el, "uncontrolled_motion", `Element ${selectorFor(el)} runs infinite animation "${st.animationName}" (${st.animationDuration}) without pause control (WCAG 2.2.2 / 2.3.3).`);
+    }
+  }
+
+  // 16. Reflow overflow & zoom lock (WCAG 1.4.4 / 1.4.10)
+  const vpMeta = document.querySelector('meta[name="viewport"]');
+  if (vpMeta) {
+    const content = (vpMeta.getAttribute("content") || "").toLowerCase();
+    if (/user-scalable\s*=\s*(no|0)/.test(content) || /maximum-scale\s*=\s*1(\.0+)?(\b|,|$)/.test(content)) {
+      addIssue(document.documentElement, "reflow_or_zoom_lock", `Viewport meta disables pinch-to-zoom ("${content.slice(0, 80)}") (WCAG 1.4.4).`);
+    }
+  }
+  if (document.documentElement.scrollWidth > window.innerWidth + 4) {
+    addIssue(
+      document.documentElement,
+      "reflow_or_zoom_lock",
+      `Horizontal overflow detected: scrollWidth=${document.documentElement.scrollWidth}px exceeds viewport=${window.innerWidth}px (WCAG 1.4.10).`,
+    );
+  }
+
+  // 17. Hover-only reveal CSS rules missing :focus / :focus-within (WCAG 1.4.13 / 2.1.1)
+  const hoverSelectors = [];
+  const focusSelectors = [];
+  for (const sheet of Array.from(document.styleSheets).slice(0, 12)) {
+    let rules;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue;
+    }
+    if (!rules) continue;
+    for (const rule of Array.from(rules).slice(0, 200)) {
+      if (!rule.selectorText || !rule.style) continue;
+      const sel = rule.selectorText;
+      const reveals =
+        (rule.style.display && rule.style.display !== "none") ||
+        rule.style.visibility === "visible" ||
+        (rule.style.opacity && parseFloat(rule.style.opacity) > 0);
+      if (!reveals) continue;
+      if (sel.includes(":focus")) {
+        focusSelectors.push(sel);
+      } else if (sel.includes(":hover")) {
+        hoverSelectors.push(sel);
+      }
+    }
+  }
+  for (const hsel of hoverSelectors.slice(0, 8)) {
+    const base = hsel.split(":hover")[0].trim();
+    const hasFocusPair = focusSelectors.some((fs) => base && fs.includes(base));
+    if (!hasFocusPair && !hsel.includes(":focus")) {
+      const sampleEl = (() => { try { return document.querySelector(base); } catch { return null; } })();
+      addIssue(
+        sampleEl || document.body,
+        "hover_only_content",
+        `CSS rule "${hsel.slice(0, 70)}" reveals content on :hover without a matching :focus/:focus-within rule (WCAG 1.4.13 / 2.1.1).`,
+      );
+    }
   }
 
   // Active element telemetry

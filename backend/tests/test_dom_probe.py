@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import sys
+import time
+from pathlib import Path
+
+import pytest
+from playwright.async_api import async_playwright
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app.drivers.playwright_cdp import DOM_PROBE_SCRIPT
+
+
+BROKEN_FIXTURE = """<!doctype html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <style>
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .ticker { animation: spin 2s linear infinite; width: 40px; height: 40px; background: #1d4ed8; }
+    .menu .panel { display: none; }
+    .menu:hover .panel { display: block; }
+    p { color: #111827; }
+    p a { color: #1d4ed8; text-decoration: none; }
+    .legend-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #16a34a; }
+    .wide { width: 1600px; height: 20px; }
+  </style>
+</head>
+<body>
+  <h1>Heading One</h1>
+  <h3>Skipped Heading Three</h3>
+  <div id="dup">First</div>
+  <div id="dup">Second</div>
+  <label for="ghost-input">Orphan label</label>
+  <button aria-labelledby="missing-aria-id">Save</button>
+  <p>Read our <a href="/terms">terms</a> here.</p>
+  <span class="legend-dot"></span>
+  <video autoplay width="200" height="100"></video>
+  <div class="ticker"></div>
+  <div class="menu"><span>Menu</span><div class="panel">Item</div></div>
+  <div class="wide">Wide content</div>
+</body>
+</html>"""
+
+ACCESSIBLE_FIXTURE = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Accessible Reference Page</title>
+  <style>
+    body { font-family: sans-serif; background: #ffffff; color: #111827; margin: 0; padding: 20px; }
+    p a { color: #1d4ed8; text-decoration: underline; }
+    .menu .panel { display: none; }
+    .menu:hover .panel, .menu:focus-within .panel { display: block; }
+    button, input { min-width: 44px; min-height: 44px; padding: 8px 12px; }
+    button { background: #1d4ed8; color: #ffffff; border: 0; }
+    button:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Welcome</h1>
+    <h2 id="details-heading">Order Details</h2>
+    <p>Read our <a href="/terms">terms of service</a> before submitting.</p>
+    <label for="email">Email address</label>
+    <input id="email" type="email" />
+    <button type="button" aria-labelledby="details-heading">Submit</button>
+    <div class="menu"><button type="button">Options</button><div class="panel"><a href="/a">A</a></div></div>
+  </main>
+</body>
+</html>"""
+
+
+@pytest.mark.asyncio
+async def test_dom_probe_catches_all_nine_new_wcag_rules():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await browser.new_page(viewport={"width": 1280, "height": 800})
+        await page.set_content(BROKEN_FIXTURE)
+        t0 = time.perf_counter()
+        res = await page.evaluate(DOM_PROBE_SCRIPT)
+        probe_ms = (time.perf_counter() - t0) * 1000
+        await browser.close()
+
+    kinds = {i["kind"] for i in res["issues"]}
+    expected = {
+        "heading_hierarchy",
+        "duplicate_id",
+        "broken_aria_ref",
+        "missing_lang_or_title",
+        "color_only_indicator",
+        "uncaptioned_media",
+        "uncontrolled_motion",
+        "reflow_or_zoom_lock",
+        "hover_only_content",
+    }
+    missing = expected - kinds
+    assert not missing, f"Missing expected DOM probe kinds: {missing} (got {sorted(kinds)})"
+    assert probe_ms < 100.0, f"DOM probe too slow: {probe_ms:.1f}ms"
+
+
+@pytest.mark.asyncio
+async def test_dom_probe_zero_false_positives_on_accessible_fixture():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await browser.new_page(viewport={"width": 1280, "height": 800})
+        await page.set_content(ACCESSIBLE_FIXTURE)
+        res = await page.evaluate(DOM_PROBE_SCRIPT)
+        await browser.close()
+
+    assert res["issues"] == [], f"Unexpected false positives: {res['issues']}"
