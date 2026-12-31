@@ -11,6 +11,7 @@ from playwright.async_api import Browser, BrowserContext, CDPSession, Page, Play
 
 from app.config import settings
 from app.models import DOMProbeFacts, DOMProbeIssue, KeyboardAuditSummary, PersonaId, Point, Rect
+from app.patch_safety import validate_patch_safety
 from app.personas import apply_motor_tremor
 from app.protocols.browser import FrameCallback
 
@@ -991,16 +992,56 @@ class PlaywrightCDPSession:
     async def inject_patch(
         self, css_patch: str, js_patch: str
     ) -> tuple[bool, str, list[dict[str, Any]]]:
-        """Inject surgical CSS + JS patch safely with 50ms JS error self-check and MutationObserver support."""
-        self._last_css_patch = css_patch or ""
-        self._last_js_patch = js_patch or ""
+        """Validate, inject CSS + JS patch with throttled MutationObserver, and auto-rollback on regression/errors."""
+        is_safe, violations, safe_css, safe_js = validate_patch_safety(css_patch, js_patch)
+        if not is_safe:
+            return False, "Blocked by patch safety guard: " + "; ".join(violations), []
+
+        self._last_css_patch = safe_css
+        self._last_js_patch = safe_js
         self._patch_enabled = True
 
         result = await self._page.evaluate(
             """([cssText, jsText]) => {
               const errors = [];
+              const countInteractive = () => {
+                return Array.from(document.querySelectorAll("a, button, input, select, textarea, [role='button'], [role='switch'], [onclick]"))
+                  .filter((el) => {
+                    const st = getComputedStyle(el);
+                    const r = el.getBoundingClientRect();
+                    return st.display !== "none" && st.visibility !== "hidden" && parseFloat(st.opacity) > 0 && r.width > 0 && r.height > 0;
+                  }).length;
+              };
+              const isBodyHidden = () => {
+                if (!document.body) return true;
+                const st = getComputedStyle(document.body);
+                return st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0;
+              };
+
+              const baseline = {
+                bodyHidden: isBodyHidden(),
+                textLen: (document.body?.innerText || "").trim().length,
+                interactiveCount: countInteractive(),
+              };
+
+              const prevStyle = document.getElementById("wf-live-patch-style");
+              const prevCssText = prevStyle ? prevStyle.textContent : null;
+
+              const rollback = () => {
+                window.__wfPatchActive = false;
+                if (window.__wfPatchObserver) {
+                  try { window.__wfPatchObserver.disconnect(); } catch (_) {}
+                  window.__wfPatchObserver = null;
+                }
+                const stEl = document.getElementById("wf-live-patch-style");
+                if (stEl) {
+                  if (prevCssText === null) stEl.remove();
+                  else stEl.textContent = prevCssText;
+                }
+              };
+
               try {
-                let styleEl = document.getElementById("wf-live-patch-style");
+                let styleEl = prevStyle;
                 if (!styleEl) {
                   styleEl = document.createElement("style");
                   styleEl.id = "wf-live-patch-style";
@@ -1017,38 +1058,94 @@ class PlaywrightCDPSession:
                   window.__wfPatchObserver.disconnect();
                 }
                 window.__wfPatchActive = true;
+                window.__wfPatchApplyCount = 0;
                 const runner = new Function(jsText || "");
                 window.__wfPatchRunner = runner;
                 runner();
+                window.__wfPatchApplyCount = 1;
 
-                // Re-apply idempotently on dynamic DOM updates (e.g. calendar re-renders)
-                let scheduled = false;
-                window.__wfPatchObserver = new MutationObserver(() => {
-                  if (!window.__wfPatchActive || scheduled) return;
-                  scheduled = true;
-                  requestAnimationFrame(() => {
-                    scheduled = false;
-                    try { if (window.__wfPatchActive) window.__wfPatchRunner(); } catch (_) {}
-                  });
+                // Throttled MutationObserver (150ms debounce, max 25 re-applies, paused during execution)
+                let timer = null;
+                const obs = new MutationObserver(() => {
+                  if (!window.__wfPatchActive || timer !== null) return;
+                  if ((window.__wfPatchApplyCount || 0) >= 25) {
+                    obs.disconnect();
+                    return;
+                  }
+                  timer = setTimeout(() => {
+                    timer = null;
+                    if (!window.__wfPatchActive) return;
+                    if ((window.__wfPatchApplyCount || 0) >= 25) {
+                      obs.disconnect();
+                      return;
+                    }
+                    obs.disconnect();
+                    try {
+                      window.__wfPatchRunner();
+                      window.__wfPatchApplyCount = (window.__wfPatchApplyCount || 0) + 1;
+                    } catch (_) {}
+                    if (window.__wfPatchActive && document.body && (window.__wfPatchApplyCount || 0) < 25) {
+                      obs.observe(document.body, { childList: true, subtree: true });
+                    }
+                  }, 150);
                 });
+                window.__wfPatchObserver = obs;
                 if (document.body) {
-                  window.__wfPatchObserver.observe(document.body, { childList: true, subtree: true });
+                  obs.observe(document.body, { childList: true, subtree: true });
                 }
               } catch (e) {
                 errors.push("JS error: " + String(e));
               }
 
-              return { ok: errors.length === 0, notes: errors.join("; ") || "Patch injected cleanly with zero JS exceptions." };
+              // Immediate post-injection regression guard
+              const after = {
+                bodyHidden: isBodyHidden(),
+                textLen: (document.body?.innerText || "").trim().length,
+                interactiveCount: countInteractive(),
+              };
+              const regressions = [];
+              if (!baseline.bodyHidden && after.bodyHidden) {
+                regressions.push("body became hidden");
+              }
+              if (baseline.textLen >= 40 && after.textLen < Math.floor(baseline.textLen * 0.25)) {
+                regressions.push(`visible text collapsed (${baseline.textLen} -> ${after.textLen} chars)`);
+              }
+              if (baseline.interactiveCount >= 2 && after.interactiveCount === 0) {
+                regressions.push(`all ${baseline.interactiveCount} interactive controls disappeared`);
+              }
+
+              if (errors.length > 0 || regressions.length > 0) {
+                rollback();
+                const details = [...errors, ...regressions.map((r) => "regression: " + r)].join("; ");
+                return { ok: false, notes: "Patch rolled back: " + details };
+              }
+
+              return { ok: true, notes: "Patch injected cleanly with zero JS exceptions and no visibility regressions." };
             }""",
             [self._last_css_patch, self._last_js_patch],
         )
+        ok = bool(result.get("ok"))
+        if not ok:
+            self._patch_enabled = False
         await asyncio.sleep(0.08)
-        return bool(result.get("ok")), str(result.get("notes", "")), []
+        return ok, str(result.get("notes", "")), []
 
     async def toggle_patch(self, enabled: bool) -> bool:
         """Cleanly toggle the live patch ON or OFF on the current page."""
         self._patch_enabled = enabled
         if not enabled:
+            try:
+                await self._page.evaluate(
+                    """() => {
+                      window.__wfPatchActive = false;
+                      if (window.__wfPatchObserver) {
+                        window.__wfPatchObserver.disconnect();
+                        window.__wfPatchObserver = null;
+                      }
+                    }"""
+                )
+            except Exception:
+                pass
             # Clean reload without patch so every JS listener and DOM change reverts cleanly
             if self._current_url:
                 await self._page.goto(self._current_url, wait_until="domcontentloaded", timeout=10000)
@@ -1056,7 +1153,8 @@ class PlaywrightCDPSession:
             return False
 
         if self._last_css_patch or self._last_js_patch:
-            await self.inject_patch(self._last_css_patch, self._last_js_patch)
+            ok, _, _ = await self.inject_patch(self._last_css_patch, self._last_js_patch)
+            return ok
         return True
 
     async def get_rects_for_selectors(self, selectors: list[str]) -> list[dict[str, Any]]:
