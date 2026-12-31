@@ -119,14 +119,23 @@ def test_ssrf_and_url_validation():
         "",
         "/demo/nonexistent",
         "http://localhost:8080",
+        "localhost:8080",
         "http://127.0.0.1/secret",
+        "127.0.0.1",
         "http://169.254.169.254/latest/meta-data/",
         "http://10.0.0.1/",
         "javascript:alert(1)",
         "file:///etc/passwd",
+        "data:text/html,<script>alert(1)</script>",
     ):
         with pytest.raises(ValueError):
             validate_and_resolve_url(bad)
+
+
+def test_bare_domain_normalization():
+    # Uses a public IP literal so test is deterministic and offline-safe
+    assert validate_and_resolve_url("93.184.216.34") == "https://93.184.216.34"
+    assert validate_and_resolve_url("https://93.184.216.34/test") == "https://93.184.216.34/test"
 
 
 def test_presets_lookup():
@@ -237,3 +246,46 @@ async def test_fastapi_http_endpoints():
         assert r_studio.status_code == 200
         assert "<title>Wayfinder Studio — Live Accessibility Simulator &amp; Auto-Heal</title>" in r_studio.text
         assert 'property="og:title" content="Wayfinder Studio — Live Accessibility Simulator &amp; Auto-Heal"' in r_studio.text
+
+
+@pytest.mark.asyncio
+async def test_dom_probe_extended_checks():
+    from playwright.async_api import async_playwright
+    from app.drivers.playwright_cdp import DOM_PROBE_SCRIPT
+
+    html = """<!doctype html><html><body>
+      <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="80" height="80" />
+      <div onclick="void(0)" style="width:16px;height:16px;cursor:pointer;outline:none" id="tiny-btn"></div>
+    </body></html>"""
+    async with async_playwright() as p:
+        b = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await b.new_page(viewport={"width": 1280, "height": 800})
+        await page.set_content(html)
+        await page.focus("#tiny-btn") if False else None
+        res = await page.evaluate(DOM_PROBE_SCRIPT)
+        kinds = {i["kind"] for i in res["issues"]}
+        assert "missing_alt" in kinds, kinds
+        assert "missing_landmark" in kinds, kinds
+        assert "tiny_target" in kinds, kinds
+        assert "non_semantic_clickable" in kinds, kinds
+        assert "<script" not in res["compact_html"].lower()
+        await b.close()
+
+
+def test_ws_invalid_url_emits_error_without_dropping():
+    from fastapi.testclient import TestClient
+
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/session/test-err-recovery") as ws:
+            conn = ws.receive_json()
+            assert conn["type"] == "connected"
+            ws.send_json({"type": "preview_url", "payload": {"target_url": "http://127.0.0.1:9999/secret", "persona": "screen_reader", "severity": 0.7}})
+            err = ws.receive_json()
+            assert err["type"] == "error"
+            assert err["code"] == "preview_failed"
+            # Verify socket stays alive for subsequent valid commands!
+            ws.send_json({"type": "pong"})
+            ws.send_json({"type": "preview_url", "payload": {"target_url": "not valid url", "persona": "color_blind", "severity": 0.6}})
+            err2 = ws.receive_json()
+            assert err2["type"] == "error"
+            assert err2["code"] == "preview_failed"

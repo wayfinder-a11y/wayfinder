@@ -30,6 +30,19 @@ from app.protocols.browser import BrowserDriver, BrowserSession
 from app.protocols.channel import RealtimeSink
 
 
+def _infer_goal_from_probe(probe: DOMProbeFacts) -> str:
+    """Fast deterministic 1-sentence suggested journey goal for arbitrary external URLs."""
+    text = (probe.aria_snapshot + " " + probe.visible_text_excerpt).lower()
+    title = (probe.title or "this page").strip()[:60]
+    if any(k in text for k in ("search", "searchbox", "query")):
+        return f"On {title}, focus the search input, enter a query, and inspect the main result or action button."
+    if any(k in text for k in ("sign in", "log in", "login", "email", "subscribe", "newsletter")):
+        return f"On {title}, navigate to the main form field, test keyboard labels and focus visibility, and reach the submit control."
+    if any(k in text for k in ("cookie", "accept", "consent", "privacy")):
+        return f"On {title}, dismiss any cookie/consent banner with the keyboard and reach the primary call-to-action."
+    return f"On {title}, tab through the primary navigation and activate the main link or button while checking focus and readability."
+
+
 class WayfinderSessionController:
     """Orchestrates live Experience → Live Surgery Heal → Verify runs over a bi-directional WebSocket."""
 
@@ -68,6 +81,44 @@ class WayfinderSessionController:
         self._focus_trail: list[Point] = []
         self._preview_persona: PersonaId = PersonaId.SCREEN_READER
         self._preview_severity: float = 0.7
+        self._last_activity_ts: float = time.monotonic()
+        self._idle_timeout_s: float = 240.0
+        self._idle_task: asyncio.Task[None] | None = None
+
+    def _touch_activity(self) -> None:
+        self._last_activity_ts = time.monotonic()
+
+    def _start_idle_reaper(self) -> None:
+        if self._idle_task and not self._idle_task.done():
+            return
+
+        async def _reap() -> None:
+            while True:
+                await asyncio.sleep(30)
+                if self._browser is None:
+                    return
+                if self._phase != PhaseId.IDLE:
+                    self._touch_activity()
+                    continue
+                if time.monotonic() - self._last_activity_ts >= self._idle_timeout_s:
+                    await self._release_browser()
+                    await self._sink.send_json(
+                        {
+                            "type": "preview_idle",
+                            "message": "Preview paused to save Chromium capacity — click Reload or interact to resume.",
+                        }
+                    )
+                    return
+
+        self._idle_task = asyncio.create_task(_reap())
+
+    async def _release_browser(self) -> None:
+        if self._browser:
+            await self._browser.close()
+            self._browser = None
+        if self._semaphore_acquired:
+            self._semaphore.release()
+            self._semaphore_acquired = False
 
     def _track_bg(self, coro: Any) -> asyncio.Task[Any]:
         task = asyncio.create_task(coro)
@@ -109,22 +160,87 @@ class WayfinderSessionController:
         )
         await self._sink.send_surface(surface)
 
+    async def update_preview_lens(self, persona: PersonaId, severity: float) -> None:
+        """Immediately sync Feel Mode persona/severity changes without reloading the browser."""
+        self._touch_activity()
+        self._preview_persona = persona
+        self._preview_severity = max(0.2, min(1.0, float(severity)))
+        if self._browser is None or self._phase != PhaseId.IDLE:
+            return
+        try:
+            probe = await self._browser.probe_dom()
+            label = probe.active_name or "UNLABELED"
+            announcement = (
+                f"Document: {probe.title} (press Tab to explore)"
+                if probe.active_tag == "body"
+                else f"{probe.active_role}: {label}"
+            )
+            await self._sink.send_json(
+                {
+                    "type": "overlay",
+                    "overlay": OverlayTelemetry(
+                        persona=self._preview_persona,
+                        phase=PhaseId.IDLE,
+                        focused_rect=probe.active_rect,
+                        a11y_announcement=announcement,
+                        focus_trail=list(self._focus_trail),
+                    ).model_dump(),
+                }
+            )
+        except Exception:
+            pass
+
     async def preview_url(self, payload: PreviewRequestPayload) -> None:
         """Load target URL immediately in warm Chromium for zero-AI-wait interactive 'Feel It Yourself' mode."""
         await self.stop_run()
+        self._touch_activity()
         self._preview_persona = payload.persona
         self._preview_severity = payload.severity
         self._focus_trail = []
         self._take_control = True
-        browser = await self._ensure_browser()
-        await browser.navigate(payload.target_url)
-        first_jpeg = await browser.capture_jpeg(quality=68)
-        await self._sink.send_frame(
-            base64.b64encode(first_jpeg).decode("ascii"),
-            settings.viewport_width,
-            settings.viewport_height,
-        )
-        probe = await browser.probe_dom()
+        try:
+            from app.drivers.playwright_cdp import validate_and_resolve_url
+            validate_and_resolve_url(payload.target_url)
+            browser = await self._ensure_browser()
+            await browser.navigate(payload.target_url)
+            first_jpeg = await browser.capture_jpeg(quality=68)
+            await self._sink.send_frame(
+                base64.b64encode(first_jpeg).decode("ascii"),
+                settings.viewport_width,
+                settings.viewport_height,
+            )
+            probe = await browser.probe_dom()
+        except ValueError as exc:
+            await self._sink.send_json(
+                {
+                    "type": "error",
+                    "code": "preview_failed",
+                    "message": str(exc),
+                }
+            )
+            return
+        except Exception as exc:
+            await self._sink.send_json(
+                {
+                    "type": "error",
+                    "code": "preview_failed",
+                    "message": f"Could not load '{payload.target_url}': {exc}",
+                }
+            )
+            return
+
+        if probe.is_bot_challenge:
+            await self._sink.send_json(
+                {
+                    "type": "error",
+                    "code": "bot_challenge",
+                    "message": (
+                        f"{probe.bot_challenge_reason} "
+                        "Wayfinder never bypasses anti-bot gates — try one of our instant demo apps or another public URL."
+                    ),
+                }
+            )
+
         label = probe.active_name or "UNLABELED"
         announcement = (
             f"Document: {probe.title} (press Tab to explore)"
@@ -141,6 +257,14 @@ class WayfinderSessionController:
                 "title": probe.title,
             }
         )
+        if get_preset_by_url(payload.target_url) is None:
+            await self._sink.send_json(
+                {
+                    "type": "goal_suggestion",
+                    "target_url": payload.target_url,
+                    "suggested_goal": _infer_goal_from_probe(probe),
+                }
+            )
         await self._sink.send_json(
             {
                 "type": "overlay",
@@ -183,12 +307,22 @@ class WayfinderSessionController:
         self._bg_tasks.clear()
 
     async def _ensure_browser(self) -> BrowserSession:
+        self._touch_activity()
         if self._browser is None:
             if not self._semaphore_acquired:
+                if self._semaphore.locked():
+                    await self._sink.send_json(
+                        {
+                            "type": "phase_changed",
+                            "phase": self._phase.value,
+                            "message": "Waiting for an available headless Chromium slot…",
+                        }
+                    )
                 await self._semaphore.acquire()
                 self._semaphore_acquired = True
             self._browser = await self._driver.new_session()
             await self._browser.start_stream(self._sink.send_frame)
+            self._start_idle_reaper()
         return self._browser
 
     async def _run_pipeline(self, payload: StartRunPayload) -> None:
@@ -254,7 +388,10 @@ class WayfinderSessionController:
             after_goal_conf: float = before_goal_conf
 
             if payload.auto_heal and (before_status != "completed" or len(last_probe.issues) > 0):
-                await self._set_phase(PhaseId.HEAL, "Gemini 4 Neon is diagnosing the DOM & synthesizing a surgical patch…")
+                await self._set_phase(
+                    PhaseId.HEAL,
+                    f"Diagnosing {len(last_probe.issues)} DOM finding{'s' if len(last_probe.issues) != 1 else ''} with Gemini 4 Neon…",
+                )
                 failing_jpeg = await browser.capture_jpeg(quality=70)
                 self._before_wipe_b64 = base64.b64encode(failing_jpeg).decode("ascii")
 
@@ -267,9 +404,14 @@ class WayfinderSessionController:
                     on_activity=self._emit_activity,
                 )
 
+                await self._set_phase(
+                    PhaseId.HEAL,
+                    "Injecting live CSS + ARIA patch & running 50ms JS zero-error self-check…",
+                )
                 # Live Surgery injection directly on the stuck page + 50ms self-check (1 fast retry on JS error)
                 ok, notes, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
                 if not ok:
+                    await self._set_phase(PhaseId.HEAL, "Self-check caught a JS issue — regenerating clean patch…")
                     patch = await self._engine.synthesize_patch(
                         persona=payload.persona,
                         goal=payload.goal,
@@ -285,6 +427,8 @@ class WayfinderSessionController:
                 patch.self_check_notes = notes
                 self._patch = patch
                 self._patch_enabled = True
+
+                await self._set_phase(PhaseId.HEAL, "Capturing Before / After Wipe frames & surgery callouts…")
 
                 # Capture Live Surgery pin rects + After Wipe frame right on the healed page!
                 selectors = [b.selector for b in patch.barriers if b.selector]
@@ -535,8 +679,16 @@ class WayfinderSessionController:
                     mood = "relieved" if action.kind == "complete" else "neutral"
                 self._track_bg(self._emit_tts_async(step_record, payload.persona, action.monologue, mood))
 
-            # Run fast ~143ms Decision 2 evaluation
-            post_jpeg = await browser.capture_jpeg(quality=60)
+            # Run fast ~143ms Decision 2 evaluation + emit step thumbnail for post-run timeline scrubbing
+            post_jpeg = await browser.capture_jpeg(quality=58)
+            await self._sink.send_json(
+                {
+                    "type": "step_frame",
+                    "step_id": step_id,
+                    "data": base64.b64encode(post_jpeg).decode("ascii"),
+                    "overlay": overlay.model_dump(),
+                }
+            )
             decision = await self._engine.evaluate_step(
                 persona=payload.persona,
                 goal=payload.goal,
@@ -640,6 +792,7 @@ class WayfinderSessionController:
 
     async def handle_browser_input(self, payload: dict[str, Any]) -> None:
         """Forward live keyboard/click events when user interacts in 'Feel It Yourself' or 'Take Control' mode."""
+        self._touch_activity()
         if not self._take_control or not self._browser:
             return
         telemetry = await self._browser.forward_user_input(payload)
@@ -689,9 +842,7 @@ class WayfinderSessionController:
 
     async def close(self) -> None:
         await self.stop_run()
-        if self._browser:
-            await self._browser.close()
-            self._browser = None
-        if self._semaphore_acquired:
-            self._semaphore.release()
-            self._semaphore_acquired = False
+        if self._idle_task and not self._idle_task.done():
+            self._idle_task.cancel()
+        self._idle_task = None
+        await self._release_browser()

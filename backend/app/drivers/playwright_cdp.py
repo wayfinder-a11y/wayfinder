@@ -47,7 +47,7 @@ PLAYWRIGHT_KEY_MAP = {
 
 
 def validate_and_resolve_url(raw_url: str) -> str:
-    """Validate public URLs with SSRF protection while allowing built-in /demo/* routes."""
+    """Validate public URLs with SSRF protection while allowing built-in /demo/* routes and normalizing bare domains."""
     url = raw_url.strip()
     if not url:
         raise ValueError("Target URL is required.")
@@ -57,6 +57,11 @@ def validate_and_resolve_url(raw_url: str) -> str:
         if path not in ALLOWED_DEMO_PATHS:
             raise ValueError(f"Unknown built-in demo route: {path}")
         return f"{settings.local_demo_base}{path}"
+
+    lower = url.lower()
+    if "://" not in url and not lower.startswith(("javascript:", "file:", "data:", "vbscript:", "mailto:", "tel:")) and " " not in url:
+        # Auto-prepend https:// for bare domains like "example.com" or "example.com/pricing"
+        url = f"https://{url}"
 
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
@@ -244,6 +249,29 @@ DOM_PROBE_SCRIPT = r"""
         }
       }
     }
+
+    // 6. Explicitly suppressed focus outline (heuristic on non-input/custom clickable controls or focused el)
+    if ((isNativeInteractive || hasClick) && (st.outlineStyle === "none" || parseFloat(st.outlineWidth) === 0) && st.boxShadow === "none") {
+      if (document.activeElement === el) {
+        addIssue(el, "focus_outline_hidden", `Focused control ${selectorFor(el)} hides its visible focus ring (WCAG 2.4.7).`);
+      }
+    }
+  }
+
+  // 7. Missing image alt text (WCAG 1.1.1)
+  for (const img of Array.from(document.querySelectorAll("img"))) {
+    if (!isVisible(img)) continue;
+    const r = img.getBoundingClientRect();
+    if (r.width < 24 || r.height < 24) continue;
+    if (img.getAttribute("role") === "presentation" || img.getAttribute("aria-hidden") === "true") continue;
+    if (!img.hasAttribute("alt")) {
+      addIssue(img, "missing_alt", `Image ${selectorFor(img)} is missing an alt attribute (WCAG 1.1.1).`);
+    }
+  }
+
+  // 8. Missing <main> landmark (WCAG 1.3.1 / 2.4.1)
+  if (!document.querySelector("main, [role='main']")) {
+    addIssue(document.body, "missing_landmark", "Page is missing a semantic <main> or role='main' landmark (WCAG 1.3.1 / 2.4.1).");
   }
 
   // Active element telemetry
@@ -276,13 +304,22 @@ DOM_PROBE_SCRIPT = r"""
     botReason = "Target page presents an anti-bot or CAPTCHA challenge.";
   }
 
-  // Compact DOM snapshot for Auto-Healer (clean body + style tags, trimmed)
+  // Compact DOM snapshot for Auto-Healer (strip script/svg bloat while keeping data-wf-id structure lean)
   const clone = document.documentElement.cloneNode(true);
-  clone.querySelectorAll("svg path").forEach((p) => { if ((p.getAttribute("d") || "").length > 100) p.setAttribute("d", "..."); });
-  clone.querySelectorAll("style").forEach((s) => { s.textContent = (s.textContent || "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s{2,}/g, " "); });
+  clone.querySelectorAll("script, noscript").forEach((s) => s.remove());
+  clone.querySelectorAll("svg").forEach((svg) => {
+    svg.querySelectorAll("path").forEach((p) => {
+      if ((p.getAttribute("d") || "").length > 60) p.setAttribute("d", "...");
+    });
+  });
+  clone.querySelectorAll("style").forEach((s) => {
+    let css = (s.textContent || "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s{2,}/g, " ").trim();
+    if (css.length > 2600) css = css.slice(0, 2600) + " /* trimmed */";
+    s.textContent = css;
+  });
   let compactHtml = (clone.outerHTML || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\n\s*\n+/g, "\n");
-  if (compactHtml.length > 8000) {
-    compactHtml = compactHtml.slice(0, 8000) + "\n<!-- truncated -->";
+  if (compactHtml.length > 7200) {
+    compactHtml = compactHtml.slice(0, 7200) + "\n<!-- truncated -->";
   }
 
   return {

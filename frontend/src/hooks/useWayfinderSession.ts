@@ -45,6 +45,10 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const [models, setModels] = useState<ModelActivityState>(INITIAL_MODELS);
   const [previewIssuesCount, setPreviewIssuesCount] = useState<number | null>(null);
   const [previewSlipMessage, setPreviewSlipMessage] = useState<string | null>(null);
+  const [goalSuggestion, setGoalSuggestion] = useState<string | null>(null);
+  const [stepFrames, setStepFrames] = useState<Record<string, string>>({});
+  const [stepOverlays, setStepOverlays] = useState<Record<string, OverlayTelemetry>>({});
+  const [stepAudioMap, setStepAudioMap] = useState<Record<string, boolean>>({});
 
   const [inspectorComponents, setInspectorComponents] = useState<A2UIComponent[]>([]);
   const [patch, setPatch] = useState<PatchProposal | null>(null);
@@ -200,8 +204,18 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setTakeControl(true);
             setErrorMessage(null);
             setPreviewSlipMessage(null);
+            setGoalSuggestion(null);
             setPreviewIssuesCount(typeof msg.issues_count === "number" ? msg.issues_count : null);
             setPhaseMessage(`Live Empathy Lab ready — try interacting with ${msg.title || "the page"} directly!`);
+            break;
+          case "preview_idle":
+            setPhaseMessage(msg.message || "Preview paused to save Chromium capacity — click Reload to resume.");
+            onAnnounce(msg.message || "Preview paused.");
+            break;
+          case "goal_suggestion":
+            if (typeof msg.suggested_goal === "string" && msg.suggested_goal.trim()) {
+              setGoalSuggestion(msg.suggested_goal.trim());
+            }
             break;
           case "preview_slip":
             setPreviewSlipMessage(msg.message || null);
@@ -211,6 +225,10 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setStudioMode("audit");
             setErrorMessage(null);
             setPreviewSlipMessage(null);
+            setGoalSuggestion(null);
+            setStepFrames({});
+            setStepOverlays({});
+            setStepAudioMap({});
             setPatch(null);
             setPatchEnabled(false);
             setSummary(null);
@@ -258,9 +276,24 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
               targetSlip: msg.target_slip,
             });
             break;
+          case "step_frame":
+            if (msg.step_id && msg.data) {
+              setStepFrames((prev) => ({
+                ...prev,
+                [msg.step_id]: `data:image/jpeg;base64,${msg.data}`,
+              }));
+              if (msg.overlay) {
+                setStepOverlays((prev) => ({
+                  ...prev,
+                  [msg.step_id]: msg.overlay as OverlayTelemetry,
+                }));
+              }
+            }
+            break;
           case "step_audio": {
             const src = `data:audio/wav;base64,${msg.audio_b64}`;
             audioMapRef.current.set(msg.step_id, src);
+            setStepAudioMap((prev) => ({ ...prev, [msg.step_id]: true }));
             if (!mutedRef.current) {
               if (audioQueueRef.current.length >= 2) {
                 audioQueueRef.current.shift();
@@ -334,13 +367,27 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     };
   }, [active, onAnnounce, playNextAudio, speakInstantSR, stopAudio]);
 
+  const updateLens = useCallback(
+    (persona: PersonaId, severity: number) => {
+      sendWS({
+        type: "update_lens",
+        payload: { persona, severity },
+      });
+    },
+    [sendWS],
+  );
+
   const previewUrl = useCallback(
     (targetUrl: string, persona: PersonaId, severity: number) => {
       setPreviewSlipMessage(null);
+      setGoalSuggestion(null);
       setCaption(null);
       setInspectorComponents([]);
       setSummary(null);
       setPatch(null);
+      setStepFrames({});
+      setStepOverlays({});
+      setStepAudioMap({});
       setStudioMode("feel");
       sendWS({
         type: "preview_url",
@@ -423,6 +470,10 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     models,
     previewIssuesCount,
     previewSlipMessage,
+    goalSuggestion,
+    stepFrames,
+    stepOverlays,
+    stepAudioMap,
     inspectorComponents,
     patch,
     patchEnabled,
@@ -435,6 +486,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     isSpeaking,
     toggleMute,
     replayStepAudio,
+    updateLens,
     previewUrl,
     startRun,
     stopRun,

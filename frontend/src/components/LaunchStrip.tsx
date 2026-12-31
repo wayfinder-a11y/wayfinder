@@ -16,6 +16,8 @@ interface LaunchStripProps {
   onSelectPreset: (preset: DemoPreset) => void;
   onChangeUrl: (url: string) => void;
   onChangeGoal: (goal: string) => void;
+  goalSuggestion?: string | null;
+  onApplyGoalSuggestion?: (goal: string) => void;
   onChangePersona: (persona: PersonaId) => void;
   onChangeSeverity: (val: number) => void;
   onPreview: () => void;
@@ -42,6 +44,8 @@ export function LaunchStrip({
   onSelectPreset,
   onChangeUrl,
   onChangeGoal,
+  goalSuggestion,
+  onApplyGoalSuggestion,
   onChangePersona,
   onChangeSeverity,
   onPreview,
@@ -126,6 +130,17 @@ export function LaunchStrip({
               onChange={(e) => onChangeGoal(e.target.value)}
               placeholder="Describe what the user should accomplish…"
             />
+            {goalSuggestion && onApplyGoalSuggestion && (
+              <button
+                type="button"
+                className="preset-chip"
+                title={`Use suggested goal: ${goalSuggestion}`}
+                onClick={() => onApplyGoalSuggestion(goalSuggestion)}
+                style={{ flexShrink: 0 }}
+              >
+                Use Auto-Goal
+              </button>
+            )}
           </div>
         )}
 

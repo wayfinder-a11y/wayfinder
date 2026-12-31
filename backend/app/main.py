@@ -208,16 +208,35 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
         )
         while True:
             raw = await ws.receive_text()
-            msg = json.loads(raw)
+            try:
+                msg = json.loads(raw)
+            except Exception:
+                await sink.send_json({"type": "error", "code": "bad_message", "message": "Malformed WebSocket message."})
+                continue
             msg_type = msg.get("type")
 
             if msg_type == "pong":
                 continue
             elif msg_type == "preview_url":
-                preview_payload = PreviewRequestPayload.model_validate(msg.get("payload", {}))
+                try:
+                    preview_payload = PreviewRequestPayload.model_validate(msg.get("payload", {}))
+                except Exception as exc:
+                    await sink.send_json({"type": "error", "code": "bad_request", "message": f"Invalid preview request: {exc}"})
+                    continue
                 await controller.preview_url(preview_payload)
+            elif msg_type == "update_lens":
+                try:
+                    lp = msg.get("payload", {})
+                    from app.models import PersonaId as _PId
+                    await controller.update_preview_lens(_PId(lp.get("persona", "screen_reader")), float(lp.get("severity", 0.7)))
+                except Exception:
+                    continue
             elif msg_type == "start_run":
-                payload = StartRunPayload.model_validate(msg.get("payload", {}))
+                try:
+                    payload = StartRunPayload.model_validate(msg.get("payload", {}))
+                except Exception as exc:
+                    await sink.send_json({"type": "error", "code": "bad_request", "message": f"Invalid run request: {exc}"})
+                    continue
                 await controller.start_run(payload)
             elif msg_type == "stop_run":
                 await controller.stop_run()

@@ -242,6 +242,22 @@ export default function App() {
     }
   }, [isStudio, persona, session, severity, targetUrl]);
 
+  // Keep Feel Mode lens synced to server telemetry immediately without page reload
+  useEffect(() => {
+    if (isStudio && session.connected && session.studioMode === "feel" && !session.isRunning) {
+      session.updateLens(persona, severity);
+    }
+  }, [isStudio, persona, severity, session.connected, session.isRunning, session.studioMode, session.updateLens]);
+
+  // Auto-apply suggested goal when switching to a custom URL if goal still matches a demo default
+  useEffect(() => {
+    if (!session.goalSuggestion || selectedPresetId) return;
+    const isDemoDefault = presets.some((p) => p.default_goal === goal);
+    if (isDemoDefault || !goal.trim()) {
+      setGoal(session.goalSuggestion);
+    }
+  }, [goal, presets, selectedPresetId, session.goalSuggestion]);
+
   const handleSelectPreset = (preset: DemoPreset) => {
     setSelectedPresetId(preset.id);
     setTargetUrl(preset.url);
@@ -313,6 +329,8 @@ export default function App() {
               setSelectedPresetId(match ? match.id : null);
             }}
             onChangeGoal={setGoal}
+            goalSuggestion={session.goalSuggestion && session.goalSuggestion !== goal ? session.goalSuggestion : null}
+            onApplyGoalSuggestion={(g) => setGoal(g)}
             onChangePersona={setPersona}
             onChangeSeverity={setSeverity}
             onPreview={() => session.previewUrl(targetUrl, persona, severity)}
