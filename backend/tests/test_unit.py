@@ -1,0 +1,239 @@
+from __future__ import annotations
+
+import io
+import sys
+from pathlib import Path
+
+import httpx
+import pytest
+from PIL import Image
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app.a2ui import compile_inspector_surface
+from app.drivers.playwright_cdp import validate_and_resolve_url
+from app.main import app
+from app.models import (
+    BarrierItem,
+    DecisionMetrics,
+    OverlayTelemetry,
+    PatchProposal,
+    PersonaId,
+    PhaseId,
+    Point,
+    RunSummary,
+    StepRecord,
+)
+from app.personas import (
+    PERSONA_SPECS,
+    apply_motor_tremor,
+    degrade_for_cognitive,
+    degrade_for_color_blind,
+    degrade_for_low_vision,
+    degrade_for_tunnel_vision,
+)
+from app.presets import DEMO_PRESETS, get_preset_by_id, get_preset_by_url
+
+
+def _make_test_jpeg(width: int = 320, height: int = 200) -> bytes:
+    img = Image.new("RGB", (width, height), (255, 255, 255))
+    for y in range(height):
+        for x in range(width // 2):
+            img.putpixel((x, y), (220, 38, 38))
+        for x in range(width // 2, width):
+            img.putpixel((x, y), (22, 163, 74))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=92)
+    return buf.getvalue()
+
+
+def test_all_seven_personas_defined():
+    assert len(PERSONA_SPECS) == 7
+    expected = {
+        PersonaId.SCREEN_READER,
+        PersonaId.LOW_VISION,
+        PersonaId.COLOR_BLIND,
+        PersonaId.TUNNEL_VISION,
+        PersonaId.MOTOR_TREMOR,
+        PersonaId.SWITCH_ACCESS,
+        PersonaId.COGNITIVE_DYSLEXIA,
+    }
+    assert set(PERSONA_SPECS.keys()) == expected
+    for spec in PERSONA_SPECS.values():
+        assert spec.label and spec.short_label and spec.voice_name
+        assert len(spec.wcag_focus) >= 2
+
+
+def test_color_blind_deuteranopia_collapses_red_green():
+    raw = _make_test_jpeg()
+    out = degrade_for_color_blind(raw, severity=1.0)
+    im_raw = Image.open(io.BytesIO(raw)).convert("RGB")
+    im_out = Image.open(io.BytesIO(out)).convert("RGB")
+
+    r_raw, g_raw, _ = im_raw.getpixel((60, 100))
+    r2_raw, g2_raw, _ = im_raw.getpixel((260, 100))
+    raw_rg_diff = abs((r_raw - g_raw) - (r2_raw - g2_raw))
+
+    r_out, g_out, _ = im_out.getpixel((60, 100))
+    r2_out, g2_out, _ = im_out.getpixel((260, 100))
+    out_rg_diff = abs((r_out - g_out) - (r2_out - g2_out))
+
+    assert raw_rg_diff > 200
+    assert out_rg_diff < 35, f"Expected deuteranopia R-G collapse, got {out_rg_diff}"
+
+
+def test_low_vision_and_cognitive_and_tunnel_transforms():
+    raw = _make_test_jpeg(400, 300)
+    lv = degrade_for_low_vision(raw, severity=0.8)
+    cog = degrade_for_cognitive(raw, severity=0.8)
+    tv = degrade_for_tunnel_vision(raw, focus_point=Point(x=640, y=400), severity=0.9)
+
+    for b in (lv, cog, tv):
+        im = Image.open(io.BytesIO(b))
+        assert im.size == (400, 300)
+
+    im_tv = Image.open(io.BytesIO(tv)).convert("RGB")
+    corner_luma = sum(im_tv.getpixel((5, 5))) / 3
+    center_luma = sum(im_tv.getpixel((200, 150))) / 3
+    assert corner_luma < 30
+    assert center_luma > corner_luma + 40
+
+
+def test_motor_tremor_scales_with_severity():
+    x_mild, y_mild = apply_motor_tremor(500, 400, step_seed=7, severity=0.2)
+    x_sev, y_sev = apply_motor_tremor(500, 400, step_seed=7, severity=1.0)
+    d_mild = abs(x_mild - 500) + abs(y_mild - 400)
+    d_sev = abs(x_sev - 500) + abs(y_sev - 400)
+    assert d_mild > 0
+    assert d_sev >= d_mild
+
+
+def test_ssrf_and_url_validation():
+    assert validate_and_resolve_url("/demo/checkout").endswith("/demo/checkout")
+    assert validate_and_resolve_url("/demo/civic-portal").endswith("/demo/civic-portal")
+    assert validate_and_resolve_url("/demo/saas-billing").endswith("/demo/saas-billing")
+
+    for bad in (
+        "",
+        "/demo/nonexistent",
+        "http://localhost:8080",
+        "http://127.0.0.1/secret",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.1/",
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+    ):
+        with pytest.raises(ValueError):
+            validate_and_resolve_url(bad)
+
+
+def test_presets_lookup():
+    assert len(DEMO_PRESETS) == 3
+    assert get_preset_by_id("checkout") is not None
+    assert get_preset_by_url("/demo/civic-portal") is not None
+    assert get_preset_by_url("https://example.com") is None
+
+
+def test_a2ui_surface_compiler_complete_state():
+    step = StepRecord(
+        step_id="before-1",
+        phase="before",
+        step_number=1,
+        action_summary="Press Tab",
+        monologue="Focus is stuck inside the modal.",
+        overlay=OverlayTelemetry(persona=PersonaId.SCREEN_READER, phase=PhaseId.EXPERIENCE),
+        decision=DecisionMetrics(
+            is_focus_trapped=0.95,
+            missing_accessible_name=0.8,
+            target_unusable=0.1,
+            goal_completed=0.01,
+            barrier_severity=3.0,
+            primary_barrier_type="focus_trap",
+            latency_ms=215,
+        ),
+    )
+    patch = PatchProposal(
+        summary="Healed modal trap and unlabeled close button",
+        barriers=[
+            BarrierItem(
+                id="b1",
+                title="Unlabeled modal close icon",
+                wcag_criterion="4.1.2 Name, Role, Value",
+                selector="#close-promo",
+                explanation="Symbol-only × button lacked aria-label.",
+                fix_label="Added aria-label + focus ring",
+            )
+        ],
+        css_patch="#close-promo:focus-visible { outline: 3px solid #10b981; }",
+        js_patch="",
+        expected_impact="Screen readers can dismiss modal.",
+        pr_title="fix(a11y): heal modal focus trap",
+        self_check_passed=True,
+    )
+    summary = RunSummary(
+        before_status="blocked",
+        after_status="completed",
+        before_steps=3,
+        after_steps=5,
+        barriers_fixed=1,
+        wcag_criteria_fixed=["4.1.2 Name, Role, Value"],
+        before_goal_confidence=0.01,
+        after_goal_confidence=0.98,
+        total_duration_s=32.4,
+    )
+    surface = compile_inspector_surface(
+        phase=PhaseId.COMPLETE,
+        steps=[step],
+        patch=patch,
+        patch_enabled=True,
+        summary=summary,
+        before_wipe_b64="abc",
+        after_wipe_b64="def",
+        take_control=False,
+        pr_url=None,
+    )
+    kinds = [c.component for c in surface.components]
+    assert "VerificationProofCard" in kinds
+    assert "PatchDiffCard" in kinds
+    assert "BarrierDiagnosisCard" in kinds
+    assert "CodePRCard" in kinds
+    assert "PersonaMonologueCard" in kinds
+
+
+@pytest.mark.asyncio
+async def test_fastapi_http_endpoints():
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver", follow_redirects=False) as client:
+        rh = await client.get("/api/health")
+        assert rh.status_code == 200
+        assert rh.json()["app"] == "Wayfinder"
+
+        rp = await client.get("/api/presets")
+        assert rp.status_code == 200
+        data = rp.json()
+        assert len(data["presets"]) == 3
+        assert len(data["personas"]) == 7
+
+        for demo_id in ("checkout", "civic-portal", "saas-billing"):
+            rd = await client.get(f"/demo/{demo_id}")
+            assert rd.status_code == 200
+            assert "<html" in rd.text.lower()
+
+        rd_missing = await client.get("/demo/does-not-exist")
+        assert rd_missing.status_code == 404
+
+        rsc = await client.get("/showcase")
+        assert rsc.status_code == 302
+        assert rsc.headers.get("location") == "/"
+
+        r_root = await client.get("/")
+        assert r_root.status_code == 200
+        assert "<title>Wayfinder — Experience the Web in First Person</title>" in r_root.text
+        assert 'property="og:title" content="Wayfinder — Experience the Web in First Person"' in r_root.text
+
+        r_studio = await client.get("/studio")
+        assert r_studio.status_code == 200
+        assert "<title>Wayfinder Studio — Live Accessibility Simulator &amp; Auto-Heal</title>" in r_studio.text
+        assert 'property="og:title" content="Wayfinder Studio — Live Accessibility Simulator &amp; Auto-Heal"' in r_studio.text
