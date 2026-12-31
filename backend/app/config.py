@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+import os
+import shutil
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+DEMOS_DIR = Path(__file__).resolve().parent / "demos"
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(ROOT_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    gemini_api_key: str = ""
+    port: int = 8080
+    chromium_path: str = ""
+
+    # Current 2026 Gemini API models (no deprecated models)
+    model_agent: str = "gemini-helium"
+    model_decision: str = "gemini-decision-2"
+    model_healer: str = "gemini-4-neon"
+    model_tts: str = "gemini-3.8-flash-tts"
+
+    # Fast & reliable defaults
+    viewport_width: int = 1280
+    viewport_height: int = 800
+    max_steps: int = 6
+    max_concurrent_sessions: int = 3
+    tts_timeout_seconds: float = 8.0
+    idle_session_timeout_seconds: float = 120.0
+
+    @property
+    def local_demo_base(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    def resolved_chromium_path(self) -> str | None:
+        if self.chromium_path and os.path.exists(self.chromium_path):
+            return self.chromium_path
+        for candidate in ("/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"):
+            if os.path.exists(candidate):
+                return candidate
+        return shutil.which("chromium") or shutil.which("google-chrome")
+
+
+settings = Settings()

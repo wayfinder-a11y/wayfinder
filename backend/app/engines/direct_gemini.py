@@ -1,0 +1,892 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+import difflib
+import hashlib
+import io
+import json
+import random
+import time
+import wave
+from typing import Any, Callable, Coroutine, TypeVar
+
+from google import genai
+from google.genai import types
+
+from app.config import settings
+from app.models import (
+    AgentAction,
+    BarrierItem,
+    DOMProbeFacts,
+    DecisionMetrics,
+    PatchProposal,
+    PersonaId,
+    StepRecord,
+    TabHealRequest,
+    TabHealResponse,
+)
+from app.personas import PERSONA_SPECS
+from app.protocols.agent import ModelActivityCallback
+
+T = TypeVar("T")
+
+
+def _pcm_to_wav_b64(pcm_bytes: bytes, channels: int = 1, rate: int = 24000, sample_width: int = 2) -> str:
+    """Wrap raw 24kHz 16-bit mono PCM bytes from Gemini 3.8 Flash TTS into a browser-playable WAV."""
+    if pcm_bytes[:4] == b"RIFF":
+        return base64.b64encode(pcm_bytes).decode("ascii")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(sample_width)
+        wf.setframerate(rate)
+        wf.writeframes(pcm_bytes)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _extract_json_block(text: str) -> dict[str, Any]:
+    raw = (text or "").strip()
+    if raw.startswith("```"):
+        lines = raw.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        raw = "\n".join(lines).strip()
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        start = raw.find("{")
+        end = raw.rfind("}")
+        if start != -1 and end > start:
+            return json.loads(raw[start : end + 1])
+        raise
+
+
+class DirectGeminiEngine:
+    """
+    Fast, direct google-genai implementation of AgentEngine using:
+    - Interactions API (gemini-helium) for Computer Use + Blindfolded Screen-Reader navigation
+    - Decisions API (gemini-decision-2) for ~143ms zero-output-token barrier detection
+    - Gemini 4 Neon (gemini-4-neon) for surgical DOM + source-code auto-healing
+    - Gemini 3.8 Flash TTS (gemini-3.8-flash-tts) for expressive first-person voice narration
+    """
+
+    def __init__(self, api_key: str | None = None) -> None:
+        self._api_key = (api_key if api_key is not None else settings.gemini_api_key).strip()
+        self._client: genai.Client | None = None
+        self._tts_cache: dict[str, str] = {}
+
+    @property
+    def is_configured(self) -> bool:
+        return bool(self._api_key)
+
+    def _get_client(self) -> genai.Client:
+        if not self._api_key:
+            raise RuntimeError("GEMINI_API_KEY is not configured. Add it to .env to run live Gemini audits.")
+        if self._client is None:
+            self._client = genai.Client(api_key=self._api_key, http_options={"api_version": "v1beta"})
+        return self._client
+
+    async def _with_retry(self, fn: Callable[[], Coroutine[Any, Any, T]], retries: int = 3) -> T:
+        delay = 0.6
+        for attempt in range(retries):
+            try:
+                return await fn()
+            except Exception as exc:
+                msg = str(exc).lower()
+                transient = any(code in msg for code in ("429", "503", "resource_exhausted", "overloaded", "unavailable"))
+                if not transient or attempt == retries - 1:
+                    raise
+                await asyncio.sleep(delay + random.uniform(0.05, 0.35))
+                delay *= 2.0
+        raise RuntimeError("Unreachable retry loop")
+
+    async def _emit_activity(
+        self, cb: ModelActivityCallback | None, model_key: str, state: str, latency_ms: int | None = None
+    ) -> None:
+        if cb:
+            try:
+                await cb(model_key, state, latency_ms)
+            except Exception:
+                pass
+
+    async def next_action(
+        self,
+        *,
+        persona: PersonaId,
+        goal: str,
+        step_number: int,
+        max_steps: int,
+        probe: DOMProbeFacts,
+        visual_jpeg: bytes | None,
+        previous_interaction_id: str | None,
+        previous_call: AgentAction | None,
+        action_feedback: str,
+        history: list[str],
+        on_activity: ModelActivityCallback | None = None,
+    ) -> AgentAction:
+        if persona in (PersonaId.SCREEN_READER, PersonaId.SWITCH_ACCESS):
+            return await self._next_screen_reader_action(
+                persona=persona,
+                goal=goal,
+                step_number=step_number,
+                max_steps=max_steps,
+                probe=probe,
+                previous_interaction_id=previous_interaction_id,
+                action_feedback=action_feedback,
+                history=history,
+                on_activity=on_activity,
+            )
+        return await self._next_visual_computer_use_action(
+            persona=persona,
+            goal=goal,
+            step_number=step_number,
+            max_steps=max_steps,
+            probe=probe,
+            visual_jpeg=visual_jpeg,
+            previous_interaction_id=previous_interaction_id,
+            previous_call=previous_call,
+            action_feedback=action_feedback,
+            on_activity=on_activity,
+        )
+
+    async def _next_screen_reader_action(
+        self,
+        *,
+        persona: PersonaId = PersonaId.SCREEN_READER,
+        goal: str,
+        step_number: int,
+        max_steps: int,
+        probe: DOMProbeFacts,
+        previous_interaction_id: str | None,
+        action_feedback: str,
+        history: list[str],
+        on_activity: ModelActivityCallback | None,
+    ) -> AgentAction:
+        client = self._get_client()
+        t0 = time.perf_counter()
+        await self._emit_activity(on_activity, "helium", "active")
+
+        is_switch = persona == PersonaId.SWITCH_ACCESS
+        if is_switch:
+            allowed_actions = ["Tab", "Enter", "Space", "type_text", "complete", "blocked"]
+            sys_instruction = (
+                "You are a motor-impaired single-switch access user scanning forward linearly through interactive controls. "
+                "You CANNOT use a mouse, Shift+Tab, Escape, or Arrow keys — only forward Tab, Enter, Space, or typing via on-screen keyboard. "
+                "Respond strictly as compact JSON with keys: "
+                '{"action": "Tab|Enter|Space|type_text|complete|blocked", '
+                '"text": "text to type when action is type_text else empty string", '
+                '"monologue": "1 short vivid first-person sentence (max 22 words) describing scanning forward and what blocks you", '
+                '"summary": "3-6 word action label"}. '
+                "Rules: "
+                "1) If the goal confirmation clearly appears in the accessibility tree, return action='complete'. "
+                "2) If a modal/cookie banner loops Tab focus, or a required button/menu/close control is skipped in linear Tab order, return action='blocked'."
+            )
+        else:
+            allowed_actions = [
+                "Tab",
+                "Shift+Tab",
+                "Enter",
+                "Space",
+                "Escape",
+                "ArrowDown",
+                "ArrowUp",
+                "type_text",
+                "complete",
+                "blocked",
+            ]
+            sys_instruction = (
+                "You are a blind screen-reader and keyboard-only user navigating a web page. "
+                "You CANNOT see visual layout or click with a mouse. You ONLY perceive the Accessibility Tree "
+                "(ARIA snapshot) and the currently focused element announced by your screen reader. "
+                "You can ONLY use keyboard keys: Tab, Shift+Tab, Enter, Space, Escape, ArrowDown, ArrowUp, or type_text. "
+                "Respond strictly as compact JSON with keys: "
+                '{"action": "Tab|Shift+Tab|Enter|Space|Escape|ArrowDown|ArrowUp|type_text|complete|blocked", '
+                '"text": "text to type when action is type_text else empty string", '
+                '"monologue": "1 short vivid first-person sentence (max 22 words) describing what you hear and try", '
+                '"summary": "3-6 word action label"}. '
+                "Rules: "
+                "1) If the goal confirmation clearly appears in the accessibility tree, return action='complete'. "
+                "2) If a popup/modal/cookie banner traps focus, or required controls (like close, menu, toggle, or submit) "
+                "are missing from the focusable tree / unresponsive after 2-3 attempts, return action='blocked' and explain why in monologue. "
+                "3) Be honest and realistic: never invent mouse clicks."
+            )
+
+        focus_desc = (
+            f"Currently focused: <{probe.active_tag}> role='{probe.active_role}' "
+            f"accessible_name='{probe.active_name or '(UNLABELED)'}' "
+            f"focus_ring_visible={probe.focus_outline_visible}"
+        )
+        prompt = (
+            f"Goal: {goal}\n"
+            f"Step {step_number} of {max_steps}\n"
+            f"Last action result: {action_feedback or 'Page just loaded.'}\n"
+            f"{focus_desc}\n"
+            f"Recent history: {'; '.join(history[-4:]) or 'None'}\n\n"
+            f"Accessibility Tree (ARIA snapshot):\n{probe.aria_snapshot or '(empty accessibility tree)'}"
+        )
+
+        screen_reader_schema = {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": allowed_actions,
+                },
+                "text": {"type": "string"},
+                "monologue": {"type": "string"},
+                "summary": {"type": "string"},
+            },
+            "required": ["action", "monologue", "summary"],
+        }
+
+        async def _call():
+            kwargs: dict[str, Any] = {
+                "model": settings.model_agent,
+                "input": prompt,
+                "system_instruction": sys_instruction,
+                "response_mime_type": "application/json",
+                "response_format": screen_reader_schema,
+                "generation_config": {"thinking_level": "low", "max_output_tokens": 300},
+                "api_version": "v1beta",
+            }
+            if previous_interaction_id:
+                kwargs["previous_interaction_id"] = previous_interaction_id
+            return await client.aio.interactions.create(**kwargs)
+
+        try:
+            interaction = await self._with_retry(_call)
+        finally:
+            ms = int((time.perf_counter() - t0) * 1000)
+            await self._emit_activity(on_activity, "helium", "idle", ms)
+
+        text_out = getattr(interaction, "output_text", "") or ""
+        parsed = _extract_json_block(text_out)
+        act = str(parsed.get("action", "Tab")).strip()
+        monologue = str(parsed.get("monologue", f"Pressing {act}.")).strip()
+        summary = str(parsed.get("summary", act)).strip()
+        typed = str(parsed.get("text", ""))
+
+        if act.lower() == "complete":
+            return AgentAction(
+                kind="complete",
+                name="complete",
+                monologue=monologue,
+                summary="Goal completed",
+                interaction_id=getattr(interaction, "id", None),
+            )
+        if act.lower() == "blocked":
+            return AgentAction(
+                kind="blocked",
+                name="blocked",
+                monologue=monologue,
+                summary="Blocked by accessibility barrier",
+                interaction_id=getattr(interaction, "id", None),
+            )
+
+        return AgentAction(
+            kind="keyboard",
+            name=act,
+            arguments={"text": typed} if typed else {},
+            monologue=monologue,
+            summary=summary or (f"Type '{typed}'" if act == "type_text" else f"Press {act}"),
+            interaction_id=getattr(interaction, "id", None),
+        )
+
+    async def _next_visual_computer_use_action(
+        self,
+        *,
+        persona: PersonaId,
+        goal: str,
+        step_number: int,
+        max_steps: int,
+        probe: DOMProbeFacts,
+        visual_jpeg: bytes | None,
+        previous_interaction_id: str | None,
+        previous_call: AgentAction | None,
+        action_feedback: str,
+        on_activity: ModelActivityCallback | None,
+    ) -> AgentAction:
+        client = self._get_client()
+        spec = PERSONA_SPECS[persona]
+        t0 = time.perf_counter()
+        await self._emit_activity(on_activity, "helium", "active")
+
+        persona_hints = {
+            PersonaId.COLOR_BLIND: (
+                "You have red-green color blindness (Deuteranopia). The screenshot has a real color-deficiency filter applied. "
+                "If open/closed availability, validation errors, or statuses rely solely on red vs green color without text labels, "
+                "icons, or patterns, honestly call out that you cannot tell them apart!"
+            ),
+            PersonaId.TUNNEL_VISION: (
+                "You have glaucoma tunnel vision and only see a narrow circular cone at the center of the screen. "
+                "Corner close buttons, distant labels, and far-away validation banners are hidden in darkness until you scan."
+            ),
+            PersonaId.COGNITIVE_DYSLEXIA: (
+                "You experience dyslexia and cognitive visual crowding. Call out dense low-contrast fine print, "
+                "disappearing placeholder-only labels, ambiguous CTAs, and confusing popup distractions."
+            ),
+            PersonaId.LOW_VISION: (
+                "You have low vision with cataracts and glare. Call out faint low-contrast text, tiny links, and hidden focus indicators."
+            ),
+            PersonaId.MOTOR_TREMOR: (
+                "You have a hand motor tremor. Small <24×24px or tightly packed controls cause your clicks to slip."
+            ),
+        }
+        extra_hint = persona_hints.get(persona, "")
+
+        sys_instruction = (
+            f"You are simulating a real user with {spec.label} trying to complete a task in a web browser. "
+            f"{extra_hint} "
+            "On every step, invoke a single browser action using the computer_use tool with a brief vivid first-person "
+            "sentence in `intent` (max 22 words) describing what you see or struggle with. "
+            "Attempt to interact with the UI first (do NOT give up on step 1 before trying a real action!). "
+            "If the goal is visibly confirmed on screen (e.g. a confirmation banner appears), do NOT call a tool — reply starting with 'COMPLETED: ' and a short relief sentence. "
+            "Only if you actually tried and were blocked by an accessibility barrier (e.g. indistinguishable red/green color-only UI, tremor slip off tiny target, unreachable hover-only menu, unreadable low-contrast text, or stuck overlay), "
+            "do NOT call a tool — reply starting with 'BLOCKED: ' and a short first-person sentence explaining what stopped you."
+        )
+
+        img_b64 = base64.b64encode(visual_jpeg).decode("ascii") if visual_jpeg else ""
+
+        async def _call():
+            tools = [{"type": "computer_use", "environment": "browser"}]
+            gen_cfg = {"thinking_level": "low", "max_output_tokens": 384}
+
+            if previous_interaction_id and previous_call and previous_call.call_id:
+                result_payload = json.dumps(
+                    {
+                        "url": probe.url or "about:blank",
+                        "step": f"{step_number}/{max_steps}",
+                        "output": action_feedback,
+                        "visible_text": probe.visible_text_excerpt[:400],
+                    }
+                )
+                result_items: list[dict[str, Any]] = [
+                    {
+                        "type": "text",
+                        "text": result_payload,
+                    }
+                ]
+                if img_b64:
+                    result_items.append({"type": "image", "data": img_b64, "mime_type": "image/jpeg"})
+                return await client.aio.interactions.create(
+                    model=settings.model_agent,
+                    previous_interaction_id=previous_interaction_id,
+                    input=[
+                        {
+                            "type": "function_result",
+                            "call_id": previous_call.call_id,
+                            "name": previous_call.name,
+                            "result": result_items,
+                        }
+                    ],
+                    tools=tools,
+                    system_instruction=sys_instruction,
+                    generation_config=gen_cfg,
+                    api_version="v1beta",
+                )
+
+            initial_input: list[dict[str, Any]] = [
+                {
+                    "type": "text",
+                    "text": (
+                        f"Goal: {goal}\n"
+                        f"Step {step_number}/{max_steps}. Examine the viewport as a {spec.label} user and take the next step."
+                    ),
+                }
+            ]
+            if img_b64:
+                initial_input.append({"type": "image", "data": img_b64, "mime_type": "image/jpeg"})
+
+            return await client.aio.interactions.create(
+                model=settings.model_agent,
+                input=initial_input,
+                tools=tools,
+                system_instruction=sys_instruction,
+                generation_config=gen_cfg,
+                api_version="v1beta",
+            )
+
+        try:
+            interaction = await self._with_retry(_call)
+        finally:
+            ms = int((time.perf_counter() - t0) * 1000)
+            await self._emit_activity(on_activity, "helium", "idle", ms)
+
+        # Extract FunctionCallStep + any text monologue from interaction.steps
+        call_step = None
+        text_parts: list[str] = []
+        steps = getattr(interaction, "steps", None) or []
+        for st in steps:
+            stype = getattr(st, "type", None)
+            if stype == "function_call" and call_step is None:
+                call_step = st
+            elif stype == "text" and getattr(st, "text", None):
+                text_parts.append(str(st.text))
+            elif stype == "model_output":
+                for c in getattr(st, "content", None) or []:
+                    if getattr(c, "type", None) == "text" and getattr(c, "text", None):
+                        text_parts.append(str(c.text))
+
+        out_text = (getattr(interaction, "output_text", "") or " ".join(text_parts)).strip()
+        inter_id = getattr(interaction, "id", None)
+
+        if call_step is not None:
+            name = str(getattr(call_step, "name", "click_at"))
+            args = dict(getattr(call_step, "arguments", None) or {})
+            cid = str(getattr(call_step, "id", "")) or None
+            monologue = out_text or args.get("intent") or f"Trying {name.replace('_', ' ')} on the page."
+            if len(monologue) > 180:
+                monologue = monologue[:177].rstrip() + "..."
+            summary = f"{name}({', '.join(f'{k}={v}' for k, v in list(args.items())[:2])})"
+            return AgentAction(
+                kind="computer_use",
+                name=name,
+                arguments=args,
+                call_id=cid,
+                monologue=monologue,
+                summary=summary,
+                interaction_id=inter_id,
+            )
+
+        upper = out_text.upper()
+        clean_mono = out_text.replace("COMPLETED:", "").replace("BLOCKED:", "").strip() or "Stopping navigation."
+        if "COMPLETED" in upper and "BLOCKED" not in upper:
+            return AgentAction(
+                kind="complete",
+                name="complete",
+                monologue=clean_mono,
+                summary="Goal completed",
+                interaction_id=inter_id,
+            )
+        return AgentAction(
+            kind="blocked",
+            name="blocked",
+            monologue=clean_mono,
+            summary="Blocked by accessibility barrier",
+            interaction_id=inter_id,
+        )
+
+    async def evaluate_step(
+        self,
+        *,
+        persona: PersonaId,
+        goal: str,
+        probe: DOMProbeFacts,
+        monologue: str,
+        action_summary: str,
+        target_slip: str | None,
+        visual_jpeg: bytes | None,
+        on_activity: ModelActivityCallback | None = None,
+    ) -> DecisionMetrics:
+        """Single-pass, zero-output-token multimodal accessibility scoring via Gemini Decision 2 (~143ms)."""
+        client = self._get_client()
+        t0 = time.perf_counter()
+        await self._emit_activity(on_activity, "decision_2", "active")
+
+        issues_brief = "; ".join(f"{i.kind}:{i.selector}" for i in probe.issues[:10]) or "none"
+        text_context = (
+            f"Persona: {persona.value}\n"
+            f"User Goal: {goal}\n"
+            f"Action taken: {action_summary}\n"
+            f"User monologue: {monologue}\n"
+            f"Motor slip note: {target_slip or 'none'}\n"
+            f"Active element: <{probe.active_tag}> role={probe.active_role} name='{probe.active_name}' "
+            f"focus_ring_visible={probe.focus_outline_visible}\n"
+            f"DOM probe flags: {issues_brief}\n"
+            f"Visible page excerpt: {probe.visible_text_excerpt[:700]}"
+        )
+
+        decision_input: Any = text_context
+        if visual_jpeg:
+            decision_input = [
+                {"type": "text", "text": text_context},
+                {"type": "image", "data": base64.b64encode(visual_jpeg).decode("ascii"), "mime_type": "image/jpeg"},
+            ]
+
+        questions = {
+            "is_focus_trapped": {
+                "type": "noul",
+                "instructions": "Is the user currently stuck in a keyboard focus trap, modal trap, or unreachable overlay?",
+            },
+            "missing_accessible_name": {
+                "type": "noul",
+                "instructions": "Is a key interactive control the user needs missing a proper accessible label or semantic role?",
+            },
+            "target_unusable": {
+                "type": "noul",
+                "instructions": "Is the needed UI control unusable due to tiny target size (<24px), hover-only menu, low contrast, or non-keyboard div?",
+            },
+            "goal_completed": {
+                "type": "noul",
+                "instructions": "Does the page clearly show confirmation that the user's goal has been fully completed?",
+            },
+            "barrier_severity": {
+                "type": "score",
+                "instructions": "Rate the severity of the accessibility barrier experienced on this step.",
+                "criteria": [
+                    "No barrier",
+                    "Minor friction or confusing cue",
+                    "Severe barrier slowing the user",
+                    "Complete blocker preventing task completion",
+                ],
+            },
+            "primary_barrier_type": {
+                "type": "choice",
+                "instructions": "Select the primary accessibility barrier affecting this step.",
+                "criteria": {
+                    "focus_trap": "Keyboard focus is trapped or blocked by a modal/cookie banner.",
+                    "keyboard_inaccessible": "Clickable div/span or control cannot be focused or activated by keyboard.",
+                    "missing_label": "Icon-only button or placeholder-only input lacks an accessible name.",
+                    "low_contrast": "Low contrast or blurry text is hard to read.",
+                    "color_only": "Availability, status, or validation error relies solely on color (e.g. red vs green) without text or icon.",
+                    "tiny_target": "Interactive control is smaller than 24x24px causing misclicks.",
+                    "hover_only": "Menu or control only reveals on mouse hover.",
+                    "cognitive_overload": "Disappearing placeholder-only labels, dense crowding, or confusing modal distraction.",
+                    "none": "No accessibility barrier on this step.",
+                },
+            },
+        }
+
+        async def _call():
+            return await client.aio.decisions.create(
+                model=settings.model_decision,
+                input=decision_input,
+                questions=questions,
+            )
+
+        try:
+            resp = await self._with_retry(_call)
+            ms = int((time.perf_counter() - t0) * 1000)
+        finally:
+            await self._emit_activity(on_activity, "decision_2", "idle", int((time.perf_counter() - t0) * 1000))
+
+        answers = getattr(resp, "answers", None) or {}
+
+        def _noul(key: str) -> float:
+            a = answers.get(key)
+            return float(getattr(a, "noul", 0.0)) if a is not None else 0.0
+
+        sev_ans = answers.get("barrier_severity")
+        choice_ans = answers.get("primary_barrier_type")
+        goal_ans = answers.get("goal_completed")
+
+        return DecisionMetrics(
+            is_focus_trapped=_noul("is_focus_trapped"),
+            missing_accessible_name=_noul("missing_accessible_name"),
+            target_unusable=_noul("target_unusable"),
+            goal_completed=_noul("goal_completed"),
+            barrier_severity=float(getattr(sev_ans, "score", 0.0)) if sev_ans else 0.0,
+            primary_barrier_type=str(getattr(choice_ans, "choice", "none")) if choice_ans else "none",
+            confidence=float(getattr(goal_ans, "confidence", getattr(choice_ans, "confidence", 0.0)))
+            if (goal_ans or choice_ans)
+            else 0.0,
+            latency_ms=ms,
+            model=settings.model_decision,
+        )
+
+    async def synthesize_patch(
+        self,
+        *,
+        persona: PersonaId,
+        goal: str,
+        probe: DOMProbeFacts,
+        steps: list[StepRecord],
+        failing_jpeg: bytes | None,
+        retry_error: str | None = None,
+        on_activity: ModelActivityCallback | None = None,
+    ) -> PatchProposal:
+        """Synthesize a surgical, idempotent live CSS + ARIA/JS accessibility patch via Gemini 4 Neon."""
+        client = self._get_client()
+        t0 = time.perf_counter()
+        await self._emit_activity(on_activity, "neon_4", "active")
+
+        trace_lines = []
+        for s in steps:
+            dec = ""
+            if s.decision:
+                dec = (
+                    f" [Decision2: barrier={s.decision.primary_barrier_type}, "
+                    f"sev={s.decision.barrier_severity:.2f}, trap={s.decision.is_focus_trapped:.2f}, "
+                    f"unlabeled={s.decision.missing_accessible_name:.2f}, unusable={s.decision.target_unusable:.2f}]"
+                )
+            slip = f" [SLIP: {s.target_slip}]" if s.target_slip else ""
+            trace_lines.append(f"Step {s.step_number} ({s.action_summary}): {s.monologue}{slip}{dec}")
+
+        issues_json = json.dumps([i.model_dump() for i in probe.issues], indent=2)
+        retry_note = f"\nPREVIOUS PATCH HAD A JS ERROR — FIX IT: {retry_error}\n" if retry_error else ""
+
+        prompt = f"""You are a principal web accessibility engineer (WCAG 2.2 AA/AAA + Modern Web Guidance).
+An AI user simulating '{PERSONA_SPECS[persona].label}' tried to achieve: "{goal}"
+and encountered accessibility barriers.
+
+### Failing User Trace
+{chr(10).join(trace_lines)}
+
+### Deterministic DOM Probe Findings (with real CSS selectors on the page)
+{issues_json}
+
+### Current Accessibility Tree
+{probe.aria_snapshot}
+
+### Page DOM Snapshot
+```html
+{probe.compact_html}
+```
+{retry_note}
+
+Generate a SURGICAL, IDEMPOTENT live patch (css_patch + js_patch) that fixes ALL real accessibility barriers on this page so the exact same disabled persona can complete the goal effortlessly!
+
+STRICT ENGINEERING RULES (Modern Web Guidance):
+1. CSS (`css_patch`):
+   - Restore crisp `:focus-visible` outlines (`outline: 3px solid #2563eb !important; outline-offset: 3px !important;`).
+   - Raise low-contrast text to ≥4.5:1 (e.g. `#334155` or `#1f2937` on light backgrounds).
+   - Ensure interactive hit targets (especially tiny buttons, icon buttons, calendar `.day-cell` cells) are at least `32px × 32px` (`min-width: 32px; min-height: 32px;`) with adequate spacing (`gap: 6px; grid-template-columns: repeat(7, minmax(32px, 1fr))` for grids!) so Motor Tremor users never slip.
+   - Make `:hover`-only dropdown menus also open on `:focus-within` and `.wf-open` class!
+2. JS (`js_patch`):
+   - MUST be completely IDEMPOTENT (safe if called repeatedly by a MutationObserver!). Guard every `addEventListener` using `if (!el.dataset.wfBound) {{ el.dataset.wfBound = "1"; ... }}`.
+   - NEVER break existing `onclick` handlers — invoke `el.click()` on `Enter` (`keydown`) and `Space` (`keyup`, with `e.preventDefault()` on `keydown`) for custom clickable `<div>`/`<span>` buttons/toggles/menu items!
+   - For modal overlays (like `.promo-overlay`): set `role="dialog"`, `aria-modal="true"`, make close icon focusable (`role="button"`, `tabindex="0"`, `aria-label="Close promotion dialog"`), bind `Escape` key to close it, and move initial focus into the dialog if visible (only once via `dataset.wfFocused`).
+   - For positive `tabindex` / cookie focus traps: set `tabindex="0"` or remove positive `tabindex`, neutralize any keydown focus trap by replacing or intercepting in capture phase (`addEventListener("keydown", ..., true)`), and ensure cookie banner does not block Tab flow!
+   - For placeholder-only `<input>` elements: set clear `aria-label` (matching placeholder/purpose) and visible/accessible error feedback (`aria-live="polite"` error text if validation fails).
+   - For custom `<div class="toggle">` switches: add `role="switch"`, `tabindex="0"`, `aria-label`, keep `aria-checked` synced with `.classList.contains("on")`, and bind `Enter`/`Space` to `el.click()`.
+   - For hover-only menus (`.menu-trigger`, `.menu-item`): make trigger focusable (`role="button"`, `tabindex="0"`, `aria-haspopup="menu"`, `aria-expanded`), toggle `.wf-open` on click/Enter/Space, and make every `.menu-item` focusable (`role="menuitem"`, `tabindex="0"`) with `Enter`/`Space` calling `item.click()`.
+   - For icon-only buttons (`‹`, `›`, `×`): add clear descriptive `aria-label`s.
+   - For COLOR-ONLY statuses or availability (e.g., green vs red `.day-cell`, `.legend-dot`, `.input.bad` red border errors, WCAG 1.4.1): add unmistakable non-color cues! Add diagonal stripes/hatching + `aria-disabled="true"` + visible `×` / strikethrough (`text-decoration: line-through`) on `.day-cell.unavailable`, add `✓` / bold solid border on open `.day-cell`, add explicit text badges inside `.color-legend` (`✓ Open` vs `✕ Full`), and inject a visible `role="alert"` / `aria-live="polite"` error message right beside/above failed fields.
+   - For COGNITIVE/DYSLEXIA clarity (WCAG 3.3.2 & 1.4.12): inject persistent visible `<label for="...">` elements directly above placeholder-only inputs (guarded with `dataset.wfLabelAdded`) and improve line-height (`1.6`) and contrast on muted helper text.
+   - For TUNNEL VISION & SWITCH ACCESS: keep error feedback and dismiss buttons high-contrast and near the main focal content, preserve natural linear `Tab` order with zero positive `tabindex` or traps.
+3. For each item in `barriers`, provide a REAL CSS selector matching an element currently in the DOM (e.g. `#promo-close`, `#place-order-btn`, `.day-cell`, `#workspace-trigger`, `#auto-renew-toggle`, `#cookie-accept`) and a short `fix_label` (max 28 chars, e.g. `+ role=dialog & Escape`, `+ 34px WCAG targets`) for our Live Surgery overlay!
+4. Also provide a concise `unified_diff`, `pr_title`, and `pr_body` summarizing the WCAG 2.2 fixes.
+"""
+
+        contents: list[Any] = [prompt]
+        if failing_jpeg:
+            contents.append(types.Part.from_bytes(data=failing_jpeg, mime_type="image/jpeg"))
+
+        async def _call():
+            return await client.aio.models.generate_content(
+                model=settings.model_healer,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=PatchProposal,
+                    thinking_config=types.ThinkingConfig(thinking_level="low"),
+                ),
+            )
+
+        try:
+            resp = await self._with_retry(_call)
+        finally:
+            ms = int((time.perf_counter() - t0) * 1000)
+            await self._emit_activity(on_activity, "neon_4", "idle", ms)
+
+        raw = resp.text or "{}"
+        data = _extract_json_block(raw)
+        proposal = PatchProposal.model_validate(data)
+        if not proposal.barriers:
+            proposal.barriers = [
+                BarrierItem(
+                    id="b-1",
+                    title="Accessibility barrier repaired",
+                    wcag_criterion="2.1.1 Keyboard (Level A)",
+                    severity="critical",
+                    selector="body",
+                    explanation=proposal.summary,
+                    fix_label="+ WCAG 2.2 live patch",
+                )
+            ]
+        return proposal
+
+    async def synthesize_speech(
+        self,
+        *,
+        persona: PersonaId,
+        text: str,
+        mood: str = "neutral",
+        on_activity: ModelActivityCallback | None = None,
+    ) -> str | None:
+        """Generate expressive first-person speech via Gemini 3.8 Flash TTS with caching & timeout."""
+        clean = (text or "").strip()
+        if not clean or not self.is_configured:
+            return None
+
+        spec = PERSONA_SPECS[persona]
+        if mood == "blocked":
+            styled = f"Speak with mild, authentic human frustration and a brief sigh: <sigh> {clean}"
+        elif mood == "relieved":
+            styled = f"Speak with genuine warmth and relief: {clean}"
+        else:
+            styled = f"Speak naturally and concisely as someone navigating a website: {clean}"
+
+        cache_key = hashlib.sha256(f"{spec.voice_name}:{styled}".encode()).hexdigest()
+        if cache_key in self._tts_cache:
+            return self._tts_cache[cache_key]
+
+        client = self._get_client()
+        t0 = time.perf_counter()
+        await self._emit_activity(on_activity, "tts_38", "active")
+
+        async def _call():
+            return await client.aio.models.generate_content(
+                model=settings.model_tts,
+                contents=styled,
+                config=types.GenerateContentConfig(
+                    response_modalities=["AUDIO"],
+                    speech_config=types.SpeechConfig(
+                        voice_config=types.VoiceConfig(
+                            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=spec.voice_name)
+                        )
+                    ),
+                ),
+            )
+
+        try:
+            resp = await asyncio.wait_for(self._with_retry(_call, retries=2), timeout=settings.tts_timeout_seconds)
+            candidates = getattr(resp, "candidates", None) or []
+            if not candidates:
+                return None
+            parts = getattr(candidates[0].content, "parts", None) or []
+            for part in parts:
+                inline = getattr(part, "inline_data", None)
+                if inline and getattr(inline, "data", None):
+                    raw_data = inline.data
+                    if isinstance(raw_data, str):
+                        raw_bytes = base64.b64decode(raw_data)
+                    else:
+                        raw_bytes = bytes(raw_data)
+                    wav_b64 = _pcm_to_wav_b64(raw_bytes)
+                    if len(self._tts_cache) > 128:
+                        self._tts_cache.clear()
+                    self._tts_cache[cache_key] = wav_b64
+                    return wav_b64
+            return None
+        except Exception:
+            # Never stall the browser run on TTS failure/timeout — degrade cleanly to captions
+            return None
+        finally:
+            ms = int((time.perf_counter() - t0) * 1000)
+            await self._emit_activity(on_activity, "tts_38", "idle", ms)
+
+    async def generate_source_patch(
+        self,
+        *,
+        file_path: str,
+        source_code: str,
+        patch: PatchProposal,
+        on_activity: ModelActivityCallback | None = None,
+    ) -> tuple[str, str, str]:
+        """Apply the verified accessibility fixes cleanly to real source code and compute an exact git unified diff."""
+        client = self._get_client()
+        t0 = time.perf_counter()
+        await self._emit_activity(on_activity, "neon_4", "active")
+
+        barriers_text = "\n".join(
+            f"- [{b.wcag_criterion}] {b.title} ({b.selector}): {b.explanation}" for b in patch.barriers
+        )
+        prompt = f"""You are updating a real source file `{file_path}` to permanently fix verified WCAG 2.2 accessibility barriers.
+
+### Verified Barriers & Runtime Patch
+{barriers_text}
+
+Runtime CSS patch that solved the barriers:
+```css
+{patch.css_patch}
+```
+
+Runtime JS patch that solved the barriers:
+```js
+{patch.js_patch}
+```
+
+### Original Source File (`{file_path}`)
+```
+{source_code}
+```
+
+Return JSON with keys:
+- `patched_content`: the COMPLETE updated source file with idiomatic, native semantic HTML/CSS/JS fixes (prefer native `<button>`, `<label for>`, `<dialog>`/`role="dialog"`, `:focus-visible`, ≥32px targets, ≥4.5:1 contrast, clean keyboard support). Keep existing IDs, visual design, and business logic intact!
+- `commit_message`: concise conventional commit message (e.g. `fix(a11y): resolve keyboard focus trap and WCAG 2.2 barriers`).
+- `pr_title`: crisp Pull Request title.
+"""
+
+        async def _call():
+            return await client.aio.models.generate_content(
+                model=settings.model_healer,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    thinking_config=types.ThinkingConfig(thinking_level="low"),
+                ),
+            )
+
+        try:
+            resp = await self._with_retry(_call)
+        finally:
+            ms = int((time.perf_counter() - t0) * 1000)
+            await self._emit_activity(on_activity, "neon_4", "idle", ms)
+
+        data = _extract_json_block(resp.text or "{}")
+        patched_content = str(data.get("patched_content") or source_code)
+        commit_message = str(data.get("commit_message") or "fix(a11y): resolve WCAG 2.2 barriers verified by Wayfinder")
+        pr_title = str(data.get("pr_title") or patch.pr_title or commit_message)
+
+        diff_lines = difflib.unified_diff(
+            source_code.splitlines(keepends=True),
+            patched_content.splitlines(keepends=True),
+            fromfile=f"a/{file_path}",
+            tofile=f"b/{file_path}",
+        )
+        unified = "".join(diff_lines)
+        return patched_content, unified, commit_message
+
+    async def synthesize_declarative_tab_patch(self, req: TabHealRequest) -> TabHealResponse:
+        """Synthesize CSP-safe CSS + declarative DOM fixes (zero eval/JS execution) for the MV3 Chrome Extension."""
+        client = self._get_client()
+        t0 = time.perf_counter()
+
+        prompt = f"""You are a WCAG 2.2 accessibility engineer powering the Wayfinder Chrome Extension.
+Analyze this live browser tab and return ONLY safe, declarative fixes (NO arbitrary JavaScript strings).
+
+URL: {req.url}
+Title: {req.title}
+
+Detected DOM probe issues:
+{json.dumps(req.issues[:25], indent=2)}
+
+HTML Excerpt:
+```html
+{req.html_excerpt[:6500]}
+```
+
+Return JSON matching the schema with:
+- `summary`: 1 crisp sentence explaining what was fixed.
+- `css_patch`: safe CSS restoring `:focus-visible` outlines (`3px solid #2563eb`), raising low-contrast text to ≥4.5:1, expanding tiny interactive controls to ≥32×32px (including calendar grids), and making hover dropdowns open on `:focus-within` / `.wf-ext-open`.
+- `dom_fixes`: list of declarative operations using only allowed `action` values:
+  - `set_attr` (uses `selector`, `attr`, `value`)
+  - `remove_positive_tabindex` (uses `selector`)
+  - `make_button_keyboard` (uses `selector`, optional `label` for `aria-label`)
+  - `make_toggle_switch` (uses `selector`, optional `label`)
+  - `add_escape_close` (uses `selector` for the overlay, `value` for the close button selector)
+  - `enhance_hover_menu` (uses `selector` for the trigger, `value` for dropdown container selector)
+  - `add_aria_label` (uses `selector`, `label`)
+- `barriers`: concise list of BarrierItem objects with WCAG 2.2 criterion, severity, selector, explanation, and short `fix_label` (max 28 chars).
+"""
+
+        async def _call():
+            return await client.aio.models.generate_content(
+                model=settings.model_healer,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=TabHealResponse,
+                    thinking_config=types.ThinkingConfig(thinking_level="low"),
+                ),
+            )
+
+        resp = await self._with_retry(_call)
+        data = _extract_json_block(resp.text or "{}")
+        result = TabHealResponse.model_validate(data)
+        result.latency_ms = int((time.perf_counter() - t0) * 1000)
+        return result

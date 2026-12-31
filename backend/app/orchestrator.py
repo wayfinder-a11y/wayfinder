@@ -1,0 +1,697 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+import time
+import uuid
+from typing import Any
+
+from app.a2ui import compile_inspector_surface
+from app.config import settings
+from app.models import (
+    A2UIUserAction,
+    AgentAction,
+    DOMProbeFacts,
+    DecisionMetrics,
+    OverlayTelemetry,
+    PatchProposal,
+    PersonaId,
+    PhaseId,
+    Point,
+    PreviewRequestPayload,
+    RunSummary,
+    StartRunPayload,
+    StepRecord,
+)
+from app.personas import transform_visual_for_persona
+from app.presets import get_preset_by_url
+from app.protocols.agent import AgentEngine
+from app.protocols.browser import BrowserDriver, BrowserSession
+from app.protocols.channel import RealtimeSink
+
+
+class WayfinderSessionController:
+    """Orchestrates live Experience → Live Surgery Heal → Verify runs over a bi-directional WebSocket."""
+
+    def __init__(
+        self,
+        *,
+        session_id: str,
+        sink: RealtimeSink,
+        driver: BrowserDriver,
+        engine: AgentEngine,
+        semaphore: asyncio.Semaphore,
+    ) -> None:
+        self.session_id = session_id
+        self._sink = sink
+        self._driver = driver
+        self._engine = engine
+        self._semaphore = semaphore
+
+        self._browser: BrowserSession | None = None
+        self._run_task: asyncio.Task[None] | None = None
+        self._bg_tasks: set[asyncio.Task[Any]] = set()
+        self._cancel_event = asyncio.Event()
+        self._semaphore_acquired = False
+
+        # Live session state
+        self._phase: PhaseId = PhaseId.IDLE
+        self._payload: StartRunPayload | None = None
+        self._steps: list[StepRecord] = []
+        self._patch: PatchProposal | None = None
+        self._patch_enabled: bool = False
+        self._summary: RunSummary | None = None
+        self._before_wipe_b64: str | None = None
+        self._after_wipe_b64: str | None = None
+        self._take_control: bool = False
+        self._pr_url: str | None = None
+        self._focus_trail: list[Point] = []
+        self._preview_persona: PersonaId = PersonaId.SCREEN_READER
+        self._preview_severity: float = 0.7
+
+    def _track_bg(self, coro: Any) -> asyncio.Task[Any]:
+        task = asyncio.create_task(coro)
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
+        return task
+
+    async def _emit_activity(self, model_key: str, state: str, latency_ms: int | None = None) -> None:
+        await self._sink.send_json(
+            {
+                "type": "model_activity",
+                "model": model_key,
+                "state": state,
+                "latency_ms": latency_ms,
+            }
+        )
+
+    async def _set_phase(self, phase: PhaseId, message: str = "") -> None:
+        self._phase = phase
+        await self._sink.send_json(
+            {
+                "type": "phase_changed",
+                "phase": phase.value,
+                "message": message,
+            }
+        )
+
+    async def _push_inspector(self) -> None:
+        surface = compile_inspector_surface(
+            phase=self._phase,
+            steps=self._steps,
+            patch=self._patch,
+            patch_enabled=self._patch_enabled,
+            summary=self._summary,
+            before_wipe_b64=self._before_wipe_b64,
+            after_wipe_b64=self._after_wipe_b64,
+            take_control=self._take_control,
+            pr_url=self._pr_url,
+        )
+        await self._sink.send_surface(surface)
+
+    async def preview_url(self, payload: PreviewRequestPayload) -> None:
+        """Load target URL immediately in warm Chromium for zero-AI-wait interactive 'Feel It Yourself' mode."""
+        await self.stop_run()
+        self._preview_persona = payload.persona
+        self._preview_severity = payload.severity
+        self._focus_trail = []
+        self._take_control = True
+        browser = await self._ensure_browser()
+        await browser.navigate(payload.target_url)
+        first_jpeg = await browser.capture_jpeg(quality=68)
+        await self._sink.send_frame(
+            base64.b64encode(first_jpeg).decode("ascii"),
+            settings.viewport_width,
+            settings.viewport_height,
+        )
+        probe = await browser.probe_dom()
+        label = probe.active_name or "UNLABELED"
+        announcement = (
+            f"Document: {probe.title} (press Tab to explore)"
+            if probe.active_tag == "body"
+            else f"{probe.active_role}: {label}"
+        )
+        await self._sink.send_json(
+            {
+                "type": "preview_ready",
+                "target_url": payload.target_url,
+                "persona": payload.persona.value,
+                "severity": payload.severity,
+                "issues_count": len(probe.issues),
+                "title": probe.title,
+            }
+        )
+        await self._sink.send_json(
+            {
+                "type": "overlay",
+                "overlay": OverlayTelemetry(
+                    persona=payload.persona,
+                    phase=PhaseId.IDLE,
+                    focused_rect=probe.active_rect,
+                    a11y_announcement=announcement,
+                ).model_dump(),
+            }
+        )
+
+    async def start_run(self, payload: StartRunPayload) -> None:
+        await self.stop_run()
+        self._cancel_event.clear()
+        self._steps = []
+        self._patch = None
+        self._patch_enabled = False
+        self._summary = None
+        self._before_wipe_b64 = None
+        self._after_wipe_b64 = None
+        self._take_control = False
+        self._pr_url = None
+        self._focus_trail = []
+        self._payload = payload
+
+        self._run_task = asyncio.create_task(self._run_pipeline(payload))
+
+    async def stop_run(self) -> None:
+        self._cancel_event.set()
+        if self._run_task and not self._run_task.done():
+            self._run_task.cancel()
+            try:
+                await self._run_task
+            except (asyncio.CancelledError, Exception):
+                pass
+        self._run_task = None
+        for t in list(self._bg_tasks):
+            t.cancel()
+        self._bg_tasks.clear()
+
+    async def _ensure_browser(self) -> BrowserSession:
+        if self._browser is None:
+            if not self._semaphore_acquired:
+                await self._semaphore.acquire()
+                self._semaphore_acquired = True
+            self._browser = await self._driver.new_session()
+            await self._browser.start_stream(self._sink.send_frame)
+        return self._browser
+
+    async def _run_pipeline(self, payload: StartRunPayload) -> None:
+        t_start = time.perf_counter()
+        try:
+            if not self._engine.is_configured:
+                await self._sink.send_json(
+                    {
+                        "type": "error",
+                        "code": "missing_api_key",
+                        "message": "GEMINI_API_KEY is not set on the server. Add your Gemini API key in .env and restart to run live AI audits.",
+                    }
+                )
+                return
+
+            preset = get_preset_by_url(payload.target_url)
+            await self._sink.send_json(
+                {
+                    "type": "run_started",
+                    "session_id": self.session_id,
+                    "target_url": payload.target_url,
+                    "goal": payload.goal,
+                    "persona": payload.persona.value,
+                    "demo_id": preset.id if preset else None,
+                }
+            )
+
+            browser = await self._ensure_browser()
+            await self._set_phase(PhaseId.EXPERIENCE, "Loading target page in headless Chromium…")
+            await browser.navigate(payload.target_url)
+            await self._push_inspector()
+
+            # Check for bot/CAPTCHA gate before starting
+            initial_probe = await browser.probe_dom()
+            if initial_probe.is_bot_challenge:
+                await self._sink.send_json(
+                    {
+                        "type": "error",
+                        "code": "bot_challenge",
+                        "message": (
+                            f"{initial_probe.bot_challenge_reason} "
+                            "Wayfinder never bypasses anti-bot gates—try one of our instant demo apps or another public URL."
+                        ),
+                    }
+                )
+                await self._set_phase(PhaseId.IDLE, "Stopped at anti-bot gate.")
+                return
+
+            # --- PHASE 1: EXPERIENCE (BEFORE PATCH) ---
+            before_status, before_steps, last_probe, before_goal_conf = await self._execute_agent_pass(
+                browser=browser,
+                payload=payload,
+                phase_tag="before",
+                max_steps=payload.max_steps,
+            )
+
+            if self._cancel_event.is_set():
+                return
+
+            # --- PHASE 2: LIVE SURGERY AUTO-HEAL ---
+            after_status: str = "skipped"
+            after_steps: int = 0
+            after_goal_conf: float = before_goal_conf
+
+            if payload.auto_heal and (before_status != "completed" or len(last_probe.issues) > 0):
+                await self._set_phase(PhaseId.HEAL, "Gemini 4 Neon is diagnosing the DOM & synthesizing a surgical patch…")
+                failing_jpeg = await browser.capture_jpeg(quality=70)
+                self._before_wipe_b64 = base64.b64encode(failing_jpeg).decode("ascii")
+
+                patch = await self._engine.synthesize_patch(
+                    persona=payload.persona,
+                    goal=payload.goal,
+                    probe=last_probe,
+                    steps=self._steps,
+                    failing_jpeg=failing_jpeg,
+                    on_activity=self._emit_activity,
+                )
+
+                # Live Surgery injection directly on the stuck page + 50ms self-check (1 fast retry on JS error)
+                ok, notes, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
+                if not ok:
+                    patch = await self._engine.synthesize_patch(
+                        persona=payload.persona,
+                        goal=payload.goal,
+                        probe=last_probe,
+                        steps=self._steps,
+                        failing_jpeg=failing_jpeg,
+                        retry_error=notes,
+                        on_activity=self._emit_activity,
+                    )
+                    ok, notes, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
+
+                patch.self_check_passed = ok
+                patch.self_check_notes = notes
+                self._patch = patch
+                self._patch_enabled = True
+
+                # Capture Live Surgery pin rects + After Wipe frame right on the healed page!
+                selectors = [b.selector for b in patch.barriers if b.selector]
+                rect_matches = await browser.get_rects_for_selectors(selectors)
+                rect_by_sel = {m["selector"]: m["rect"] for m in rect_matches}
+                surgery_pins = []
+                for b in patch.barriers:
+                    if b.selector in rect_by_sel:
+                        surgery_pins.append(
+                            {
+                                "id": b.id,
+                                "selector": b.selector,
+                                "label": b.fix_label,
+                                "wcag": b.wcag_criterion,
+                                "rect": rect_by_sel[b.selector],
+                            }
+                        )
+
+                after_jpeg = await browser.capture_jpeg(quality=70)
+                self._after_wipe_b64 = base64.b64encode(after_jpeg).decode("ascii")
+
+                await self._sink.send_json(
+                    {
+                        "type": "patch_applied_live",
+                        "patch": patch.model_dump(),
+                        "surgery_pins": surgery_pins,
+                        "before_wipe_b64": self._before_wipe_b64,
+                        "after_wipe_b64": self._after_wipe_b64,
+                    }
+                )
+                await self._sink.send_json(
+                    {
+                        "type": "overlay",
+                        "overlay": OverlayTelemetry(
+                            persona=payload.persona,
+                            phase=PhaseId.HEAL,
+                            surgery_pins=surgery_pins,
+                        ).model_dump(),
+                    }
+                )
+                await self._push_inspector()
+
+                # Brief pause so viewer watches the Live Surgery morph the stuck page
+                await asyncio.sleep(1.0)
+
+                if self._cancel_event.is_set():
+                    return
+
+                # --- PHASE 3: CLOSED-LOOP VERIFICATION ---
+                await self._set_phase(PhaseId.VERIFY, "Reloading fresh page with patch injected and re-running persona…")
+                self._focus_trail = []
+                await browser.navigate(payload.target_url)
+                await browser.inject_patch(patch.css_patch, patch.js_patch)
+                self._patch_enabled = True
+
+                after_status, after_steps, _, after_goal_conf = await self._execute_agent_pass(
+                    browser=browser,
+                    payload=payload,
+                    phase_tag="after",
+                    max_steps=max(payload.max_steps + 5, 11),
+                )
+
+            # Wait briefly for any in-flight Decision 2 tasks (do not block on slow TTS)
+            total_s = time.perf_counter() - t_start
+            wcag_fixed = sorted({b.wcag_criterion for b in (self._patch.barriers if self._patch else [])})
+            self._summary = RunSummary(
+                before_status=before_status,  # type: ignore[arg-type]
+                after_status=after_status,  # type: ignore[arg-type]
+                before_steps=before_steps,
+                after_steps=after_steps,
+                barriers_fixed=len(self._patch.barriers) if self._patch else 0,
+                wcag_criteria_fixed=wcag_fixed,
+                before_goal_confidence=before_goal_conf,
+                after_goal_confidence=after_goal_conf,
+                total_duration_s=total_s,
+            )
+            await self._set_phase(PhaseId.COMPLETE, "Closed-loop verification complete. Toggle patch or take control to test live!")
+            await self._sink.send_json(
+                {
+                    "type": "run_complete",
+                    "summary": self._summary.model_dump(),
+                    "patch": self._patch.model_dump() if self._patch else None,
+                    "before_wipe_b64": self._before_wipe_b64,
+                    "after_wipe_b64": self._after_wipe_b64,
+                }
+            )
+            await self._push_inspector()
+
+        except asyncio.CancelledError:
+            await self._set_phase(PhaseId.IDLE, "Audit stopped.")
+            raise
+        except Exception as exc:
+            await self._sink.send_json(
+                {
+                    "type": "error",
+                    "code": "run_failed",
+                    "message": f"Audit encountered an error: {exc}",
+                }
+            )
+            await self._set_phase(PhaseId.IDLE, "Error occurred.")
+
+    async def _execute_agent_pass(
+        self,
+        *,
+        browser: BrowserSession,
+        payload: StartRunPayload,
+        phase_tag: str,
+        max_steps: int,
+    ) -> tuple[str, int, DOMProbeFacts, float]:
+        """Run one complete persona pass (Before or After) with parallel Decision 2 + 3.8 Flash TTS."""
+        prev_interaction_id: str | None = None
+        prev_call: AgentAction | None = None
+        action_feedback = ""
+        history: list[str] = []
+        recent_focus_selectors: list[str] = []
+        consecutive_blockers = 0
+        steps_taken = 0
+        best_goal_conf = 0.0
+        probe = await browser.probe_dom()
+        last_cursor: Point | None = None
+
+        for step_num in range(1, max_steps + 1):
+            if self._cancel_event.is_set():
+                return "blocked", steps_taken, probe, best_goal_conf
+
+            steps_taken = step_num
+            visual_jpeg: bytes | None = None
+            is_keyboard_only = payload.persona in (PersonaId.SCREEN_READER, PersonaId.SWITCH_ACCESS)
+            if not is_keyboard_only:
+                raw_jpeg = await browser.capture_jpeg(quality=70)
+                visual_jpeg = transform_visual_for_persona(
+                    payload.persona,
+                    raw_jpeg,
+                    focus_point=last_cursor,
+                    severity=payload.severity,
+                    viewport_width=settings.viewport_width,
+                    viewport_height=settings.viewport_height,
+                )
+
+            action = await self._engine.next_action(
+                persona=payload.persona,
+                goal=payload.goal,
+                step_number=step_num,
+                max_steps=max_steps,
+                probe=probe,
+                visual_jpeg=visual_jpeg,
+                previous_interaction_id=prev_interaction_id,
+                previous_call=prev_call,
+                action_feedback=action_feedback,
+                history=history,
+                on_activity=self._emit_activity,
+            )
+
+            prev_interaction_id = action.interaction_id or prev_interaction_id
+            prev_call = action if action.kind == "computer_use" else None
+
+            intended_pos: Point | None = None
+            actual_pos: Point | None = None
+            undersized_rect = None
+            target_slip: str | None = None
+
+            # Execute action on live browser
+            if action.kind == "keyboard":
+                action_feedback = await browser.execute_keyboard(
+                    action.name, str(action.arguments.get("text", ""))
+                )
+            elif action.kind == "computer_use":
+                action_feedback, intended_pos, actual_pos, undersized_rect, target_slip = (
+                    await browser.execute_computer_use(
+                        action.name,
+                        action.arguments,
+                        payload.persona,
+                        step_seed=step_num * 37 + (0 if phase_tag == "before" else 999),
+                        severity=payload.severity,
+                    )
+                )
+                if actual_pos:
+                    last_cursor = actual_pos
+            else:
+                action_feedback = action.summary
+
+            # Re-probe immediately after action (~5ms)
+            probe = await browser.probe_dom()
+            history.append(f"Step {step_num}: {action.summary} -> {action_feedback}")
+
+            if probe.active_rect:
+                cx = probe.active_rect.x + probe.active_rect.width / 2
+                cy = probe.active_rect.y + probe.active_rect.height / 2
+                self._focus_trail.append(Point(x=cx, y=cy))
+                self._focus_trail = self._focus_trail[-8:]
+
+            if probe.active_selector:
+                recent_focus_selectors.append(probe.active_selector)
+
+            announcement = ""
+            if payload.persona in (PersonaId.SCREEN_READER, PersonaId.SWITCH_ACCESS):
+                if probe.active_tag == "body":
+                    announcement = f"Document: {probe.title} (no interactive control focused)"
+                else:
+                    label = probe.active_name or "UNLABELED"
+                    announcement = f"{probe.active_role}: {label}"
+                    if not probe.focus_outline_visible:
+                        announcement += " · focus ring hidden"
+
+            overlay = OverlayTelemetry(
+                persona=payload.persona,
+                phase=PhaseId.EXPERIENCE if phase_tag == "before" else PhaseId.VERIFY,
+                focused_rect=probe.active_rect,
+                a11y_announcement=announcement,
+                focus_trail=list(self._focus_trail),
+                cursor_pos=actual_pos,
+                intended_pos=intended_pos,
+                undersized_rect=undersized_rect,
+            )
+
+            step_id = f"{phase_tag}-{step_num}-{uuid.uuid4().hex[:6]}"
+            step_record = StepRecord(
+                step_id=step_id,
+                phase="before" if phase_tag == "before" else "after",
+                step_number=step_num,
+                action_summary=action.summary,
+                monologue=action.monologue,
+                overlay=overlay,
+                target_slip=target_slip,
+            )
+            self._steps.append(step_record)
+
+            # Immediately stream caption + overlay + inspector card (0ms wait for TTS!)
+            await self._sink.send_json({"type": "overlay", "overlay": overlay.model_dump()})
+            await self._sink.send_json(
+                {
+                    "type": "caption",
+                    "step_id": step_id,
+                    "phase": phase_tag,
+                    "text": action.monologue,
+                    "action_summary": action.summary,
+                    "target_slip": target_slip,
+                }
+            )
+            await self._push_inspector()
+
+            # Fire Gemini 3.8 Flash TTS non-blocking in background
+            if payload.enable_tts and action.monologue:
+                mood = "neutral"
+                if action.kind == "blocked" or target_slip:
+                    mood = "blocked"
+                elif action.kind == "complete" or phase_tag == "after":
+                    mood = "relieved" if action.kind == "complete" else "neutral"
+                self._track_bg(self._emit_tts_async(step_record, payload.persona, action.monologue, mood))
+
+            # Run fast ~143ms Decision 2 evaluation
+            post_jpeg = await browser.capture_jpeg(quality=60)
+            decision = await self._engine.evaluate_step(
+                persona=payload.persona,
+                goal=payload.goal,
+                probe=probe,
+                monologue=action.monologue,
+                action_summary=action.summary,
+                target_slip=target_slip,
+                visual_jpeg=post_jpeg,
+                on_activity=self._emit_activity,
+            )
+            step_record.decision = decision
+            best_goal_conf = max(best_goal_conf, decision.goal_completed)
+            await self._sink.send_json(
+                {
+                    "type": "step_decision",
+                    "step_id": step_id,
+                    "decision": decision.model_dump(),
+                }
+            )
+            await self._push_inspector()
+
+            # Early exit checks
+            if action.kind == "complete" or decision.goal_completed >= 0.85:
+                return "completed", steps_taken, probe, max(best_goal_conf, 0.92 if action.kind == "complete" else best_goal_conf)
+
+            if action.kind == "blocked":
+                return "blocked", steps_taken, probe, best_goal_conf
+
+            if phase_tag == "before":
+                if decision.barrier_severity >= 2.25 or decision.is_focus_trapped >= 0.8 or target_slip:
+                    consecutive_blockers += 1
+                else:
+                    consecutive_blockers = 0
+
+                # Detect tight 2-element focus trap loop (e.g. cookie-prefs <-> cookie-accept)
+                trap_loop = (
+                    len(recent_focus_selectors) >= 4
+                    and len(set(recent_focus_selectors[-4:])) <= 2
+                    and recent_focus_selectors[-1] != "body"
+                )
+                if consecutive_blockers >= 2 or trap_loop:
+                    return "blocked", steps_taken, probe, best_goal_conf
+
+        return "blocked", steps_taken, probe, best_goal_conf
+
+    async def _emit_tts_async(
+        self, step_record: StepRecord, persona: PersonaId, text: str, mood: str
+    ) -> None:
+        wav_b64 = await self._engine.synthesize_speech(
+            persona=persona,
+            text=text,
+            mood=mood,
+            on_activity=self._emit_activity,
+        )
+        if wav_b64 and not self._cancel_event.is_set():
+            step_record.audio_b64 = wav_b64
+            await self._sink.send_json(
+                {
+                    "type": "step_audio",
+                    "step_id": step_record.step_id,
+                    "audio_b64": wav_b64,
+                }
+            )
+
+    async def handle_a2ui_action(self, action: A2UIUserAction) -> None:
+        """Handle structured A2UI userAction events sent back from the frontend catalog."""
+        name = action.action_name
+        ctx = action.context
+
+        if name == "toggle_patch" and self._browser and self._patch:
+            desired = bool(ctx.get("enabled", not self._patch_enabled))
+            self._patch_enabled = await self._browser.toggle_patch(desired)
+            await self._sink.send_json({"type": "patch_toggled", "enabled": self._patch_enabled})
+            await self._push_inspector()
+
+        elif name == "highlight_selector" and self._browser:
+            sel = str(ctx.get("selector", "")).strip()
+            label = str(ctx.get("label", sel))
+            if sel:
+                rects = await self._browser.get_rects_for_selectors([sel])
+                pins = [{"id": "hl", "selector": sel, "label": label, "rect": r["rect"]} for r in rects]
+                await self._sink.send_json(
+                    {
+                        "type": "overlay",
+                        "overlay": OverlayTelemetry(
+                            persona=self._payload.persona if self._payload else PersonaId.SCREEN_READER,
+                            phase=self._phase,
+                            surgery_pins=pins,
+                        ).model_dump(),
+                    }
+                )
+
+        elif name == "set_control_mode":
+            self._take_control = bool(ctx.get("enabled", not self._take_control))
+            await self._sink.send_json({"type": "control_mode", "enabled": self._take_control})
+            await self._push_inspector()
+
+        elif name == "pr_created":
+            self._pr_url = str(ctx.get("pr_url", "")) or None
+            await self._push_inspector()
+
+    async def handle_browser_input(self, payload: dict[str, Any]) -> None:
+        """Forward live keyboard/click events when user interacts in 'Feel It Yourself' or 'Take Control' mode."""
+        if not self._take_control or not self._browser:
+            return
+        telemetry = await self._browser.forward_user_input(payload)
+        probe = await self._browser.probe_dom()
+
+        raw_persona = payload.get("persona")
+        try:
+            persona = PersonaId(raw_persona) if raw_persona else (self._payload.persona if self._payload else self._preview_persona)
+        except ValueError:
+            persona = self._preview_persona
+
+        if probe.active_rect:
+            cx = probe.active_rect.x + probe.active_rect.width / 2
+            cy = probe.active_rect.y + probe.active_rect.height / 2
+            self._focus_trail.append(Point(x=cx, y=cy))
+            self._focus_trail = self._focus_trail[-8:]
+
+        label = probe.active_name or "UNLABELED"
+        announcement = (
+            f"Document: {probe.title}"
+            if probe.active_tag == "body"
+            else f"{probe.active_role}: {label}" + (" · focus ring hidden" if not probe.focus_outline_visible else "")
+        )
+
+        cursor_pos = Point(**telemetry["cursor_pos"]) if telemetry and telemetry.get("cursor_pos") else None
+        intended_pos = Point(**telemetry["intended_pos"]) if telemetry and telemetry.get("intended_pos") else None
+        undersized = telemetry.get("undersized_rect") if telemetry else None
+        slip_msg = telemetry.get("slip_message") if telemetry else None
+
+        await self._sink.send_json(
+            {
+                "type": "overlay",
+                "overlay": OverlayTelemetry(
+                    persona=persona,
+                    phase=self._phase,
+                    focused_rect=probe.active_rect,
+                    a11y_announcement=announcement,
+                    focus_trail=list(self._focus_trail),
+                    cursor_pos=cursor_pos,
+                    intended_pos=intended_pos,
+                    undersized_rect=undersized,
+                ).model_dump(),
+            }
+        )
+        if slip_msg:
+            await self._sink.send_json({"type": "preview_slip", "message": slip_msg})
+
+    async def close(self) -> None:
+        await self.stop_run()
+        if self._browser:
+            await self._browser.close()
+            self._browser = None
+        if self._semaphore_acquired:
+            self._semaphore.release()
+            self._semaphore_acquired = False

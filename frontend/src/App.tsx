@@ -1,0 +1,385 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle } from "lucide-react";
+import { A2UIRenderer } from "./components/A2UIRenderer";
+import { BrowserTheater } from "./components/BrowserTheater";
+import { LaunchStrip } from "./components/LaunchStrip";
+import { PullRequestDialog } from "./components/PullRequestDialog";
+import { StudioHeader, type RoutePath } from "./components/StudioHeader";
+import { useTheme } from "./hooks/useTheme";
+import { useWayfinderSession } from "./hooks/useWayfinderSession";
+import { BrandPage } from "./pages/BrandPage";
+import { ExtensionPage } from "./pages/ExtensionPage";
+import { HowItWorksPage } from "./pages/HowItWorksPage";
+import { ShowcasePage } from "./pages/ShowcasePage";
+import type { DemoPreset, PersonaId, PersonaOption } from "./types";
+
+const FALLBACK_PRESETS: DemoPreset[] = [
+  {
+    id: "checkout",
+    title: "Aurora Checkout",
+    url: "/demo/checkout",
+    default_goal: "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order.",
+    recommended_persona: "screen_reader",
+    tagline: "Unlabeled modal close icon, div-only Place Order button, low-contrast hints",
+    known_barriers_hint: [],
+  },
+  {
+    id: "civic-portal",
+    title: "Metro Civic Portal",
+    url: "/demo/civic-portal",
+    default_goal: "Pick an available January date (like 14 or 15), enter Alex Rivera and alex@example.com, and confirm booking.",
+    recommended_persona: "motor_tremor",
+    tagline: "14×14px tiny date cells, red/green color-only availability, hidden focus rings",
+    known_barriers_hint: [],
+  },
+  {
+    id: "saas-billing",
+    title: "Nimbus Billing",
+    url: "/demo/saas-billing",
+    default_goal: "Dismiss cookies, open Workspace -> Billing & Plans, enable Auto-Renew, and save changes.",
+    recommended_persona: "screen_reader",
+    tagline: "Cookie banner focus trap, hover-only dropdown menu, non-ARIA div toggle",
+    known_barriers_hint: [],
+  },
+];
+
+const FALLBACK_PERSONAS: PersonaOption[] = [
+  {
+    id: "screen_reader",
+    category: "vision",
+    label: "Screen Reader & Keyboard Only",
+    short_label: "Screen Reader",
+    description: "Zero pixels sent to AI. Navigates strictly via Accessibility Tree + keyboard.",
+    who_it_helps: "Blind & non-visual users relying on VoiceOver, NVDA, or JAWS.",
+    try_it_prompt: "Press Tab to step through the blindfolded spotlight and hear what a screen reader announces.",
+    wcag_focus: ["2.1.1 Keyboard", "4.1.2 Name, Role, Value"],
+    simulation_badge: "Blindfolded · A11y Tree + Keyboard",
+  },
+  {
+    id: "low_vision",
+    category: "vision",
+    label: "Low Vision (Cataract Blur + Loupe)",
+    short_label: "Low Vision",
+    description: "Cataract blur + contrast wash with a live 200% magnifier loupe.",
+    who_it_helps: "People with cataracts, macular degeneration, or aging vision.",
+    try_it_prompt: "Move your cursor to use the 200% loupe, then drag Split Peek to compare contrast.",
+    wcag_focus: ["1.4.3 Contrast", "1.4.4 Resize Text"],
+    simulation_badge: "Optical Blur · 200% Loupe",
+  },
+  {
+    id: "color_blind",
+    category: "vision",
+    label: "Color Blindness (Deuteranopia)",
+    short_label: "Color Blind",
+    description: "Real Viénot/Machado red-green color deficiency matrix.",
+    who_it_helps: "Users with red-green color vision deficiency (~300M globally).",
+    try_it_prompt: "Open Metro Civic Portal and drag Split Peek to watch red & green dots merge!",
+    wcag_focus: ["1.4.1 Use of Color", "3.3.1 Error Identification"],
+    simulation_badge: "Deuteranopia Matrix",
+  },
+  {
+    id: "tunnel_vision",
+    category: "vision",
+    label: "Tunnel Vision (Glaucoma)",
+    short_label: "Tunnel Vision",
+    description: "Narrow radial central viewing cone centered on your cursor.",
+    who_it_helps: "People with glaucoma or peripheral field loss.",
+    try_it_prompt: "Scan your mouse around the dark viewport to hunt for corner × close icons.",
+    wcag_focus: ["1.4.10 Reflow", "2.4.11 Focus Not Obscured"],
+    simulation_badge: "Radial Aperture",
+  },
+  {
+    id: "motor_tremor",
+    category: "motor",
+    label: "Motor Tremor & Precision",
+    short_label: "Motor Tremor",
+    description: "Oscillating pointer tremor scaled by intensity with <24px slip detection.",
+    who_it_helps: "Users with Parkinson's disease, essential tremor, or arthritis.",
+    try_it_prompt: "Try clicking date 14 on Metro Civic Portal while your cursor shakes!",
+    wcag_focus: ["2.5.8 Target Size", "2.5.5 Target Size (Enhanced)"],
+    simulation_badge: "Oscillating Tremor · 24px Check",
+  },
+  {
+    id: "switch_access",
+    category: "motor",
+    label: "Switch Access (Single-Switch Scan)",
+    short_label: "Switch Access",
+    description: "Forward-only Tab linear scan + Space/Enter activation (no Escape/mouse).",
+    who_it_helps: "Users with ALS, quadriplegia, or severe mobility impairments.",
+    try_it_prompt: "Start Auto-Scan and tap Activate Switch (Space) when focus hits your target.",
+    wcag_focus: ["2.1.2 No Keyboard Trap", "2.4.3 Focus Order"],
+    simulation_badge: "1-Button Linear Scan",
+  },
+  {
+    id: "cognitive_dyslexia",
+    category: "cognitive",
+    label: "Cognitive & Dyslexia Load",
+    short_label: "Dyslexia & Load",
+    description: "Visual crowding ghosting and contrast fatigue on dense placeholder-only forms.",
+    who_it_helps: "Neurodivergent users with dyslexia, ADHD, or reading fatigue.",
+    try_it_prompt: "Read the fine print and toggle the Focus Ruler reading guide to compare.",
+    wcag_focus: ["3.3.2 Labels", "1.4.12 Text Spacing"],
+    simulation_badge: "Visual Crowding · Focus Ruler",
+  },
+];
+
+const VALID_ROUTES = new Set<RoutePath>(["/", "/studio", "/how-it-works", "/extension", "/brand"]);
+const VALID_PERSONAS = new Set<PersonaId>(FALLBACK_PERSONAS.map((p) => p.id));
+
+const ROUTE_TITLES: Record<RoutePath, string> = {
+  "/": "Wayfinder — Experience the Web in First Person",
+  "/studio": "Wayfinder Studio — Live Accessibility Simulator & Auto-Heal",
+  "/how-it-works": "How It Works | Wayfinder — 4-Model Gemini Architecture",
+  "/extension": "Chrome Extension | Wayfinder Accessibility Shield",
+  "/brand": "Brand & Design Language | Wayfinder",
+};
+
+function readRoute(): RoutePath {
+  if (typeof window === "undefined") return "/";
+  const p = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (p === "/showcase") return "/";
+  return VALID_ROUTES.has(p as RoutePath) ? (p as RoutePath) : "/";
+}
+
+export default function App() {
+  const { resolvedTheme, toggleTheme } = useTheme();
+  const [route, setRoute] = useState<RoutePath>(readRoute);
+  const [politeAnnouncement, setPoliteAnnouncement] = useState("");
+  const [assertiveAnnouncement, setAssertiveAnnouncement] = useState("");
+
+  const announce = useCallback((msg: string, urgent = false) => {
+    if (urgent) {
+      setAssertiveAnnouncement("");
+      requestAnimationFrame(() => setAssertiveAnnouncement(msg));
+    } else {
+      setPoliteAnnouncement("");
+      requestAnimationFrame(() => setPoliteAnnouncement(msg));
+    }
+  }, []);
+
+  const isStudio = route === "/studio";
+  const session = useWayfinderSession(announce, isStudio);
+
+  const [presets, setPresets] = useState<DemoPreset[]>(FALLBACK_PRESETS);
+  const [personas, setPersonas] = useState<PersonaOption[]>(FALLBACK_PERSONAS);
+
+  const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const qPreset = initialParams?.get("preset");
+  const qPersona = initialParams?.get("persona") as PersonaId | null;
+  const startPreset = FALLBACK_PRESETS.find((p) => p.id === qPreset) || FALLBACK_PRESETS[1];
+  const startPersona: PersonaId = qPersona && VALID_PERSONAS.has(qPersona) ? qPersona : "color_blind";
+
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(startPreset.id);
+  const [targetUrl, setTargetUrl] = useState(startPreset.url);
+  const [goal, setGoal] = useState(startPreset.default_goal);
+  const [persona, setPersona] = useState<PersonaId>(startPersona);
+  const [severity, setSeverity] = useState(0.8);
+  const [prDialogOpen, setPrDialogOpen] = useState(false);
+
+  const didAutoPreviewRef = useRef(false);
+
+  useEffect(() => {
+    document.title = ROUTE_TITLES[route];
+  }, [route]);
+
+  useEffect(() => {
+    if (window.location.pathname.replace(/\/+$/, "") === "/showcase") {
+      window.history.replaceState({}, "", `/${window.location.search}`);
+    }
+    const onPop = () => {
+      const next = readRoute();
+      setRoute(next);
+      if (next !== "/studio") window.scrollTo(0, 0);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const navigate = useCallback((path: RoutePath, query?: string) => {
+    const full = query ? `${path}${query}` : path;
+    if (window.location.pathname + window.location.search !== full) {
+      window.history.pushState({}, "", full);
+    }
+    if (path === "/studio" && query) {
+      const params = new URLSearchParams(query);
+      const pid = params.get("persona") as PersonaId | null;
+      const prId = params.get("preset");
+      const matched = presets.find((p) => p.id === prId);
+      if (matched) {
+        setSelectedPresetId(matched.id);
+        setTargetUrl(matched.url);
+        setGoal(matched.default_goal);
+      }
+      if (pid && VALID_PERSONAS.has(pid)) {
+        setPersona(pid);
+      }
+      didAutoPreviewRef.current = false;
+    }
+    setRoute(path);
+    if (path !== "/studio") {
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    }
+  }, [presets]);
+
+  useEffect(() => {
+    fetch("/api/presets")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.presets?.length) setPresets(data.presets);
+        if (data?.personas?.length) setPersonas(data.personas);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Auto-load live preview ONLY on Studio route when WebSocket connects (0ms AI wait)
+  useEffect(() => {
+    if (isStudio && session.connected && !didAutoPreviewRef.current) {
+      didAutoPreviewRef.current = true;
+      session.previewUrl(targetUrl, persona, severity);
+    }
+    if (!isStudio) {
+      didAutoPreviewRef.current = false;
+    }
+  }, [isStudio, persona, session, severity, targetUrl]);
+
+  const handleSelectPreset = (preset: DemoPreset) => {
+    setSelectedPresetId(preset.id);
+    setTargetUrl(preset.url);
+    setGoal(preset.default_goal);
+    const nextPersona = preset.id === "civic-portal" ? persona : preset.recommended_persona;
+    setPersona(nextPersona);
+    if (session.connected) {
+      session.previewUrl(preset.url, nextPersona, severity);
+    }
+  };
+
+  const handleStart = () => {
+    session.startRun({
+      targetUrl,
+      goal,
+      persona,
+      severity,
+      enableTts: !session.muted,
+    });
+  };
+
+  const selectedPersonaObj = personas.find((p) => p.id === persona) || personas[0] || null;
+
+  return (
+    <div className={isStudio ? "app-shell" : "site-shell"}>
+      <a href="#main-stage" className="skip-link visually-hidden">
+        {isStudio ? "Skip to live browser theater" : "Skip to main content"}
+      </a>
+
+      <div className="visually-hidden" aria-live="polite" aria-atomic="true">
+        {politeAnnouncement}
+      </div>
+      <div className="visually-hidden" role="alert" aria-live="assertive" aria-atomic="true">
+        {assertiveAnnouncement}
+      </div>
+
+      <StudioHeader
+        route={route}
+        onNavigate={navigate}
+        connected={session.connected}
+        models={session.models}
+        muted={session.muted}
+        onToggleMute={session.toggleMute}
+        resolvedTheme={resolvedTheme}
+        onToggleTheme={toggleTheme}
+      />
+
+      {route === "/" && <ShowcasePage onNavigate={navigate} />}
+      {route === "/how-it-works" && <HowItWorksPage onNavigate={navigate} />}
+      {route === "/extension" && <ExtensionPage onNavigate={navigate} />}
+      {route === "/brand" && <BrandPage onNavigate={navigate} />}
+
+      {isStudio && (
+        <>
+          <LaunchStrip
+            presets={presets}
+            personas={personas}
+            selectedPresetId={selectedPresetId}
+            targetUrl={targetUrl}
+            goal={goal}
+            persona={persona}
+            severity={severity}
+            isRunning={session.isRunning}
+            connected={session.connected}
+            onSelectPreset={handleSelectPreset}
+            onChangeUrl={(u) => {
+              setTargetUrl(u);
+              const match = presets.find((p) => p.url === u.trim());
+              setSelectedPresetId(match ? match.id : null);
+            }}
+            onChangeGoal={setGoal}
+            onChangePersona={setPersona}
+            onChangeSeverity={setSeverity}
+            onPreview={() => session.previewUrl(targetUrl, persona, severity)}
+            onStart={handleStart}
+            onStop={session.stopRun}
+          />
+
+          {!session.geminiConfigured && (
+            <div className="alert-banner warn" style={{ margin: "10px 16px 0" }}>
+              <AlertTriangle size={16} aria-hidden="true" />
+              <span>
+                <strong>GEMINI_API_KEY not configured on server.</strong> Interactive Empathy Lab works live — add your
+                key to run AI audits.
+              </span>
+            </div>
+          )}
+
+          {session.errorMessage && (
+            <div className="alert-banner" role="alert" style={{ margin: "10px 16px 0" }}>
+              <AlertTriangle size={16} aria-hidden="true" />
+              <span>{session.errorMessage}</span>
+            </div>
+          )}
+
+          <main id="main-stage" tabIndex={-1} className="workspace-grid">
+            <BrowserTheater
+              studioMode={session.studioMode}
+              phase={session.phase}
+              phaseMessage={session.phaseMessage}
+              persona={persona}
+              severity={severity}
+              frameSrc={session.frameSrc}
+              frameSize={session.frameSize}
+              overlay={session.overlay}
+              caption={session.caption}
+              previewSlipMessage={session.previewSlipMessage}
+              isSpeaking={session.isSpeaking}
+              takeControl={session.takeControl}
+              beforeWipeSrc={session.beforeWipeSrc}
+              afterWipeSrc={session.afterWipeSrc}
+              onToggleControl={(enabled) => session.sendA2UIAction("set_control_mode", { enabled })}
+              onBrowserInput={session.sendBrowserInput}
+              onReplayAudio={session.replayStepAudio}
+            />
+
+            <A2UIRenderer
+              components={session.inspectorComponents}
+              selectedPersona={selectedPersonaObj}
+              previewIssuesCount={session.previewIssuesCount}
+              isRunning={session.isRunning}
+              onStartAudit={handleStart}
+              onAction={session.sendA2UIAction}
+              onOpenPRDialog={() => setPrDialogOpen(true)}
+              onReplayAudio={session.replayStepAudio}
+            />
+          </main>
+
+          <PullRequestDialog
+            open={prDialogOpen}
+            onClose={() => setPrDialogOpen(false)}
+            demoId={session.activeDemoId || selectedPresetId}
+            patch={session.patch}
+            summary={session.summary}
+            onPRCreated={(prUrl) => session.sendA2UIAction("pr_created", { pr_url: prUrl })}
+          />
+        </>
+      )}
+    </div>
+  );
+}

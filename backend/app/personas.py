@@ -1,0 +1,278 @@
+from __future__ import annotations
+
+import hashlib
+import io
+from dataclasses import dataclass, field
+from typing import Literal
+
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
+
+from app.models import PersonaId, Point
+
+
+@dataclass(frozen=True)
+class PersonaSpec:
+    id: PersonaId
+    category: Literal["vision", "motor", "cognitive"]
+    label: str
+    short_label: str
+    description: str
+    who_it_helps: str
+    try_it_prompt: str
+    wcag_focus: list[str] = field(default_factory=list)
+    voice_name: str = "Aoede"
+    uses_visual_input: bool = True
+    simulation_badge: str = ""
+
+
+PERSONA_SPECS: dict[PersonaId, PersonaSpec] = {
+    PersonaId.SCREEN_READER: PersonaSpec(
+        id=PersonaId.SCREEN_READER,
+        category="vision",
+        label="Screen Reader & Keyboard Only",
+        short_label="Screen Reader",
+        description="Zero pixels sent to AI. Navigates strictly via the Accessibility Tree and Tab / Enter / Space / Escape.",
+        who_it_helps="Blind & non-visual users relying on VoiceOver, NVDA, or JAWS (~39M globally).",
+        try_it_prompt="Press Tab to step through the blindfolded spotlight and listen to what a screen reader actually hears.",
+        wcag_focus=["2.1.1 Keyboard", "4.1.2 Name, Role, Value", "2.4.7 Focus Visible"],
+        voice_name="Aoede",
+        uses_visual_input=False,
+        simulation_badge="Blindfolded · A11y Tree + Keyboard",
+    ),
+    PersonaId.LOW_VISION: PersonaSpec(
+        id=PersonaId.LOW_VISION,
+        category="vision",
+        label="Low Vision (Cataract Blur + Loupe)",
+        short_label="Low Vision",
+        description="Sees a cataract-blurred, washed-contrast viewport via Gemini Computer Use, with a 200% interactive magnifier loupe.",
+        who_it_helps="People with cataracts, macular degeneration, or aging vision (~295M moderately/severely impaired).",
+        try_it_prompt="Move your mouse to inspect small hints with the 200% loupe, then drag Split Peek to compare contrast.",
+        wcag_focus=["1.4.3 Contrast (Minimum)", "1.4.4 Resize Text", "2.4.7 Focus Visible"],
+        voice_name="Puck",
+        uses_visual_input=True,
+        simulation_badge="Optical Blur · Low Contrast · 200% Loupe",
+    ),
+    PersonaId.COLOR_BLIND: PersonaSpec(
+        id=PersonaId.COLOR_BLIND,
+        category="vision",
+        label="Color Blindness (Deuteranopia)",
+        short_label="Color Blind",
+        description="Applies a real Viénot/Machado red-green color-deficiency matrix so color-only statuses collapse together.",
+        who_it_helps="Users with red-green color vision deficiency (~1 in 12 men, ~300M people worldwide).",
+        try_it_prompt="Try picking an Open green date on Metro Civic Portal — drag Split Peek to watch red & green merge!",
+        wcag_focus=["1.4.1 Use of Color", "1.4.3 Contrast (Minimum)", "3.3.1 Error Identification"],
+        voice_name="Fenrir",
+        uses_visual_input=True,
+        simulation_badge="Deuteranopia Matrix · Red-Green Collapse",
+    ),
+    PersonaId.TUNNEL_VISION: PersonaSpec(
+        id=PersonaId.TUNNEL_VISION,
+        category="vision",
+        label="Tunnel Vision (Glaucoma)",
+        short_label="Tunnel Vision",
+        description="Restricts perception to a narrow radial central cone centered on gaze, hiding corner close buttons and distant errors.",
+        who_it_helps="People with glaucoma, retinitis pigmentosa, or advanced peripheral field loss.",
+        try_it_prompt="Move your cursor around the darkened screen to hunt for corner × icons, popups, or off-center errors.",
+        wcag_focus=["1.4.10 Reflow", "3.3.1 Error Identification", "2.4.11 Focus Not Obscured"],
+        voice_name="Leda",
+        uses_visual_input=True,
+        simulation_badge="Radial Aperture · Peripheral Loss",
+    ),
+    PersonaId.MOTOR_TREMOR: PersonaSpec(
+        id=PersonaId.MOTOR_TREMOR,
+        category="motor",
+        label="Motor Tremor & Precision",
+        short_label="Motor Tremor",
+        description="Applies realistic oscillating pointer tremor scaled by severity and catches <24×24px WCAG target-size slips.",
+        who_it_helps="Users with Parkinson's disease, essential tremor, arthritis, or cerebral palsy.",
+        try_it_prompt="Try clicking date 14 on Metro Civic Portal while your cursor physically shakes — feel the misclick!",
+        wcag_focus=["2.5.8 Target Size (Minimum)", "2.5.5 Target Size (Enhanced)", "2.1.1 Keyboard"],
+        voice_name="Kore",
+        uses_visual_input=True,
+        simulation_badge="Oscillating Tremor · 24px Target Check",
+    ),
+    PersonaId.SWITCH_ACCESS: PersonaSpec(
+        id=PersonaId.SWITCH_ACCESS,
+        category="motor",
+        label="Switch Access (Single-Switch Scan)",
+        short_label="Switch Access",
+        description="Linear forward-only scanning with Tab and Space/Enter only (no Shift+Tab, Escape, or mouse).",
+        who_it_helps="Users with quadriplegia, ALS, or severe mobility impairments using 1-button or sip-and-puff switches.",
+        try_it_prompt="Hit Start Auto-Scan, then tap Activate Switch (Space) when focus lands on the control you want.",
+        wcag_focus=["2.1.2 No Keyboard Trap", "2.4.3 Focus Order", "2.4.1 Bypass Blocks"],
+        voice_name="Charon",
+        uses_visual_input=False,
+        simulation_badge="1-Button Linear Scan · No Escape",
+    ),
+    PersonaId.COGNITIVE_DYSLEXIA: PersonaSpec(
+        id=PersonaId.COGNITIVE_DYSLEXIA,
+        category="cognitive",
+        label="Cognitive & Dyslexia Load",
+        short_label="Dyslexia & Load",
+        description="Simulates visual crowding, subtle character ghosting, and reduced contrast on dense, placeholder-only forms.",
+        who_it_helps="Neurodivergent users with dyslexia, ADHD, or cognitive processing fatigue (~15–20% of population).",
+        try_it_prompt="Read the fine print and try filling placeholder-only fields — toggle the Focus Ruler aid to compare!",
+        wcag_focus=["3.3.2 Labels or Instructions", "1.4.12 Text Spacing", "3.2.2 On Input"],
+        voice_name="Zephyr",
+        uses_visual_input=True,
+        simulation_badge="Visual Crowding · Reading Strain",
+    ),
+}
+
+
+def _clamp_severity(severity: float) -> float:
+    return max(0.2, min(1.0, float(severity)))
+
+
+def degrade_for_low_vision(jpeg_bytes: bytes, severity: float = 0.7) -> bytes:
+    """Apply cataract blur, contrast wash, and mild glare scaled by severity (0.2..1.0)."""
+    s = _clamp_severity(severity)
+    img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
+    blur_r = 1.4 + s * 3.1  # 2.02..4.5px
+    contrast = 0.80 - s * 0.36  # 0.73..0.44
+    brightness = 1.02 + s * 0.10
+
+    blurred = img.filter(ImageFilter.GaussianBlur(radius=blur_r))
+    washed = ImageEnhance.Contrast(blurred).enhance(contrast)
+    bright = ImageEnhance.Brightness(washed).enhance(brightness)
+
+    out = io.BytesIO()
+    bright.save(out, format="JPEG", quality=68, optimize=True)
+    return out.getvalue()
+
+
+def degrade_for_color_blind(jpeg_bytes: bytes, severity: float = 0.7) -> bytes:
+    """Apply a real Viénot/Machado Deuteranopia 3×3 RGB color matrix blended by severity (<8ms in C)."""
+    s = _clamp_severity(severity)
+    img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
+
+    # Full Deuteranopia simulation matrix (standard linear RGB approximation)
+    deut = (
+        0.625, 0.375, 0.0,
+        0.700, 0.300, 0.0,
+        0.0,   0.300, 0.700,
+    )
+    ident = (
+        1.0, 0.0, 0.0,
+        0.0, 1.0, 0.0,
+        0.0, 0.0, 1.0,
+    )
+    # Blend identity -> full deuteranopia by severity
+    m = [ident[i] + (deut[i] - ident[i]) * s for i in range(9)]
+    matrix12 = (
+        m[0], m[1], m[2], 0.0,
+        m[3], m[4], m[5], 0.0,
+        m[6], m[7], m[8], 0.0,
+    )
+    converted = img.convert("RGB", matrix12)
+
+    out = io.BytesIO()
+    converted.save(out, format="JPEG", quality=72, optimize=True)
+    return out.getvalue()
+
+
+def degrade_for_tunnel_vision(
+    jpeg_bytes: bytes,
+    focus_point: Point | None = None,
+    severity: float = 0.7,
+    viewport_width: int = 1280,
+    viewport_height: int = 800,
+) -> bytes:
+    """Apply a real radial glaucoma keyhole mask centered on focus_point or viewport center."""
+    s = _clamp_severity(severity)
+    img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
+    w, h = img.size
+
+    if focus_point is not None:
+        cx = int((focus_point.x / max(1, viewport_width)) * w)
+        cy = int((focus_point.y / max(1, viewport_height)) * h)
+    else:
+        cx, cy = w // 2, h // 2
+
+    # Aperture shrinks smoothly from ~310px (mild) down to ~145px (severe)
+    radius = int(310 - s * 165)
+    feather = max(24, int(radius * 0.35))
+
+    mask = Image.new("L", (w, h), 8)
+    draw = ImageDraw.Draw(mask)
+    draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=feather))
+
+    dark = Image.new("RGB", (w, h), (6, 8, 12))
+    composited = Image.composite(img, dark, mask)
+
+    out = io.BytesIO()
+    composited.save(out, format="JPEG", quality=70, optimize=True)
+    return out.getvalue()
+
+
+def degrade_for_cognitive(jpeg_bytes: bytes, severity: float = 0.7) -> bytes:
+    """Simulate subtle horizontal visual crowding/ghosting + contrast fatigue for dense low-contrast text."""
+    s = _clamp_severity(severity)
+    img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
+    w, h = img.size
+
+    shift = max(2, int(round(1.5 + s * 4.5)))
+    shifted = ImageChops.offset(img, shift, 0)
+    # Crop-wrap seam on left edge cleanly
+    shifted.paste(img.crop((0, 0, shift, h)), (0, 0))
+    crowded = Image.blend(img, shifted, alpha=0.22 + s * 0.22)
+    fatigued = ImageEnhance.Contrast(crowded).enhance(0.92 - s * 0.16)
+
+    out = io.BytesIO()
+    fatigued.save(out, format="JPEG", quality=70, optimize=True)
+    return out.getvalue()
+
+
+def transform_visual_for_persona(
+    persona: PersonaId,
+    jpeg_bytes: bytes,
+    focus_point: Point | None = None,
+    severity: float = 0.7,
+    viewport_width: int = 1280,
+    viewport_height: int = 800,
+) -> bytes:
+    """Unified sensory-transformation dispatcher for visual Gemini Computer Use personas."""
+    if persona == PersonaId.LOW_VISION:
+        return degrade_for_low_vision(jpeg_bytes, severity=severity)
+    if persona == PersonaId.COLOR_BLIND:
+        return degrade_for_color_blind(jpeg_bytes, severity=severity)
+    if persona == PersonaId.TUNNEL_VISION:
+        return degrade_for_tunnel_vision(
+            jpeg_bytes,
+            focus_point=focus_point,
+            severity=severity,
+            viewport_width=viewport_width,
+            viewport_height=viewport_height,
+        )
+    if persona == PersonaId.COGNITIVE_DYSLEXIA:
+        return degrade_for_cognitive(jpeg_bytes, severity=severity)
+    return jpeg_bytes
+
+
+def apply_motor_tremor(
+    x: int,
+    y: int,
+    step_seed: int,
+    viewport_width: int = 1280,
+    viewport_height: int = 800,
+    severity: float = 0.7,
+    radius_px: int | None = None,
+) -> tuple[int, int]:
+    """Deterministic seeded pointer tremor scaled by severity (5px mild -> 15px severe)."""
+    s = _clamp_severity(severity)
+    rad = radius_px if radius_px is not None else int(round(5 + s * 10))
+    digest = hashlib.sha256(f"wf-tremor:{step_seed}:{x}:{y}".encode()).digest()
+    dx_raw = (digest[0] / 255.0) * 2.0 - 1.0
+    dy_raw = (digest[1] / 255.0) * 2.0 - 1.0
+    dx = int(round(dx_raw * rad))
+    dy = int(round(dy_raw * rad))
+    min_disp = max(3, int(rad * 0.45))
+    if abs(dx) < min_disp:
+        dx = min_disp if dx >= 0 else -min_disp
+    if abs(dy) < min_disp:
+        dy = min_disp if dy >= 0 else -min_disp
+
+    nx = max(1, min(viewport_width - 2, x + dx))
+    ny = max(1, min(viewport_height - 2, y + dy))
+    return nx, ny

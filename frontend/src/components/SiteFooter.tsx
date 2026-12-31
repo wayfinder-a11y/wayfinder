@@ -1,0 +1,36 @@
+import { WayfinderLogo } from "../components/WayfinderLogo";
+import type { RoutePath } from "../components/StudioHeader";
+
+interface SiteFooterProps {
+  onNavigate: (path: RoutePath) => void;
+}
+
+export function SiteFooter({ onNavigate }: SiteFooterProps) {
+  const go = (e: React.MouseEvent<HTMLAnchorElement>, path: RoutePath) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onNavigate(path);
+  };
+
+  return (
+    <footer className="site-footer">
+      <div className="site-footer-inner">
+        <div className="footer-brand">
+          <WayfinderLogo size={26} />
+          <div>
+            <strong>Wayfinder</strong>
+            <p>Built for Build the future with the Gemini API — New Year Virtual Hackathon.</p>
+          </div>
+        </div>
+
+        <nav className="footer-links" aria-label="Footer">
+          <a href="/studio" onClick={(e) => go(e, "/studio")}>Live Studio</a>
+          <a href="/" onClick={(e) => go(e, "/")}>Showcase</a>
+          <a href="/how-it-works" onClick={(e) => go(e, "/how-it-works")}>How It Works</a>
+          <a href="/extension" onClick={(e) => go(e, "/extension")}>Chrome Extension</a>
+          <a href="/brand" onClick={(e) => go(e, "/brand")}>Brand Kit</a>
+        </nav>
+      </div>
+    </footer>
+  );
+}

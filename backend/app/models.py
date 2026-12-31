@@ -1,0 +1,267 @@
+from __future__ import annotations
+
+from enum import Enum
+from typing import Any, Literal
+from pydantic import BaseModel, Field
+
+
+class PersonaId(str, Enum):
+    SCREEN_READER = "screen_reader"
+    LOW_VISION = "low_vision"
+    COLOR_BLIND = "color_blind"
+    TUNNEL_VISION = "tunnel_vision"
+    MOTOR_TREMOR = "motor_tremor"
+    SWITCH_ACCESS = "switch_access"
+    COGNITIVE_DYSLEXIA = "cognitive_dyslexia"
+
+
+class PhaseId(str, Enum):
+    IDLE = "idle"
+    EXPERIENCE = "experience"
+    HEAL = "heal"
+    VERIFY = "verify"
+    COMPLETE = "complete"
+
+
+class DemoPreset(BaseModel):
+    id: str
+    title: str
+    url: str
+    default_goal: str
+    recommended_persona: PersonaId
+    tagline: str
+    known_barriers_hint: list[str] = Field(default_factory=list)
+    demo_file: str | None = None
+
+
+class StartRunPayload(BaseModel):
+    target_url: str
+    goal: str
+    persona: PersonaId = PersonaId.SCREEN_READER
+    severity: float = Field(default=0.7, ge=0.2, le=1.0)
+    enable_tts: bool = True
+    max_steps: int = Field(default=6, ge=2, le=12)
+    auto_heal: bool = True
+
+
+class PreviewRequestPayload(BaseModel):
+    target_url: str
+    persona: PersonaId = PersonaId.SCREEN_READER
+    severity: float = Field(default=0.7, ge=0.2, le=1.0)
+
+
+class Rect(BaseModel):
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+class Point(BaseModel):
+    x: float
+    y: float
+
+
+class DOMProbeIssue(BaseModel):
+    wf_id: str
+    selector: str
+    tag: str
+    kind: str  # "tiny_target" | "unlabeled_control" | "non_semantic_clickable" | "low_contrast" | "focus_outline_hidden" | "hover_only"
+    detail: str
+    rect: Rect | None = None
+    text: str = ""
+
+
+class DOMProbeFacts(BaseModel):
+    url: str = ""
+    title: str = ""
+    active_tag: str = ""
+    active_wf_id: str = ""
+    active_selector: str = ""
+    active_role: str = ""
+    active_name: str = ""
+    active_rect: Rect | None = None
+    focus_outline_visible: bool = True
+    aria_snapshot: str = ""
+    compact_html: str = ""
+    visible_text_excerpt: str = ""
+    issues: list[DOMProbeIssue] = Field(default_factory=list)
+    is_bot_challenge: bool = False
+    bot_challenge_reason: str = ""
+
+
+class DecisionMetrics(BaseModel):
+    is_focus_trapped: float = 0.0
+    missing_accessible_name: float = 0.0
+    target_unusable: float = 0.0
+    goal_completed: float = 0.0
+    barrier_severity: float = 0.0  # 0..3 rubric expected score
+    primary_barrier_type: str = "none"
+    confidence: float = 0.0
+    latency_ms: int = 0
+    model: str = "gemini-decision-2"
+
+
+class AgentAction(BaseModel):
+    kind: Literal["computer_use", "keyboard", "complete", "blocked"]
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    call_id: str | None = None
+    monologue: str = ""
+    summary: str = ""
+    interaction_id: str | None = None
+    raw_status: str = ""
+
+
+class OverlayTelemetry(BaseModel):
+    persona: PersonaId
+    phase: PhaseId
+    focused_rect: Rect | None = None
+    a11y_announcement: str = ""
+    focus_trail: list[Point] = Field(default_factory=list)
+    cursor_pos: Point | None = None
+    intended_pos: Point | None = None
+    undersized_rect: Rect | None = None
+    highlighted_rects: list[dict[str, Any]] = Field(default_factory=list)
+    surgery_pins: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class StepRecord(BaseModel):
+    step_id: str
+    phase: Literal["before", "after"]
+    step_number: int
+    action_summary: str
+    monologue: str
+    decision: DecisionMetrics | None = None
+    overlay: OverlayTelemetry | None = None
+    target_slip: str | None = None
+    audio_b64: str | None = None
+
+
+class BarrierItem(BaseModel):
+    id: str
+    title: str
+    wcag_criterion: str  # e.g. "2.1.1 Keyboard (Level A)"
+    severity: Literal["critical", "serious", "moderate"] = "critical"
+    selector: str
+    explanation: str
+    fix_label: str  # Short label for Live Surgery overlay e.g. "+ role=dialog & Escape"
+
+
+class PatchProposal(BaseModel):
+    summary: str
+    expected_impact: str
+    barriers: list[BarrierItem] = Field(default_factory=list)
+    css_patch: str = ""
+    js_patch: str = ""
+    unified_diff: str = ""
+    pr_title: str = ""
+    pr_body: str = ""
+    self_check_passed: bool = False
+    self_check_notes: str = ""
+
+
+class RunSummary(BaseModel):
+    before_status: Literal["blocked", "completed", "error"]
+    after_status: Literal["completed", "blocked", "skipped", "error"]
+    before_steps: int
+    after_steps: int
+    barriers_fixed: int
+    wcag_criteria_fixed: list[str] = Field(default_factory=list)
+    before_goal_confidence: float = 0.0
+    after_goal_confidence: float = 0.0
+    total_duration_s: float = 0.0
+
+
+class SourceDiffRequest(BaseModel):
+    demo_id: str | None = None
+    repo: str | None = None  # owner/repo
+    file_path: str | None = None
+    source_code: str | None = None
+    patch: PatchProposal
+    summary: RunSummary | None = None
+
+
+class SourceDiffResponse(BaseModel):
+    file_path: str
+    unified_diff: str
+    patched_content: str
+    commit_message: str
+    pr_title: str
+    pr_body: str
+
+
+class CreatePRRequest(BaseModel):
+    repo: str  # owner/repo
+    github_token: str
+    base_branch: str = "main"
+    file_path: str
+    patched_content: str
+    commit_message: str
+    pr_title: str
+    pr_body: str
+
+
+class CreatePRResponse(BaseModel):
+    pr_url: str
+    pr_number: int
+    branch: str
+    title: str
+
+
+# --- A2UI Declarative Surface Envelopes ---
+class A2UIComponent(BaseModel):
+    id: str
+    component: str  # Strictly matched against frontend's WCAG-compliant Component Catalog
+    props: dict[str, Any] = Field(default_factory=dict)
+
+
+class A2UISurfaceUpdate(BaseModel):
+    type: Literal["a2ui.surfaceUpdate"] = "a2ui.surfaceUpdate"
+    surface_id: str
+    components: list[A2UIComponent] = Field(default_factory=list)
+
+
+class A2UIDataModelUpdate(BaseModel):
+    type: Literal["a2ui.dataModelUpdate"] = "a2ui.dataModelUpdate"
+    surface_id: str
+    path: str
+    value: Any
+
+
+class A2UIUserAction(BaseModel):
+    action_name: str
+    surface_id: str = "inspector"
+    context: dict[str, Any] = Field(default_factory=dict)
+
+
+# --- Companion Chrome Extension (CSP-safe declarative live tab patching) ---
+class TabDomFix(BaseModel):
+    action: Literal[
+        "set_attr",
+        "remove_positive_tabindex",
+        "make_button_keyboard",
+        "make_toggle_switch",
+        "add_escape_close",
+        "enhance_hover_menu",
+        "add_aria_label",
+    ]
+    selector: str
+    attr: str = ""
+    value: str = ""
+    label: str = ""
+
+
+class TabHealRequest(BaseModel):
+    url: str
+    title: str = ""
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    html_excerpt: str = ""
+
+
+class TabHealResponse(BaseModel):
+    summary: str
+    css_patch: str = ""
+    dom_fixes: list[TabDomFix] = Field(default_factory=list)
+    barriers: list[BarrierItem] = Field(default_factory=list)
+    latency_ms: int = 0

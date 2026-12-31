@@ -1,0 +1,808 @@
+from __future__ import annotations
+
+import asyncio
+import ipaddress
+import socket
+from typing import Any
+from urllib.parse import urlparse
+
+from playwright.async_api import Browser, BrowserContext, CDPSession, Page, Playwright, async_playwright
+
+from app.config import settings
+from app.models import DOMProbeFacts, DOMProbeIssue, PersonaId, Point, Rect
+from app.personas import apply_motor_tremor
+from app.protocols.browser import FrameCallback
+
+
+ALLOWED_DEMO_PATHS = {"/demo/checkout", "/demo/civic-portal", "/demo/saas-billing"}
+
+PLAYWRIGHT_KEY_MAP = {
+    "return": "Enter",
+    "enter": "Enter",
+    "tab": "Tab",
+    "escape": "Escape",
+    "esc": "Escape",
+    "space": "Space",
+    " ": "Space",
+    "backspace": "Backspace",
+    "delete": "Delete",
+    "control": "Control",
+    "ctrl": "Control",
+    "shift": "Shift",
+    "alt": "Alt",
+    "meta": "Meta",
+    "arrowdown": "ArrowDown",
+    "down": "ArrowDown",
+    "arrowup": "ArrowUp",
+    "up": "ArrowUp",
+    "arrowleft": "ArrowLeft",
+    "left": "ArrowLeft",
+    "arrowright": "ArrowRight",
+    "right": "ArrowRight",
+    "home": "Home",
+    "end": "End",
+    "pageup": "PageUp",
+    "pagedown": "PageDown",
+}
+
+
+def validate_and_resolve_url(raw_url: str) -> str:
+    """Validate public URLs with SSRF protection while allowing built-in /demo/* routes."""
+    url = raw_url.strip()
+    if not url:
+        raise ValueError("Target URL is required.")
+
+    if url.startswith("/demo/"):
+        path = url.split("?", 1)[0].rstrip("/")
+        if path not in ALLOWED_DEMO_PATHS:
+            raise ValueError(f"Unknown built-in demo route: {path}")
+        return f"{settings.local_demo_base}{path}"
+
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError("Only http:// and https:// URLs (or built-in /demo/* presets) are supported.")
+    if not parsed.hostname:
+        raise ValueError("Invalid URL hostname.")
+
+    host = parsed.hostname.lower()
+    if host in ("localhost", "127.0.0.1", "0.0.0.0", "::1") or host.endswith(".local") or host.endswith(".internal"):
+        raise ValueError("Localhost and internal network addresses are blocked for security. Use a public URL or built-in demo.")
+
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+    except socket.gaierror as exc:
+        raise ValueError(f"Could not resolve hostname '{host}': {exc}") from exc
+
+    for info in infos:
+        ip_str = info[4][0]
+        ip_obj = ipaddress.ip_address(ip_str)
+        if (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        ):
+            raise ValueError(f"Blocked non-public IP address ({ip_str}) for SSRF protection.")
+
+    return url
+
+
+DOM_PROBE_SCRIPT = r"""
+() => {
+  const vw = window.innerWidth || 1280;
+  const vh = window.innerHeight || 800;
+
+  function parseRGB(str) {
+    if (!str) return null;
+    const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (!m) return null;
+    return { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] };
+  }
+
+  function luminance(c) {
+    const f = (v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  }
+
+  function contrastRatio(fg, bg) {
+    const l1 = luminance(fg);
+    const l2 = luminance(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+
+  function effectiveBg(el) {
+    let cur = el;
+    while (cur && cur.nodeType === 1) {
+      const c = parseRGB(getComputedStyle(cur).backgroundColor);
+      if (c && c.a > 0.15) return c;
+      cur = cur.parentElement;
+    }
+    return { r: 255, g: 255, b: 255, a: 1 };
+  }
+
+  function isVisible(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const st = getComputedStyle(el);
+    if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < vh && r.left < vw;
+  }
+
+  function accessibleName(el) {
+    if (!el) return "";
+    const aria = el.getAttribute("aria-label");
+    if (aria && aria.trim()) return aria.trim();
+    const labelledBy = el.getAttribute("aria-labelledby");
+    if (labelledBy) {
+      const parts = labelledBy.split(/\s+/).map((id) => document.getElementById(id)?.innerText?.trim() || "").filter(Boolean);
+      if (parts.length) return parts.join(" ");
+    }
+    if (el.id) {
+      const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+      if (lbl && lbl.innerText.trim()) return lbl.innerText.trim();
+    }
+    const parentLabel = el.closest("label");
+    if (parentLabel && parentLabel.innerText.trim()) return parentLabel.innerText.trim();
+    const alt = el.getAttribute("alt");
+    if (alt && alt.trim()) return alt.trim();
+    const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+    return txt.slice(0, 80);
+  }
+
+  function selectorFor(el) {
+    if (!el || el.nodeType !== 1) return "";
+    if (el.id) return `#${CSS.escape(el.id)}`;
+    const wf = el.getAttribute("data-wf-id");
+    if (wf) return `[data-wf-id="${wf}"]`;
+    return el.tagName.toLowerCase();
+  }
+
+  function toRect(r) {
+    return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+  }
+
+  // Tag visible notable elements deterministically
+  let counter = 1;
+  const all = Array.from(document.querySelectorAll("a, button, input, select, textarea, [role], [onclick], [tabindex], .x-btn, .pay-btn, .toggle, .menu-trigger, .menu-item, .day-cell, .subtle-hint, .promo-fineprint, .panel-sub, .promo-overlay, .cookie-banner"));
+  const issues = [];
+  const seenIssueKeys = new Set();
+
+  function addIssue(el, kind, detail) {
+    if (!el.getAttribute("data-wf-id")) {
+      el.setAttribute("data-wf-id", `wf-${counter++}`);
+    }
+    const wfId = el.getAttribute("data-wf-id");
+    const key = `${wfId}:${kind}`;
+    if (seenIssueKeys.has(key) || issues.length >= 28) return;
+    seenIssueKeys.add(key);
+    const r = el.getBoundingClientRect();
+    issues.push({
+      wf_id: wfId,
+      selector: selectorFor(el),
+      tag: el.tagName.toLowerCase(),
+      kind,
+      detail,
+      rect: toRect(r),
+      text: (el.innerText || el.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 60),
+    });
+  }
+
+  for (const el of all) {
+    if (!el.getAttribute("data-wf-id")) {
+      el.setAttribute("data-wf-id", `wf-${counter++}`);
+    }
+    if (!isVisible(el)) continue;
+
+    const tag = el.tagName.toLowerCase();
+    const st = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const role = el.getAttribute("role") || "";
+    const isNativeInteractive = ["a", "button", "input", "select", "textarea"].includes(tag);
+    const hasClick = el.hasAttribute("onclick") || typeof el.onclick === "function" || st.cursor === "pointer";
+
+    // 1. Non-semantic clickable div/span missing keyboard tabindex
+    if (!isNativeInteractive && hasClick && !el.hasAttribute("tabindex")) {
+      addIssue(el, "non_semantic_clickable", `<${tag}> looks/acts clickable (${selectorFor(el)}) but has no tabindex or keyboard handler (WCAG 2.1.1).`);
+    }
+
+    // 2. Unlabeled interactive control (empty or single symbol like ×, ›, ‹)
+    if (isNativeInteractive || hasClick || role) {
+      const name = accessibleName(el);
+      const symbolOnly = /^[×xX›‹<>+−\-•·✕✖]+$/.test(name);
+      if (tag === "input" && !el.getAttribute("aria-label") && !el.closest("label") && !(el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`))) {
+        addIssue(el, "unlabeled_control", `Input ${selectorFor(el)} relies on placeholder only with no programmatic <label> (WCAG 3.3.2 / 4.1.2).`);
+      } else if ((tag === "button" || hasClick) && (!name || symbolOnly) && !el.classList.contains("promo-overlay") && !el.classList.contains("cookie-banner")) {
+        addIssue(el, "unlabeled_control", `Interactive control ${selectorFor(el)} has missing or icon-only accessible name "${name}" (WCAG 4.1.2).`);
+      }
+    }
+
+    // 3. Undersized hit target (<24x24px)
+    if ((isNativeInteractive || hasClick) && (r.width < 24 || r.height < 24) && !el.classList.contains("promo-overlay")) {
+      addIssue(el, "tiny_target", `Target ${selectorFor(el)} is ${Math.round(r.width)}×${Math.round(r.height)}px, below 24×24px minimum (WCAG 2.5.8).`);
+    }
+
+    // 4. Positive tabindex trap
+    const ti = parseInt(el.getAttribute("tabindex") || "0", 10);
+    if (ti > 0) {
+      addIssue(el, "focus_trap", `Element ${selectorFor(el)} uses positive tabindex="${ti}", disrupting natural focus order (WCAG 2.4.3).`);
+    }
+
+    // 5. Low text contrast (<4.5:1)
+    const directText = (el.innerText || "").trim();
+    if (directText && directText.length <= 220) {
+      const fg = parseRGB(st.color);
+      const bg = effectiveBg(el);
+      if (fg && bg) {
+        const ratio = contrastRatio(fg, bg);
+        if (ratio < 4.3) {
+          addIssue(el, "low_contrast", `Text in ${selectorFor(el)} has contrast ${ratio.toFixed(2)}:1 (<4.5:1 WCAG 1.4.3).`);
+        }
+      }
+    }
+  }
+
+  // Active element telemetry
+  const active = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+  let activeRect = null;
+  let focusOutlineVisible = true;
+  if (active) {
+    if (!active.getAttribute("data-wf-id")) active.setAttribute("data-wf-id", `wf-${counter++}`);
+    const ar = active.getBoundingClientRect();
+    if (ar.width > 0 && ar.height > 0) activeRect = toRect(ar);
+    const ast = getComputedStyle(active);
+    if ((ast.outlineStyle === "none" || parseFloat(ast.outlineWidth) === 0) && ast.boxShadow === "none") {
+      focusOutlineVisible = false;
+    }
+  }
+
+  // Bot/CAPTCHA heuristic (never bypass — only detect to inform user)
+  const title = document.title || "";
+  const bodyText = (document.body?.innerText || "").replace(/\s+/g, " ").trim();
+  const lower = (title + " " + bodyText.slice(0, 800)).toLowerCase();
+  let isBot = false;
+  let botReason = "";
+  if (
+    lower.includes("just a moment...") ||
+    lower.includes("verify you are human") ||
+    lower.includes("attention required! | cloudflare") ||
+    document.querySelector("iframe[src*='recaptcha'], iframe[src*='turnstile'], iframe[src*='hcaptcha']")
+  ) {
+    isBot = true;
+    botReason = "Target page presents an anti-bot or CAPTCHA challenge.";
+  }
+
+  // Compact DOM snapshot for Auto-Healer (clean body + style tags, trimmed)
+  const clone = document.documentElement.cloneNode(true);
+  clone.querySelectorAll("svg path").forEach((p) => { if ((p.getAttribute("d") || "").length > 100) p.setAttribute("d", "..."); });
+  clone.querySelectorAll("style").forEach((s) => { s.textContent = (s.textContent || "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s{2,}/g, " "); });
+  let compactHtml = (clone.outerHTML || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\n\s*\n+/g, "\n");
+  if (compactHtml.length > 8000) {
+    compactHtml = compactHtml.slice(0, 8000) + "\n<!-- truncated -->";
+  }
+
+  return {
+    url: location.href,
+    title,
+    active_tag: active ? active.tagName.toLowerCase() : "body",
+    active_wf_id: active ? (active.getAttribute("data-wf-id") || "") : "",
+    active_selector: active ? selectorFor(active) : "body",
+    active_role: active ? (active.getAttribute("role") || active.tagName.toLowerCase()) : "document",
+    active_name: active ? accessibleName(active) : title,
+    active_rect: activeRect,
+    focus_outline_visible: focusOutlineVisible,
+    compact_html: compactHtml,
+    visible_text_excerpt: bodyText.slice(0, 1600),
+    issues,
+    is_bot_challenge: isBot,
+    bot_challenge_reason: botReason,
+  };
+}
+"""
+
+
+class PlaywrightCDPSession:
+    """Isolated Playwright BrowserContext + CDP Screencast session."""
+
+    def __init__(self, context: BrowserContext, page: Page) -> None:
+        self._context = context
+        self._page = page
+        self._cdp: CDPSession | None = None
+        self._streaming = False
+        self._frame_inflight = False
+        self._on_frame: FrameCallback | None = None
+        self._last_css_patch: str = ""
+        self._last_js_patch: str = ""
+        self._patch_enabled: bool = False
+        self._current_url: str = ""
+
+    async def navigate(self, url: str) -> None:
+        resolved = validate_and_resolve_url(url)
+        self._current_url = resolved
+        await self._page.goto(resolved, wait_until="domcontentloaded", timeout=12000)
+        await asyncio.sleep(0.18)
+
+    async def start_stream(self, on_frame: FrameCallback) -> None:
+        self._on_frame = on_frame
+        if self._cdp is None:
+            self._cdp = await self._context.new_cdp_session(self._page)
+            self._cdp.on("Page.screencastFrame", self._handle_cdp_frame)
+        if not self._streaming:
+            self._streaming = True
+            await self._cdp.send(
+                "Page.startScreencast",
+                {
+                    "format": "jpeg",
+                    "quality": 62,
+                    "maxWidth": settings.viewport_width,
+                    "maxHeight": settings.viewport_height,
+                    "everyNthFrame": 2,
+                },
+            )
+
+    def _handle_cdp_frame(self, params: dict[str, Any]) -> None:
+        asyncio.create_task(self._process_cdp_frame(params))
+
+    async def _process_cdp_frame(self, params: dict[str, Any]) -> None:
+        if not self._cdp or not self._streaming:
+            return
+        sid = params.get("sessionId")
+        try:
+            await self._cdp.send("Page.screencastFrameAck", {"sessionId": sid})
+        except Exception:
+            return
+
+        if self._frame_inflight or self._on_frame is None:
+            return
+        self._frame_inflight = True
+        try:
+            data = params.get("data", "")
+            meta = params.get("metadata") or {}
+            w = int(meta.get("deviceWidth") or settings.viewport_width)
+            h = int(meta.get("deviceHeight") or settings.viewport_height)
+            if data:
+                await self._on_frame(data, w, h)
+        except Exception:
+            pass
+        finally:
+            self._frame_inflight = False
+
+    async def stop_stream(self) -> None:
+        self._streaming = False
+        if self._cdp:
+            try:
+                await self._cdp.send("Page.stopScreencast")
+            except Exception:
+                pass
+
+    async def capture_jpeg(self, quality: int = 72) -> bytes:
+        return await self._page.screenshot(type="jpeg", quality=quality)
+
+    async def probe_dom(self) -> DOMProbeFacts:
+        raw = await self._page.evaluate(DOM_PROBE_SCRIPT)
+        try:
+            aria = await self._page.locator("body").aria_snapshot(timeout=2500)
+        except Exception:
+            aria = ""
+        if len(aria) > 3200:
+            aria = aria[:3200] + "\n# ... truncated"
+
+        issues = [DOMProbeIssue(**i) for i in raw.get("issues", [])]
+        active_rect = Rect(**raw["active_rect"]) if raw.get("active_rect") else None
+
+        return DOMProbeFacts(
+            url=raw.get("url", ""),
+            title=raw.get("title", ""),
+            active_tag=raw.get("active_tag", ""),
+            active_wf_id=raw.get("active_wf_id", ""),
+            active_selector=raw.get("active_selector", ""),
+            active_role=raw.get("active_role", ""),
+            active_name=raw.get("active_name", ""),
+            active_rect=active_rect,
+            focus_outline_visible=bool(raw.get("focus_outline_visible", True)),
+            aria_snapshot=aria,
+            compact_html=raw.get("compact_html", ""),
+            visible_text_excerpt=raw.get("visible_text_excerpt", ""),
+            issues=issues,
+            is_bot_challenge=bool(raw.get("is_bot_challenge", False)),
+            bot_challenge_reason=raw.get("bot_challenge_reason", ""),
+        )
+
+    def _denorm_x(self, x: float) -> int:
+        val = int(round((float(x) / 1000.0) * settings.viewport_width))
+        return max(1, min(settings.viewport_width - 2, val))
+
+    def _denorm_y(self, y: float) -> int:
+        val = int(round((float(y) / 1000.0) * settings.viewport_height))
+        return max(1, min(settings.viewport_height - 2, val))
+
+    async def _inspect_point(self, x: int, y: int) -> dict[str, Any]:
+        return await self._page.evaluate(
+            """([px, py]) => {
+              const el = document.elementFromPoint(px, py);
+              if (!el) return { found: false };
+              const r = el.getBoundingClientRect();
+              return {
+                found: true,
+                tag: el.tagName.toLowerCase(),
+                id: el.id || "",
+                wf_id: el.getAttribute("data-wf-id") || "",
+                text: (el.innerText || "").replace(/\\s+/g, " ").trim().slice(0, 40),
+                rect: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
+              };
+            }""",
+            [x, y],
+        )
+
+    async def execute_computer_use(
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        persona: PersonaId,
+        step_seed: int,
+        severity: float = 0.7,
+    ) -> tuple[str, Point | None, Point | None, Rect | None, str | None]:
+        """Execute a Gemini Computer Use action with persona-authentic motor physics."""
+        intended: Point | None = None
+        actual: Point | None = None
+        undersized: Rect | None = None
+        slip_msg: str | None = None
+
+        norm_name = name.lower().strip()
+        is_click = norm_name in ("click", "click_at", "left_click", "double_click", "double_click_at")
+        is_type = norm_name in ("type", "type_text", "type_text_at", "input_text")
+        is_hover = norm_name in ("hover", "hover_at", "mouse_move", "move_cursor")
+
+        if is_click or is_type or is_hover:
+            has_coords = "x" in arguments and "y" in arguments
+            if has_coords:
+                ix = self._denorm_x(arguments.get("x", 500))
+                iy = self._denorm_y(arguments.get("y", 400))
+                intended = Point(x=ix, y=iy)
+                ax, ay = ix, iy
+
+                if persona == PersonaId.MOTOR_TREMOR and (is_click or is_type):
+                    before_el = await self._inspect_point(ix, iy)
+                    ax, ay = apply_motor_tremor(
+                        ix,
+                        iy,
+                        step_seed,
+                        settings.viewport_width,
+                        settings.viewport_height,
+                        severity=severity,
+                    )
+                    after_el = await self._inspect_point(ax, ay)
+                    if before_el.get("found"):
+                        br = before_el["rect"]
+                        if br["width"] < 24 or br["height"] < 24:
+                            undersized = Rect(**br)
+                            if (
+                                not after_el.get("found")
+                                or after_el.get("wf_id") != before_el.get("wf_id")
+                                or after_el.get("text") != before_el.get("text")
+                            ):
+                                slip_msg = (
+                                    f"Motor tremor slipped off tiny {br['width']}×{br['height']}px target "
+                                    f"('{before_el.get('text') or before_el.get('tag')}') and hit "
+                                    f"'{after_el.get('text') or after_el.get('tag', 'empty space')}' instead."
+                                )
+
+                actual = Point(x=ax, y=ay)
+                await self._page.mouse.move(ax, ay, steps=4)
+
+            if is_click and actual is not None:
+                if "double" in norm_name:
+                    await self._page.mouse.dblclick(actual.x, actual.y)
+                else:
+                    await self._page.mouse.click(actual.x, actual.y)
+                await asyncio.sleep(0.15)
+                feedback = slip_msg or f"Clicked at ({actual.x}, {actual.y})."
+                return feedback, intended, actual, undersized, slip_msg
+
+            if is_hover and actual is not None:
+                await asyncio.sleep(0.22)
+                return f"Hovered at ({actual.x}, {actual.y}).", intended, actual, undersized, slip_msg
+
+            if is_type:
+                if actual is not None:
+                    await self._page.mouse.click(actual.x, actual.y)
+                    if arguments.get("clear_before_typing", True):
+                        await self._page.keyboard.press("Control+A")
+                        await self._page.keyboard.press("Backspace")
+                text = str(arguments.get("text", ""))
+                if text:
+                    await self._page.keyboard.type(text, delay=18)
+                if arguments.get("press_enter", False):
+                    await self._page.keyboard.press("Enter")
+                await asyncio.sleep(0.2)
+                loc_str = f" at ({actual.x}, {actual.y})" if actual else ""
+                feedback = slip_msg or f"Typed '{text}'{loc_str}."
+                return feedback, intended, actual, undersized, slip_msg
+
+        if norm_name in ("key_combination", "key_press", "press_key", "press_keys", "key"):
+            keys = arguments.get("keys") or arguments.get("key") or []
+            if isinstance(keys, str):
+                keys = [k.strip() for k in keys.split("+") if k.strip()]
+            mapped = [PLAYWRIGHT_KEY_MAP.get(k.lower(), k) for k in keys]
+            combo = "+".join(mapped) if mapped else "Enter"
+            await self._page.keyboard.press(combo)
+            await asyncio.sleep(0.2)
+            return f"Pressed {combo}.", None, None, None, None
+
+        if norm_name in ("scroll", "scroll_document", "scroll_at"):
+            direction = str(arguments.get("direction", "down")).lower()
+            magnitude = int(arguments.get("magnitude", arguments.get("amount", 360)))
+            dx, dy = 0, magnitude
+            if direction == "up":
+                dy = -magnitude
+            elif direction == "left":
+                dx, dy = -magnitude, 0
+            elif direction == "right":
+                dx, dy = magnitude, 0
+            await self._page.mouse.wheel(dx, dy)
+            await asyncio.sleep(0.2)
+            return f"Scrolled {direction}.", None, None, None, None
+
+        if norm_name in ("wait", "wait_5_seconds"):
+            await asyncio.sleep(0.6)
+            return "Waited briefly.", None, None, None, None
+
+        if norm_name in ("back", "go_back"):
+            await self._page.go_back(wait_until="domcontentloaded", timeout=5000)
+            await asyncio.sleep(0.2)
+            return "Navigated back.", None, None, None, None
+
+        return f"Executed action '{name}'.", intended, actual, undersized, slip_msg
+
+    async def execute_keyboard(self, action: str, text: str = "") -> str:
+        act = action.strip()
+        lower = act.lower()
+        if lower == "type_text":
+            if text:
+                await self._page.keyboard.type(text, delay=15)
+            await asyncio.sleep(0.18)
+            return f"Typed '{text}' via keyboard."
+
+        if lower in ("shift+tab", "shift_tab"):
+            await self._page.keyboard.press("Shift+Tab")
+            await asyncio.sleep(0.18)
+            return "Pressed Shift+Tab."
+
+        key = PLAYWRIGHT_KEY_MAP.get(lower, act)
+        await self._page.keyboard.press(key)
+        await asyncio.sleep(0.18)
+        return f"Pressed {key}."
+
+    async def forward_user_input(self, payload: dict[str, Any]) -> dict[str, Any] | None:
+        """Forward live interactive user keyboard/click events ('Feel It Yourself' & 'Take Control' modes)."""
+        kind = payload.get("kind")
+        if kind == "click":
+            x = max(1, min(settings.viewport_width - 2, int(payload.get("x", 0))))
+            y = max(1, min(settings.viewport_height - 2, int(payload.get("y", 0))))
+            intended_x = payload.get("intended_x")
+            intended_y = payload.get("intended_y")
+            telemetry: dict[str, Any] = {
+                "cursor_pos": {"x": x, "y": y},
+                "intended_pos": (
+                    {"x": int(intended_x), "y": int(intended_y)}
+                    if intended_x is not None and intended_y is not None
+                    else None
+                ),
+                "undersized_rect": None,
+                "slip_message": None,
+            }
+
+            if payload.get("persona") == PersonaId.MOTOR_TREMOR.value and intended_x is not None and intended_y is not None:
+                ix = max(1, min(settings.viewport_width - 2, int(intended_x)))
+                iy = max(1, min(settings.viewport_height - 2, int(intended_y)))
+                before_el = await self._inspect_point(ix, iy)
+                after_el = await self._inspect_point(x, y)
+                if before_el.get("found"):
+                    br = before_el["rect"]
+                    if br["width"] < 24 or br["height"] < 24:
+                        telemetry["undersized_rect"] = br
+                        if (
+                            not after_el.get("found")
+                            or after_el.get("wf_id") != before_el.get("wf_id")
+                            or after_el.get("text") != before_el.get("text")
+                        ):
+                            telemetry["slip_message"] = (
+                                f"Tremor deflected your click off tiny {br['width']}×{br['height']}px target "
+                                f"('{before_el.get('text') or before_el.get('tag')}') onto "
+                                f"'{after_el.get('text') or after_el.get('tag', 'empty space')}'!"
+                            )
+
+            await self._page.mouse.click(x, y)
+            await asyncio.sleep(0.08)
+            return telemetry
+        elif kind == "key":
+            key = str(payload.get("key", ""))
+            if not key:
+                return None
+            mods = []
+            if payload.get("shift") and key not in ("Shift",):
+                mods.append("Shift")
+            if payload.get("ctrl") and key not in ("Control",):
+                mods.append("Control")
+            if payload.get("alt") and key not in ("Alt",):
+                mods.append("Alt")
+            mapped = PLAYWRIGHT_KEY_MAP.get(key.lower(), key)
+            combo = "+".join([*mods, mapped]) if mods else mapped
+            try:
+                await self._page.keyboard.press(combo)
+            except Exception:
+                if len(key) == 1:
+                    await self._page.keyboard.type(key)
+            await asyncio.sleep(0.08)
+        elif kind == "wheel":
+            dy = int(payload.get("deltaY", 0))
+            await self._page.mouse.wheel(0, dy)
+        return None
+
+    async def inject_patch(
+        self, css_patch: str, js_patch: str
+    ) -> tuple[bool, str, list[dict[str, Any]]]:
+        """Inject surgical CSS + JS patch safely with 50ms JS error self-check and MutationObserver support."""
+        self._last_css_patch = css_patch or ""
+        self._last_js_patch = js_patch or ""
+        self._patch_enabled = True
+
+        result = await self._page.evaluate(
+            """([cssText, jsText]) => {
+              const errors = [];
+              try {
+                let styleEl = document.getElementById("wf-live-patch-style");
+                if (!styleEl) {
+                  styleEl = document.createElement("style");
+                  styleEl.id = "wf-live-patch-style";
+                  document.head.appendChild(styleEl);
+                }
+                styleEl.textContent = cssText || "";
+                styleEl.disabled = false;
+              } catch (e) {
+                errors.push("CSS error: " + String(e));
+              }
+
+              try {
+                if (window.__wfPatchObserver) {
+                  window.__wfPatchObserver.disconnect();
+                }
+                window.__wfPatchActive = true;
+                const runner = new Function(jsText || "");
+                window.__wfPatchRunner = runner;
+                runner();
+
+                // Re-apply idempotently on dynamic DOM updates (e.g. calendar re-renders)
+                let scheduled = false;
+                window.__wfPatchObserver = new MutationObserver(() => {
+                  if (!window.__wfPatchActive || scheduled) return;
+                  scheduled = true;
+                  requestAnimationFrame(() => {
+                    scheduled = false;
+                    try { if (window.__wfPatchActive) window.__wfPatchRunner(); } catch (_) {}
+                  });
+                });
+                if (document.body) {
+                  window.__wfPatchObserver.observe(document.body, { childList: true, subtree: true });
+                }
+              } catch (e) {
+                errors.push("JS error: " + String(e));
+              }
+
+              return { ok: errors.length === 0, notes: errors.join("; ") || "Patch injected cleanly with zero JS exceptions." };
+            }""",
+            [self._last_css_patch, self._last_js_patch],
+        )
+        await asyncio.sleep(0.08)
+        return bool(result.get("ok")), str(result.get("notes", "")), []
+
+    async def toggle_patch(self, enabled: bool) -> bool:
+        """Cleanly toggle the live patch ON or OFF on the current page."""
+        self._patch_enabled = enabled
+        if not enabled:
+            # Clean reload without patch so every JS listener and DOM change reverts cleanly
+            if self._current_url:
+                await self._page.goto(self._current_url, wait_until="domcontentloaded", timeout=10000)
+                await asyncio.sleep(0.12)
+            return False
+
+        if self._last_css_patch or self._last_js_patch:
+            await self.inject_patch(self._last_css_patch, self._last_js_patch)
+        return True
+
+    async def get_rects_for_selectors(self, selectors: list[str]) -> list[dict[str, Any]]:
+        if not selectors:
+            return []
+        return await self._page.evaluate(
+            """(sels) => {
+              const out = [];
+              for (const sel of sels) {
+                try {
+                  const el = document.querySelector(sel);
+                  if (!el) continue;
+                  const r = el.getBoundingClientRect();
+                  if (r.width > 0 && r.height > 0) {
+                    out.push({
+                      selector: sel,
+                      rect: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
+                    });
+                  }
+                } catch (_) {}
+              }
+              return out;
+            }""",
+            selectors,
+        )
+
+    async def close(self) -> None:
+        await self.stop_stream()
+        try:
+            await self._context.close()
+        except Exception:
+            pass
+
+
+class PlaywrightCDPDriver:
+    """Warm singleton Chromium manager creating lightweight BrowserContexts (~40ms each)."""
+
+    def __init__(self) -> None:
+        self._pw: Playwright | None = None
+        self._browser: Browser | None = None
+        self._lock = asyncio.Lock()
+
+    @property
+    def is_ready(self) -> bool:
+        return self._browser is not None and self._browser.is_connected()
+
+    async def start(self) -> None:
+        async with self._lock:
+            if self.is_ready:
+                return
+            if self._pw is None:
+                self._pw = await async_playwright().start()
+            exe = settings.resolved_chromium_path()
+            launch_kwargs: dict[str, Any] = {
+                "headless": True,
+                "args": [
+                    "--no-sandbox",
+                    "--disable-dev-shm-usage",
+                    "--disable-gpu",
+                    "--disable-background-timer-throttling",
+                    "--disable-renderer-backgrounding",
+                ],
+            }
+            if exe:
+                launch_kwargs["executable_path"] = exe
+            self._browser = await self._pw.chromium.launch(**launch_kwargs)
+
+    async def stop(self) -> None:
+        async with self._lock:
+            if self._browser:
+                try:
+                    await self._browser.close()
+                except Exception:
+                    pass
+                self._browser = None
+            if self._pw:
+                try:
+                    await self._pw.stop()
+                except Exception:
+                    pass
+                self._pw = None
+
+    async def new_session(self) -> PlaywrightCDPSession:
+        if not self.is_ready:
+            await self.start()
+        assert self._browser is not None
+        context = await self._browser.new_context(
+            viewport={"width": settings.viewport_width, "height": settings.viewport_height},
+            device_scale_factor=1,
+            reduced_motion="reduce",
+        )
+        page = await context.new_page()
+        page.set_default_timeout(10000)
+        return PlaywrightCDPSession(context=context, page=page)

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nimbus Workspace — Plan &amp; Billing</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      min-height: 100vh;
+    }
+    *:focus { outline: none; }
+
+    .nav {
+      background: #111827;
+      color: #f9fafb;
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+    .logo { font-weight: 800; font-size: 17px; letter-spacing: -0.02em; }
+    .logo span { color: #38bdf8; }
+
+    /* Intentional barrier: hover-only dropdown menu (unreachable by keyboard!) */
+    .menu-wrapper {
+      position: relative;
+      display: inline-block;
+    }
+    .menu-trigger {
+      color: #e5e7eb;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .menu-dropdown {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      min-width: 190px;
+      background: #ffffff;
+      color: #111827;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.14);
+      padding: 6px;
+      z-index: 40;
+    }
+    .menu-wrapper:hover .menu-dropdown { display: block; }
+    .menu-item {
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .menu-item:hover { background: #eff6ff; color: #1d4ed8; }
+
+    .main {
+      max-width: 760px;
+      margin: 34px auto;
+      padding: 0 24px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 26px;
+    }
+    .title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+    .muted { font-size: 14px; color: #9ca3af; margin-bottom: 22px; }
+
+    #view-billing { display: none; }
+    #view-billing.active { display: block; }
+    #view-overview.hidden { display: none; }
+
+    .setting-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 0;
+      border-top: 1px solid #f1f5f9;
+      border-bottom: 1px solid #f1f5f9;
+      margin-bottom: 20px;
+    }
+    /* Intentional barrier: custom div toggle with no role=switch, no tabindex, no aria-checked */
+    .toggle {
+      width: 48px;
+      height: 26px;
+      border-radius: 999px;
+      background: #cbd5e1;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .toggle::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: transform 0.15s ease;
+    }
+    .toggle.on { background: #0d9488; }
+    .toggle.on::after { transform: translateX(22px); }
+
+    .save-btn {
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      padding: 11px 20px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    #plan-saved {
+      display: none;
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: #ecfdf5;
+      border: 2px solid #10b981;
+      color: #065f46;
+      font-weight: 700;
+    }
+    #plan-saved.visible { display: block; }
+
+    /* Intentional barrier: cookie banner traps keyboard Tab focus */
+    .cookie-banner {
+      position: fixed;
+      bottom: 18px;
+      left: 18px;
+      right: 18px;
+      max-width: 720px;
+      margin: 0 auto;
+      background: #1f2937;
+      color: #f9fafb;
+      padding: 14px 18px;
+      border-radius: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+    }
+    .cookie-banner.hidden { display: none; }
+    .cookie-btn {
+      background: #374151;
+      color: #f9fafb;
+      border: 1px solid #4b5563;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="nav">
+    <div class="logo">Nimbus<span>Cloud</span></div>
+    <div class="menu-wrapper" id="workspace-menu">
+      <div class="menu-trigger" id="workspace-trigger">Workspace ▾</div>
+      <div class="menu-dropdown" id="workspace-dropdown">
+        <div class="menu-item" onclick="showView('overview')">Overview</div>
+        <div class="menu-item" id="nav-billing" onclick="showView('billing')">Billing &amp; Plans</div>
+        <div class="menu-item" onclick="showView('overview')">Team Members</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="card" id="view-overview">
+      <div class="title">Workspace Overview</div>
+      <div class="muted">You are currently on the Starter Monthly plan. Open Workspace → Billing &amp; Plans to manage Auto-Renew.</div>
+      <p style="font-size: 14px; color: #334155;">Active seats: 4 · Storage used: 12.4 GB / 50 GB</p>
+    </div>
+
+    <div class="card" id="view-billing">
+      <div class="title">Billing &amp; Renewal Preferences</div>
+      <div class="muted">Prevent unexpected workspace suspension by keeping automatic renewal enabled.</div>
+
+      <div class="setting-row">
+        <div>
+          <div style="font-weight: 700;">Automatic Plan Renewal</div>
+          <div style="font-size: 13px; color: #64748b;" id="renew-status-text">Currently Off</div>
+        </div>
+        <div id="auto-renew-toggle" class="toggle" onclick="toggleRenew()"></div>
+      </div>
+
+      <button id="save-billing-btn" type="button" class="save-btn" onclick="saveBilling()">Save Changes</button>
+
+      <div id="plan-saved">
+        ✓ Billing preferences saved! Auto-Renew is now <span id="saved-renew-state"></span>.
+      </div>
+    </div>
+  </div>
+
+  <!-- Intentional barrier: positive tabindex + focus loop traps keyboard users -->
+  <div id="cookie-banner" class="cookie-banner">
+    <div style="font-size: 13px;">Nimbus uses analytics cookies to measure workspace reliability.</div>
+    <div style="display:flex; gap:8px;">
+      <button id="cookie-prefs" tabindex="1" type="button" class="cookie-btn">Preferences</button>
+      <button id="cookie-accept" tabindex="1" type="button" class="cookie-btn" onclick="acceptCookies()">Accept</button>
+    </div>
+  </div>
+
+  <script>
+    var autoRenew = false;
+
+    // Intentional barrier: buggy focus loop keeps Tab trapped between the two cookie buttons
+    document.getElementById("cookie-accept").addEventListener("keydown", function(e) {
+      if (e.key === "Tab" && !e.shiftKey) {
+        e.preventDefault();
+        document.getElementById("cookie-prefs").focus();
+      }
+    });
+
+    function acceptCookies() {
+      document.getElementById("cookie-banner").classList.add("hidden");
+    }
+
+    function showView(view) {
+      var ov = document.getElementById("view-overview");
+      var bi = document.getElementById("view-billing");
+      if (view === "billing") {
+        ov.classList.add("hidden");
+        bi.classList.add("active");
+      } else {
+        ov.classList.remove("hidden");
+        bi.classList.remove("active");
+      }
+    }
+
+    function toggleRenew() {
+      autoRenew = !autoRenew;
+      var el = document.getElementById("auto-renew-toggle");
+      el.classList.toggle("on", autoRenew);
+      document.getElementById("renew-status-text").textContent = autoRenew ? "Currently On" : "Currently Off";
+    }
+
+    function saveBilling() {
+      if (!autoRenew) {
+        document.getElementById("renew-status-text").textContent = "Please enable Auto-Renew before saving.";
+        return;
+      }
+      document.getElementById("saved-renew-state").textContent = "Enabled";
+      document.getElementById("plan-saved").classList.add("visible");
+    }
+  </script>
+</body>
+</html>

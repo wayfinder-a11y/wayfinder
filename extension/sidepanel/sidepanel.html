@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wayfinder Accessibility Shield</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header class="sp-header">
+      <h1>Wayfinder Shield</h1>
+      <span id="status-pill" class="chip">Ready</span>
+    </header>
+
+    <main class="sp-main">
+      <div class="field">
+        <label for="backend-url">Wayfinder Server URL</label>
+        <input id="backend-url" type="url" placeholder="https://your-cloud-run-url.run.app" />
+      </div>
+
+      <div class="actions">
+        <button id="btn-heal" type="button" class="btn-primary">Audit &amp; Live-Heal This Tab</button>
+        <button id="btn-toggle" type="button" class="btn-secondary" hidden>Disable Patch</button>
+      </div>
+
+      <label class="toggle-row" id="auto-row" hidden>
+        <input id="chk-auto" type="checkbox" />
+        <span>Always auto-heal this site on future visits</span>
+      </label>
+
+      <div id="alert-box" class="alert" role="alert" hidden></div>
+
+      <section id="results" class="results" hidden aria-label="Detected barriers">
+        <h2 id="summary-heading"></h2>
+        <div id="barrier-list" class="barrier-list"></div>
+      </section>
+
+      <div class="footer-links">
+        <button id="btn-open-studio" type="button" class="btn-secondary">Open Full Wayfinder Studio</button>
+      </div>
+    </main>
+
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

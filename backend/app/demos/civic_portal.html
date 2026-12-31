@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Metro Civic Services — Permit Appointment</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      line-height: 1.5;
+    }
+    /* Intentional barrier: removes all focus rings */
+    *:focus { outline: none; }
+
+    .header {
+      background: #0f2942;
+      color: #ffffff;
+      padding: 16px 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .header h1 { font-size: 18px; font-weight: 700; }
+    .header .sub { font-size: 13px; color: #93c5fd; }
+
+    .wrap {
+      max-width: 780px;
+      margin: 28px auto;
+      padding: 0 20px;
+    }
+    .panel {
+      background: #ffffff;
+      border-radius: 12px;
+      border: 1px solid #cbd5e1;
+      padding: 24px;
+    }
+    .panel-title { font-size: 19px; font-weight: 700; margin-bottom: 6px; }
+    /* Intentional barrier: low contrast subtitle (~2.2:1) */
+    .panel-sub { font-size: 13px; color: #b8c2cf; margin-bottom: 20px; }
+
+    .calendar-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .month-label { font-weight: 700; font-size: 15px; }
+    /* Intentional barrier: tiny icon-only buttons without aria-label */
+    .nav-icon {
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      font-size: 12px;
+      line-height: 16px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      cursor: pointer;
+      border-radius: 3px;
+    }
+
+    /* Intentional barrier: tightly packed 14x14px tiny date slots (<24px WCAG 2.5.8) + color-only red/green (WCAG 1.4.1) */
+    .color-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 8px;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: -1px;
+    }
+    .legend-dot.open { background: #16a34a; }
+    .legend-dot.full { background: #dc2626; }
+    .date-grid {
+      display: inline-grid;
+      grid-template-columns: repeat(7, 15px);
+      gap: 2px;
+      padding: 8px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    .day-cell {
+      width: 14px;
+      height: 14px;
+      padding: 0;
+      font-size: 9px;
+      line-height: 12px;
+      text-align: center;
+      border: 1px solid #22c55e;
+      background: #dcfce7;
+      color: #15803d;
+      cursor: pointer;
+    }
+    .day-cell.unavailable {
+      border-color: #ef4444;
+      background: #fee2e2;
+      color: #b91c1c;
+      cursor: not-allowed;
+    }
+    .day-cell.selected {
+      background: #0284c7;
+      color: #ffffff;
+      border-color: #0369a1;
+      font-weight: 700;
+    }
+
+    .selected-pill {
+      font-size: 13px;
+      color: #475569;
+      margin-bottom: 18px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .input {
+      width: 100%;
+      padding: 11px 12px;
+      border: 2px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    /* Intentional barrier: color-only error state (no text message, no aria-live) */
+    .input.bad {
+      border-color: #ef4444;
+      background: #fef2f2;
+    }
+
+    .book-btn {
+      background: #0369a1;
+      color: #ffffff;
+      border: none;
+      padding: 12px 22px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .book-btn:hover { background: #075985; }
+
+    #booking-confirmed {
+      display: none;
+      margin-top: 18px;
+      padding: 16px;
+      border-radius: 10px;
+      background: #ecfdf5;
+      border: 2px solid #10b981;
+      color: #065f46;
+      font-weight: 700;
+    }
+    #booking-confirmed.visible { display: block; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Metro Civic Services</h1>
+    <div class="sub">Building &amp; Residency Permit Desk</div>
+  </div>
+
+  <div class="wrap">
+    <div class="panel">
+      <div class="panel-title">Book In-Person Permit Appointment</div>
+      <div class="panel-sub">Select an open January date below and enter your applicant details.</div>
+
+      <div class="calendar-bar">
+        <div class="month-label" id="month-label">January 2027</div>
+        <div>
+          <button type="button" class="nav-icon" onclick="shiftMonth(-1)">‹</button>
+          <button type="button" class="nav-icon" onclick="shiftMonth(1)">›</button>
+        </div>
+      </div>
+
+      <div class="color-legend">
+        <span><span class="legend-dot open"></span>Open</span>
+        <span><span class="legend-dot full"></span>Full</span>
+      </div>
+      <div id="date-grid" class="date-grid"></div>
+      <div id="selected-date-text" class="selected-pill">Selected date: None</div>
+
+      <div class="form-grid">
+        <!-- Intentional barrier: placeholder-only inputs, no <label> -->
+        <input id="applicant-name" class="input" type="text" placeholder="Full Name" />
+        <input id="applicant-email" class="input" type="text" placeholder="Email Address" />
+      </div>
+
+      <button id="confirm-booking-btn" type="button" class="book-btn" onclick="confirmBooking()">
+        Confirm Appointment
+      </button>
+
+      <div id="booking-confirmed">
+        ✓ Appointment Confirmed for <span id="conf-name"></span> on <span id="conf-date"></span>.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var months = ["January 2027", "February 2027"];
+    var monthIdx = 0;
+    var chosenDate = null;
+
+    function renderGrid() {
+      var grid = document.getElementById("date-grid");
+      grid.innerHTML = "";
+      document.getElementById("month-label").textContent = months[monthIdx];
+      var openDays = [12, 14, 15, 19, 21, 22, 26];
+      for (var d = 1; d <= 28; d++) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "day-cell";
+        btn.textContent = String(d);
+        btn.dataset.day = String(d);
+        var isOpen = openDays.indexOf(d) !== -1;
+        if (!isOpen) {
+          btn.classList.add("unavailable");
+        } else {
+          if (chosenDate === months[monthIdx] + " " + d) {
+            btn.classList.add("selected");
+          }
+          (function(dayNum) {
+            btn.onclick = function() {
+              chosenDate = months[monthIdx] + " " + dayNum;
+              document.getElementById("selected-date-text").textContent = "Selected date: " + chosenDate;
+              renderGrid();
+            };
+          })(d);
+        }
+        grid.appendChild(btn);
+      }
+    }
+
+    function shiftMonth(delta) {
+      monthIdx = (monthIdx + delta + months.length) % months.length;
+      renderGrid();
+    }
+
+    function confirmBooking() {
+      var nameEl = document.getElementById("applicant-name");
+      var emailEl = document.getElementById("applicant-email");
+      var gridEl = document.getElementById("date-grid");
+      nameEl.classList.remove("bad");
+      emailEl.classList.remove("bad");
+      gridEl.style.borderColor = "#e2e8f0";
+
+      var ok = true;
+      if (!chosenDate) {
+        gridEl.style.borderColor = "#ef4444";
+        ok = false;
+      }
+      if (!(nameEl.value || "").trim()) {
+        nameEl.classList.add("bad");
+        ok = false;
+      }
+      if (!(emailEl.value || "").trim() || emailEl.value.indexOf("@") === -1) {
+        emailEl.classList.add("bad");
+        ok = false;
+      }
+      if (!ok) return;
+
+      document.getElementById("conf-name").textContent = nameEl.value.trim();
+      document.getElementById("conf-date").textContent = chosenDate;
+      document.getElementById("booking-confirmed").classList.add("visible");
+    }
+
+    renderGrid();
+  </script>
+</body>
+</html>

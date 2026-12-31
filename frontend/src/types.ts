@@ -1,0 +1,153 @@
+export type PersonaId =
+  | "screen_reader"
+  | "low_vision"
+  | "color_blind"
+  | "tunnel_vision"
+  | "motor_tremor"
+  | "switch_access"
+  | "cognitive_dyslexia";
+
+export type PersonaCategory = "vision" | "motor" | "cognitive";
+
+export type PhaseId = "idle" | "experience" | "heal" | "verify" | "complete";
+
+export type StudioMode = "feel" | "audit";
+
+export interface DemoPreset {
+  id: string;
+  title: string;
+  url: string;
+  default_goal: string;
+  recommended_persona: PersonaId;
+  tagline: string;
+  known_barriers_hint: string[];
+  demo_file?: string | null;
+}
+
+export interface PersonaOption {
+  id: PersonaId;
+  category: PersonaCategory;
+  label: string;
+  short_label: string;
+  description: string;
+  who_it_helps: string;
+  try_it_prompt: string;
+  wcag_focus: string[];
+  simulation_badge: string;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface SurgeryPin {
+  id: string;
+  selector: string;
+  label: string;
+  wcag?: string;
+  rect: Rect;
+}
+
+export interface OverlayTelemetry {
+  persona: PersonaId;
+  phase: PhaseId;
+  focused_rect?: Rect | null;
+  a11y_announcement?: string;
+  focus_trail?: Point[];
+  cursor_pos?: Point | null;
+  intended_pos?: Point | null;
+  undersized_rect?: Rect | null;
+  surgery_pins?: SurgeryPin[];
+}
+
+export interface DecisionMetrics {
+  is_focus_trapped: number;
+  missing_accessible_name: number;
+  target_unusable: number;
+  goal_completed: number;
+  barrier_severity: number;
+  primary_barrier_type: string;
+  confidence: number;
+  latency_ms: number;
+  model: string;
+}
+
+export interface BarrierItem {
+  id: string;
+  title: string;
+  wcag_criterion: string;
+  severity: "critical" | "serious" | "moderate";
+  selector: string;
+  explanation: string;
+  fix_label: string;
+}
+
+export interface PatchProposal {
+  summary: string;
+  expected_impact: string;
+  barriers: BarrierItem[];
+  css_patch: string;
+  js_patch: string;
+  unified_diff: string;
+  pr_title: string;
+  pr_body: string;
+  self_check_passed: boolean;
+  self_check_notes: string;
+}
+
+export interface RunSummary {
+  before_status: "blocked" | "completed" | "error";
+  after_status: "completed" | "blocked" | "skipped" | "error";
+  before_steps: number;
+  after_steps: number;
+  barriers_fixed: number;
+  wcag_criteria_fixed: string[];
+  before_goal_confidence: number;
+  after_goal_confidence: number;
+  total_duration_s: number;
+}
+
+export interface A2UIComponent {
+  id: string;
+  component: string;
+  props: Record<string, any>;
+}
+
+export interface ModelActivityState {
+  helium: { active: boolean; latencyMs: number | null };
+  decision_2: { active: boolean; latencyMs: number | null };
+  neon_4: { active: boolean; latencyMs: number | null };
+  tts_38: { active: boolean; latencyMs: number | null };
+}
+
+export interface CaptionState {
+  stepId: string;
+  phase: string;
+  text: string;
+  actionSummary: string;
+  targetSlip?: string | null;
+}
+
+export interface SourceDiffResponse {
+  file_path: string;
+  unified_diff: string;
+  patched_content: string;
+  commit_message: string;
+  pr_title: string;
+  pr_body: string;
+}
+
+export interface CreatePRResponse {
+  pr_url: string;
+  pr_number: number;
+  branch: string;
+  title: string;
+}

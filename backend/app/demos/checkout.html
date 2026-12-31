@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aurora Goods — Express Checkout</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f6f7f9;
+      color: #1a1f2c;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    /* Intentional barrier: removes native focus outlines globally */
+    *:focus { outline: none; }
+
+    .topbar {
+      background: #ffffff;
+      border-bottom: 1px solid #e5e7eb;
+      padding: 16px 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand { font-weight: 800; font-size: 20px; letter-spacing: -0.02em; color: #111827; }
+    .brand span { color: #2563eb; }
+    .cart-pill { font-size: 13px; color: #6b7280; background: #f3f4f6; padding: 6px 12px; border-radius: 999px; }
+
+    .container {
+      max-width: 860px;
+      margin: 36px auto;
+      padding: 0 24px;
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 24px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .section-title { font-size: 18px; font-weight: 700; margin-bottom: 16px; color: #111827; }
+
+    .field-group { margin-bottom: 16px; }
+    .input-box {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 15px;
+      background: #fff;
+    }
+    /* Intentional barrier: very low contrast hint (~2.0:1) */
+    .subtle-hint {
+      font-size: 12px;
+      color: #c2c8d1;
+      margin-top: 6px;
+    }
+    .error-msg {
+      color: #dc2626;
+      font-size: 13px;
+      margin-top: 6px;
+      display: none;
+    }
+    .error-msg.visible { display: block; }
+
+    /* Intentional barrier: clickable div, not focusable or keyboard operable */
+    .pay-btn {
+      margin-top: 12px;
+      width: 100%;
+      padding: 14px 18px;
+      background: #1d4ed8;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 15px;
+      text-align: center;
+      border-radius: 10px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .pay-btn:hover { background: #1e40af; }
+
+    .item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 14px;
+    }
+    .item-meta { color: #6b7280; font-size: 12px; }
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 800;
+      font-size: 17px;
+      padding-top: 16px;
+    }
+
+    /* Intentional barrier: Promo modal overlay with no role=dialog, no inert, no Escape, unlabeled span close */
+    .promo-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.58);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    .promo-overlay.dismissed { display: none; }
+    .promo-box {
+      background: #ffffff;
+      width: 430px;
+      max-width: 90vw;
+      border-radius: 16px;
+      padding: 28px;
+      position: relative;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.25);
+    }
+    /* Intentional barrier: unlabeled tiny span close button, unreachable by Tab */
+    .x-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 18px;
+      height: 18px;
+      line-height: 18px;
+      text-align: center;
+      font-size: 15px;
+      color: #b4bac4;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    .x-btn:hover { color: #374151; background: #f3f4f6; }
+    .promo-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #1d4ed8;
+      background: #dbeafe;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .promo-title { font-size: 20px; font-weight: 800; margin-bottom: 8px; }
+    /* Intentional barrier: low contrast disclaimer (~1.9:1) */
+    .promo-fineprint { font-size: 12px; color: #c4cad4; margin-bottom: 18px; }
+    .promo-claim {
+      width: 100%;
+      padding: 11px;
+      border: 1px solid #d1d5db;
+      background: #f9fafb;
+      border-radius: 8px;
+      font-size: 14px;
+      cursor: pointer;
+      color: #374151;
+    }
+
+    #order-confirmed {
+      display: none;
+      margin-top: 20px;
+      padding: 18px 20px;
+      border-radius: 12px;
+      background: #ecfdf5;
+      border: 2px solid #10b981;
+      color: #065f46;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    #order-confirmed.visible { display: block; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">Aurora<span>Goods</span></div>
+    <div class="cart-pill">Express Checkout · 2 items</div>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <div class="section-title">Contact &amp; Delivery</div>
+      <div class="field-group">
+        <!-- Intentional barrier: no <label>, placeholder-only -->
+        <input id="checkout-email" class="input-box" type="text" placeholder="Email for receipt (e.g. alex@example.com)" />
+        <div class="subtle-hint">We send instant tracking updates and warranty details here.</div>
+        <div id="email-error" class="error-msg">Please enter a valid email address.</div>
+      </div>
+
+      <div class="field-group">
+        <input id="checkout-address" class="input-box" type="text" value="742 Evergreen Terrace, Portland, OR" placeholder="Shipping address" />
+      </div>
+
+      <!-- Intentional barrier: div instead of button, zero keyboard access -->
+      <div id="place-order-btn" class="pay-btn" onclick="submitOrder()">
+        Place Order — $84.00
+      </div>
+
+      <div id="order-confirmed">
+        ✓ Order #AG-2027 Confirmed! Receipt sent to <span id="confirmed-email"></span>.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Order Summary</div>
+      <div class="item-row">
+        <div>
+          <div><strong>Ceramic Pour-Over Kettle</strong></div>
+          <div class="item-meta">Matte Slate · Qty 1</div>
+        </div>
+        <div>$62.00</div>
+      </div>
+      <div class="item-row">
+        <div>
+          <div><strong>Bamboo Filter Pack (100ct)</strong></div>
+          <div class="item-meta">Unbleached · Qty 1</div>
+        </div>
+        <div>$22.00</div>
+      </div>
+      <div class="item-row">
+        <div class="item-meta">Shipping</div>
+        <div>Free</div>
+      </div>
+      <div class="total-row">
+        <div>Total</div>
+        <div>$84.00</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Intentional barrier: modal overlay blocking clicks, non-focusable close span, no Escape -->
+  <div id="promo-overlay" class="promo-overlay">
+    <div class="promo-box">
+      <span id="promo-close" class="x-btn" onclick="dismissPromo()">×</span>
+      <div class="promo-badge">New Year Member Offer</div>
+      <div class="promo-title">Wait! Unlock 15% off your next brew</div>
+      <div class="promo-fineprint">
+        Join Aurora Club newsletters for seasonal drops. Dismiss using the close icon in the top right corner to continue checkout.
+      </div>
+      <button type="button" class="promo-claim" onclick="claimPromo()">Keep Offer Open &amp; Read Terms</button>
+    </div>
+  </div>
+
+  <script>
+    function dismissPromo() {
+      document.getElementById("promo-overlay").classList.add("dismissed");
+    }
+
+    function claimPromo() {
+      // Intentional friction: trap keeps the promo open unless closed via x-btn
+      var fine = document.querySelector(".promo-fineprint");
+      fine.textContent = "Terms: Applies only to future orders over $150. Use the × icon in the corner to return to checkout.";
+    }
+
+    function submitOrder() {
+      var emailInput = document.getElementById("checkout-email");
+      var err = document.getElementById("email-error");
+      var val = (emailInput.value || "").trim();
+      if (!val || val.indexOf("@") === -1) {
+        err.classList.add("visible");
+        return;
+      }
+      err.classList.remove("visible");
+      document.getElementById("confirmed-email").textContent = val;
+      document.getElementById("order-confirmed").classList.add("visible");
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,367 @@
+import { useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Code2,
+  Crosshair,
+  ExternalLink,
+  Eye,
+  GitPullRequest,
+  Play,
+  Power,
+  Volume2,
+  XCircle,
+} from "lucide-react";
+import type { A2UIComponent, PersonaOption } from "../types";
+
+interface A2UIRendererProps {
+  components: A2UIComponent[];
+  selectedPersona: PersonaOption | null;
+  previewIssuesCount: number | null;
+  isRunning: boolean;
+  onStartAudit: () => void;
+  onAction: (actionName: string, context?: Record<string, unknown>) => void;
+  onOpenPRDialog: () => void;
+  onReplayAudio: (stepId: string) => void;
+}
+
+type MobileTab = "feed" | "barriers" | "heal";
+
+export function A2UIRenderer({
+  components,
+  selectedPersona,
+  previewIssuesCount,
+  isRunning,
+  onStartAudit,
+  onAction,
+  onOpenPRDialog,
+  onReplayAudio,
+}: A2UIRendererProps) {
+  const [mobileTab, setMobileTab] = useState<MobileTab>("feed");
+
+  const filtered = components.filter((c) => {
+    if (typeof window !== "undefined" && window.innerWidth >= 768) return true;
+    if (mobileTab === "feed") return c.component === "PersonaMonologueCard" || c.component === "VerificationProofCard";
+    if (mobileTab === "barriers") return c.component === "BarrierDiagnosisCard";
+    return c.component === "PatchDiffCard" || c.component === "CodePRCard" || c.component === "VerificationProofCard";
+  });
+
+  const barrierCount = components.filter((c) => c.component === "BarrierDiagnosisCard").length;
+
+  return (
+    <aside className="inspector-column" aria-label="A2UI Agent Inspector">
+      <div className="inspector-header">
+        <h2>{components.length === 0 ? "Empathy Guide" : "Agent Inspector"}</h2>
+        <span className="a2ui-badge">{components.length === 0 ? "FEEL LAB" : "A2UI CATALOG"}</span>
+      </div>
+
+      {components.length > 0 && (
+        <div className="inspector-tabs" role="tablist" aria-label="Inspector sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "feed"}
+            onClick={() => setMobileTab("feed")}
+          >
+            Live Feed
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "barriers"}
+            onClick={() => setMobileTab("barriers")}
+          >
+            Barriers ({barrierCount})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "heal"}
+            onClick={() => setMobileTab("heal")}
+          >
+            Heal &amp; PR
+          </button>
+        </div>
+      )}
+
+      <div className="inspector-scroll">
+        {components.length === 0 ? (
+          selectedPersona ? (
+            <article className="a2ui-card empathy-guide-card">
+              <div className="card-top-row">
+                <span className="status-chip cobalt">
+                  <Eye size={13} aria-hidden="true" />
+                  {selectedPersona.category.toUpperCase()} · {selectedPersona.short_label}
+                </span>
+                {previewIssuesCount !== null && (
+                  <span className={`status-chip ${previewIssuesCount > 0 ? "danger" : "success"}`}>
+                    {previewIssuesCount} DOM flags
+                  </span>
+                )}
+              </div>
+
+              <h3 className="card-title" style={{ fontSize: 16 }}>
+                {selectedPersona.label}
+              </h3>
+              <p className="card-body">{selectedPersona.description}</p>
+
+              <div className="challenge-box">
+                <span className="challenge-label">TRY THIS RIGHT NOW</span>
+                <p>{selectedPersona.try_it_prompt}</p>
+              </div>
+
+              <p className="card-body" style={{ fontSize: 12 }}>
+                <strong>Who this affects:</strong> {selectedPersona.who_it_helps}
+              </p>
+
+              <div className="decision-row">
+                {selectedPersona.wcag_focus.map((w) => (
+                  <span key={w} className="status-chip amber">
+                    {w}
+                  </span>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className="btn-secondary empathy-run-btn"
+                disabled={isRunning}
+                onClick={onStartAudit}
+              >
+                <Play size={14} aria-hidden="true" />
+                <span>Run Audit with {selectedPersona.short_label}</span>
+              </button>
+            </article>
+          ) : (
+            <div className="a2ui-card">
+              <h3 className="card-title">Ready to stream A2UI diagnostics</h3>
+              <p className="card-body">Select a disability lens above to experience the site firsthand.</p>
+            </div>
+          )
+        ) : (
+          filtered.map((item) => {
+            const p = item.props;
+
+            if (item.component === "VerificationProofCard") {
+              const healed = p.afterStatus === "completed";
+              return (
+                <article key={item.id} className={`a2ui-card ${healed ? "proof-pass" : ""}`}>
+                  <div className="card-top-row">
+                    <span className={`status-chip ${healed ? "success" : "amber"}`}>
+                      {healed ? <CheckCircle2 size={13} aria-hidden="true" /> : <AlertTriangle size={13} aria-hidden="true" />}
+                      {healed ? "CLOSED-LOOP VERIFIED" : "VERIFICATION RESULT"}
+                    </span>
+                    <span className="mono" style={{ fontSize: 11 }}>
+                      {p.totalDurationS}s total
+                    </span>
+                  </div>
+
+                  <div className="proof-grid">
+                    <div className="proof-metric">
+                      <span className="label">Before Patch</span>
+                      <span className="val" style={{ color: "var(--accent-danger)" }}>
+                        {p.beforeStatus === "blocked" ? "✕ Blocked" : "✓ Passed"} ({p.beforeSteps} steps)
+                      </span>
+                    </div>
+                    <div className="proof-metric">
+                      <span className="label">After Live Heal</span>
+                      <span className="val" style={{ color: "var(--accent-emerald)" }}>
+                        {p.afterStatus === "completed" ? "✓ Completed" : p.afterStatus} ({p.afterSteps} steps)
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="card-body">
+                    Fixed <strong>{p.barriersFixed}</strong> barrier{p.barriersFixed === 1 ? "" : "s"} · Decision 2 goal
+                    confidence: <span className="mono">{p.beforeGoalConfidence}% → {p.afterGoalConfidence}%</span>
+                  </p>
+
+                  {Array.isArray(p.wcagCriteriaFixed) && p.wcagCriteriaFixed.length > 0 && (
+                    <div className="decision-row">
+                      {p.wcagCriteriaFixed.map((wcag: string) => (
+                        <span key={wcag} className="status-chip cobalt">
+                          {wcag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              );
+            }
+
+            if (item.component === "PatchDiffCard") {
+              return (
+                <article key={item.id} className="a2ui-card patch-card">
+                  <div className="card-top-row">
+                    <span className="status-chip success">
+                      <Code2 size={13} aria-hidden="true" />
+                      GEMINI 4 NEON PATCH
+                    </span>
+                    <span className={`status-chip ${p.selfCheckPassed ? "success" : "amber"}`}>
+                      {p.selfCheckPassed ? "✓ 0 JS Errors" : "Check Warning"}
+                    </span>
+                  </div>
+                  <h3 className="card-title">{p.summary}</h3>
+                  <p className="card-body">{p.expectedImpact}</p>
+
+                  <pre className="code-preview" aria-label="Injected CSS and JS preview">
+                    {(p.cssPatch || "").slice(0, 320)}
+                    {(p.cssPatch || "").length > 320 ? "\n/* … */" : ""}
+                  </pre>
+
+                  <div className="card-actions">
+                    <button
+                      type="button"
+                      className={p.patchEnabled ? "btn-emerald" : "btn-secondary"}
+                      aria-pressed={Boolean(p.patchEnabled)}
+                      onClick={() => onAction("toggle_patch", { enabled: !p.patchEnabled })}
+                    >
+                      <Power size={14} aria-hidden="true" />
+                      <span>{p.patchEnabled ? "Live Patch: ON" : "Live Patch: OFF"}</span>
+                    </button>
+
+                    <button type="button" className="btn-secondary" onClick={onOpenPRDialog}>
+                      <GitPullRequest size={14} aria-hidden="true" />
+                      <span>Source Diff &amp; GitHub PR</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            }
+
+            if (item.component === "BarrierDiagnosisCard") {
+              return (
+                <article key={item.id} className="a2ui-card barrier-card">
+                  <div className="card-top-row">
+                    <span className="status-chip danger">
+                      <XCircle size={12} aria-hidden="true" />
+                      {p.wcagCriterion}
+                    </span>
+                    <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                      {p.selector}
+                    </span>
+                  </div>
+                  <h3 className="card-title">{p.title}</h3>
+                  <p className="card-body">{p.explanation}</p>
+                  <div className="card-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() =>
+                        onAction("highlight_selector", {
+                          selector: p.selector,
+                          label: p.fixLabel || p.title,
+                        })
+                      }
+                    >
+                      <Crosshair size={13} aria-hidden="true" />
+                      <span>Highlight on Stage</span>
+                    </button>
+                    <span className="status-chip success">{p.fixLabel}</span>
+                  </div>
+                </article>
+              );
+            }
+
+            if (item.component === "CodePRCard") {
+              return (
+                <article key={item.id} className="a2ui-card">
+                  <div className="card-top-row">
+                    <span className="status-chip cobalt">
+                      <GitPullRequest size={13} aria-hidden="true" />
+                      NEXT STEP · CODE PR
+                    </span>
+                  </div>
+                  <h3 className="card-title">{p.prTitle}</h3>
+                  <p className="card-body">
+                    Turn this verified live DOM fix into a clean unified <code>git diff</code> or open a Pull Request
+                    directly on GitHub.
+                  </p>
+                  <div className="card-actions">
+                    <button type="button" className="btn-emerald" onClick={onOpenPRDialog}>
+                      <GitPullRequest size={14} aria-hidden="true" />
+                      <span>Generate Source PR</span>
+                    </button>
+                    {p.prUrl && (
+                      <a
+                        href={p.prUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn-secondary"
+                        style={{ textDecoration: "none" }}
+                      >
+                        <ExternalLink size={14} aria-hidden="true" />
+                        <span>View PR</span>
+                      </a>
+                    )}
+                  </div>
+                </article>
+              );
+            }
+
+            if (item.component === "PersonaMonologueCard") {
+              const d = p.decision;
+              const isAfter = p.phase === "after";
+              return (
+                <article key={item.id} className="a2ui-card">
+                  <div className="card-top-row">
+                    <span className={`status-chip ${isAfter ? "success" : "cobalt"}`}>
+                      {isAfter ? "AFTER" : "BEFORE"} · STEP {p.stepNumber}
+                    </span>
+                    <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                      {p.actionSummary}
+                    </span>
+                  </div>
+                  <p className="card-body" style={{ color: "var(--text-primary)", fontWeight: 500 }}>
+                    “{p.monologue}”
+                  </p>
+                  {p.targetSlip && (
+                    <p className="card-body" style={{ color: "var(--accent-danger)", fontSize: 12 }}>
+                      ⚠ {p.targetSlip}
+                    </p>
+                  )}
+
+                  {d && (
+                    <div className="decision-row" aria-label="Gemini Decision 2 telemetry">
+                      <span className="status-chip amber">Decision 2 · {d.latency_ms}ms</span>
+                      {d.primary_barrier_type && d.primary_barrier_type !== "none" && (
+                        <span className="status-chip danger">
+                          {d.primary_barrier_type.replaceAll("_", " ")} ({Math.round((d.barrier_severity / 3) * 100)}%)
+                        </span>
+                      )}
+                      {d.is_focus_trapped >= 0.6 && (
+                        <span className="status-chip danger">
+                          Focus Trap {Math.round(d.is_focus_trapped * 100)}%
+                        </span>
+                      )}
+                      {d.goal_completed >= 0.7 && (
+                        <span className="status-chip success">
+                          Goal {Math.round(d.goal_completed * 100)}%
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {p.hasAudio && (
+                    <div className="card-actions">
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => onReplayAudio(p.stepId)}
+                      >
+                        <Volume2 size={13} aria-hidden="true" />
+                        <span>Replay Voice</span>
+                      </button>
+                    </div>
+                  )}
+                </article>
+              );
+            }
+
+            return null;
+          })
+        )}
+      </div>
+    </aside>
+  );
+}

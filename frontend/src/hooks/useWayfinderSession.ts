@@ -1,0 +1,444 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  A2UIComponent,
+  CaptionState,
+  ModelActivityState,
+  OverlayTelemetry,
+  PatchProposal,
+  PersonaId,
+  PhaseId,
+  RunSummary,
+  StudioMode,
+} from "../types";
+
+function makeSessionId(): string {
+  return `wf-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+const INITIAL_MODELS: ModelActivityState = {
+  helium: { active: false, latencyMs: null },
+  decision_2: { active: false, latencyMs: null },
+  neon_4: { active: false, latencyMs: null },
+  tts_38: { active: false, latencyMs: null },
+};
+
+export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) => void, active = true) {
+  const sessionIdRef = useRef<string>(makeSessionId());
+  const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef<number>(0);
+
+  const [connected, setConnected] = useState(false);
+  const [geminiConfigured, setGeminiConfigured] = useState(true);
+  const [studioMode, setStudioMode] = useState<StudioMode>("feel");
+  const studioModeRef = useRef<StudioMode>("feel");
+  studioModeRef.current = studioMode;
+
+  const [phase, setPhase] = useState<PhaseId>("idle");
+  const [phaseMessage, setPhaseMessage] = useState("Loading live Empathy Lab preview…");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [frameSrc, setFrameSrc] = useState<string | null>(null);
+  const [frameSize, setFrameSize] = useState<{ width: number; height: number }>({ width: 1280, height: 800 });
+  const [overlay, setOverlay] = useState<OverlayTelemetry | null>(null);
+  const [caption, setCaption] = useState<CaptionState | null>(null);
+  const [models, setModels] = useState<ModelActivityState>(INITIAL_MODELS);
+  const [previewIssuesCount, setPreviewIssuesCount] = useState<number | null>(null);
+  const [previewSlipMessage, setPreviewSlipMessage] = useState<string | null>(null);
+
+  const [inspectorComponents, setInspectorComponents] = useState<A2UIComponent[]>([]);
+  const [patch, setPatch] = useState<PatchProposal | null>(null);
+  const [patchEnabled, setPatchEnabled] = useState(false);
+  const [summary, setSummary] = useState<RunSummary | null>(null);
+  const [beforeWipeSrc, setBeforeWipeSrc] = useState<string | null>(null);
+  const [afterWipeSrc, setAfterWipeSrc] = useState<string | null>(null);
+  const [activeDemoId, setActiveDemoId] = useState<string | null>("checkout");
+  const [takeControl, setTakeControl] = useState(true);
+
+  // Audio queue for Gemini 3.8 Flash TTS
+  const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(false);
+  mutedRef.current = muted;
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const audioMapRef = useRef<Map<string, string>>(new Map());
+  const audioQueueRef = useRef<string[]>([]);
+  const currentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const lastSpokenSRRef = useRef<string>("");
+
+  const speakInstantSR = useCallback((text: string) => {
+    if (mutedRef.current || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (!text || text === lastSpokenSRRef.current) return;
+    lastSpokenSRRef.current = text;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 1.12;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // ignore speech synthesis restrictions
+    }
+  }, []);
+
+  const playNextAudio = useCallback(() => {
+    if (mutedRef.current) {
+      audioQueueRef.current = [];
+      setIsSpeaking(false);
+      return;
+    }
+    if (currentAudioRef.current) return;
+    const nextSrc = audioQueueRef.current.shift();
+    if (!nextSrc) {
+      setIsSpeaking(false);
+      return;
+    }
+    const audio = new Audio(nextSrc);
+    currentAudioRef.current = audio;
+    setIsSpeaking(true);
+    const done = () => {
+      currentAudioRef.current = null;
+      playNextAudio();
+    };
+    audio.onended = done;
+    audio.onerror = done;
+    audio.play().catch(done);
+  }, []);
+
+  const stopAudio = useCallback(() => {
+    audioQueueRef.current = [];
+    if (currentAudioRef.current) {
+      currentAudioRef.current.pause();
+      currentAudioRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    setIsSpeaking(false);
+  }, []);
+
+  const replayStepAudio = useCallback(
+    (stepId: string) => {
+      const src = audioMapRef.current.get(stepId);
+      if (!src) return;
+      stopAudio();
+      mutedRef.current = false;
+      setMuted(false);
+      audioQueueRef.current.push(src);
+      playNextAudio();
+    },
+    [playNextAudio, stopAudio],
+  );
+
+  const toggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      mutedRef.current = next;
+      if (next) stopAudio();
+      return next;
+    });
+  }, [stopAudio]);
+
+  const sendWS = useCallback((obj: Record<string, unknown>) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(obj));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!active) {
+      stopAudio();
+      wsRef.current?.close();
+      wsRef.current = null;
+      setConnected(false);
+      return;
+    }
+    let disposed = false;
+
+    function connect() {
+      if (disposed) return;
+      const proto = window.location.protocol === "https:" ? "wss" : "ws";
+      const wsUrl = `${proto}://${window.location.host}/ws/session/${sessionIdRef.current}`;
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (disposed) return;
+        reconnectAttemptRef.current = 0;
+        setConnected(true);
+      };
+
+      ws.onclose = () => {
+        if (disposed) return;
+        setConnected(false);
+        const delay = Math.min(8000, 600 * Math.pow(1.8, reconnectAttemptRef.current));
+        reconnectAttemptRef.current += 1;
+        reconnectTimerRef.current = window.setTimeout(connect, delay);
+      };
+
+      ws.onmessage = (ev) => {
+        let msg: any;
+        try {
+          msg = JSON.parse(ev.data);
+        } catch {
+          return;
+        }
+
+        switch (msg.type) {
+          case "ping":
+            ws.send(JSON.stringify({ type: "pong" }));
+            break;
+          case "connected":
+            setGeminiConfigured(Boolean(msg.gemini_configured));
+            break;
+          case "preview_ready":
+            setStudioMode("feel");
+            setPhase("idle");
+            setTakeControl(true);
+            setErrorMessage(null);
+            setPreviewSlipMessage(null);
+            setPreviewIssuesCount(typeof msg.issues_count === "number" ? msg.issues_count : null);
+            setPhaseMessage(`Live Empathy Lab ready — try interacting with ${msg.title || "the page"} directly!`);
+            break;
+          case "preview_slip":
+            setPreviewSlipMessage(msg.message || null);
+            if (msg.message) onAnnounce(msg.message, true);
+            break;
+          case "run_started":
+            setStudioMode("audit");
+            setErrorMessage(null);
+            setPreviewSlipMessage(null);
+            setPatch(null);
+            setPatchEnabled(false);
+            setSummary(null);
+            setBeforeWipeSrc(null);
+            setAfterWipeSrc(null);
+            setTakeControl(false);
+            setCaption(null);
+            setInspectorComponents([]);
+            audioMapRef.current.clear();
+            stopAudio();
+            setActiveDemoId(msg.demo_id ?? null);
+            onAnnounce("Live accessibility audit started.");
+            break;
+          case "phase_changed":
+            setPhase(msg.phase as PhaseId);
+            if (msg.message) {
+              setPhaseMessage(msg.message);
+              onAnnounce(msg.message);
+            }
+            break;
+          case "cdp_frame":
+            setFrameSrc(`data:image/jpeg;base64,${msg.data}`);
+            if (msg.width && msg.height) {
+              setFrameSize({ width: msg.width, height: msg.height });
+            }
+            break;
+          case "overlay": {
+            const ov = msg.overlay as OverlayTelemetry;
+            setOverlay(ov);
+            if (
+              studioModeRef.current === "feel" &&
+              (ov.persona === "screen_reader" || ov.persona === "switch_access") &&
+              ov.a11y_announcement
+            ) {
+              speakInstantSR(ov.a11y_announcement);
+            }
+            break;
+          }
+          case "caption":
+            setCaption({
+              stepId: msg.step_id,
+              phase: msg.phase,
+              text: msg.text,
+              actionSummary: msg.action_summary,
+              targetSlip: msg.target_slip,
+            });
+            break;
+          case "step_audio": {
+            const src = `data:audio/wav;base64,${msg.audio_b64}`;
+            audioMapRef.current.set(msg.step_id, src);
+            if (!mutedRef.current) {
+              if (audioQueueRef.current.length >= 2) {
+                audioQueueRef.current.shift();
+              }
+              audioQueueRef.current.push(src);
+              playNextAudio();
+            }
+            break;
+          }
+          case "model_activity": {
+            const key = msg.model as keyof ModelActivityState;
+            setModels((prev) => {
+              if (!(key in prev)) return prev;
+              return {
+                ...prev,
+                [key]: {
+                  active: msg.state === "active",
+                  latencyMs: msg.latency_ms ?? prev[key].latencyMs,
+                },
+              };
+            });
+            break;
+          }
+          case "a2ui.surfaceUpdate":
+            if (msg.surface_id === "inspector" && Array.isArray(msg.components)) {
+              setInspectorComponents(msg.components);
+            }
+            break;
+          case "patch_applied_live":
+            setPatch(msg.patch);
+            setPatchEnabled(true);
+            if (msg.before_wipe_b64) setBeforeWipeSrc(`data:image/jpeg;base64,${msg.before_wipe_b64}`);
+            if (msg.after_wipe_b64) setAfterWipeSrc(`data:image/jpeg;base64,${msg.after_wipe_b64}`);
+            onAnnounce("Live accessibility patch injected into the browser.");
+            break;
+          case "patch_toggled":
+            setPatchEnabled(Boolean(msg.enabled));
+            onAnnounce(msg.enabled ? "Live patch enabled." : "Live patch disabled — original site restored.");
+            break;
+          case "control_mode":
+            setTakeControl(Boolean(msg.enabled));
+            onAnnounce(
+              msg.enabled
+                ? "Interactive control active. Press Tab or click inside the live browser."
+                : "Returned to view mode.",
+            );
+            break;
+          case "run_complete":
+            setSummary(msg.summary);
+            if (msg.patch) setPatch(msg.patch);
+            if (msg.before_wipe_b64) setBeforeWipeSrc(`data:image/jpeg;base64,${msg.before_wipe_b64}`);
+            if (msg.after_wipe_b64) setAfterWipeSrc(`data:image/jpeg;base64,${msg.after_wipe_b64}`);
+            onAnnounce("Verification complete. Review Before and After results.");
+            break;
+          case "error":
+            setErrorMessage(msg.message || "An error occurred.");
+            onAnnounce(msg.message || "An error occurred.", true);
+            break;
+          default:
+            break;
+        }
+      };
+    }
+
+    connect();
+    return () => {
+      disposed = true;
+      if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
+      stopAudio();
+      wsRef.current?.close();
+    };
+  }, [active, onAnnounce, playNextAudio, speakInstantSR, stopAudio]);
+
+  const previewUrl = useCallback(
+    (targetUrl: string, persona: PersonaId, severity: number) => {
+      setPreviewSlipMessage(null);
+      setCaption(null);
+      setInspectorComponents([]);
+      setSummary(null);
+      setPatch(null);
+      setStudioMode("feel");
+      sendWS({
+        type: "preview_url",
+        payload: {
+          target_url: targetUrl,
+          persona,
+          severity,
+        },
+      });
+    },
+    [sendWS],
+  );
+
+  const startRun = useCallback(
+    (opts: {
+      targetUrl: string;
+      goal: string;
+      persona: PersonaId;
+      severity: number;
+      enableTts: boolean;
+      maxSteps?: number;
+    }) => {
+      setErrorMessage(null);
+      setPreviewSlipMessage(null);
+      setStudioMode("audit");
+      sendWS({
+        type: "start_run",
+        payload: {
+          target_url: opts.targetUrl,
+          goal: opts.goal,
+          persona: opts.persona,
+          severity: opts.severity,
+          enable_tts: opts.enableTts,
+          max_steps: opts.maxSteps ?? 6,
+          auto_heal: true,
+        },
+      });
+    },
+    [sendWS],
+  );
+
+  const stopRun = useCallback(() => {
+    stopAudio();
+    sendWS({ type: "stop_run" });
+  }, [sendWS, stopAudio]);
+
+  const sendA2UIAction = useCallback(
+    (actionName: string, context: Record<string, unknown> = {}) => {
+      sendWS({
+        type: "a2ui.userAction",
+        action_name: actionName,
+        surface_id: "inspector",
+        context,
+      });
+    },
+    [sendWS],
+  );
+
+  const sendBrowserInput = useCallback(
+    (payload: Record<string, unknown>) => {
+      sendWS({ type: "browser_input", payload });
+    },
+    [sendWS],
+  );
+
+  const isRunning = phase === "experience" || phase === "heal" || phase === "verify";
+
+  return {
+    connected,
+    geminiConfigured,
+    studioMode,
+    phase,
+    phaseMessage,
+    isRunning,
+    errorMessage,
+    frameSrc,
+    frameSize,
+    overlay,
+    caption,
+    models,
+    previewIssuesCount,
+    previewSlipMessage,
+    inspectorComponents,
+    patch,
+    patchEnabled,
+    summary,
+    beforeWipeSrc,
+    afterWipeSrc,
+    activeDemoId,
+    takeControl,
+    muted,
+    isSpeaking,
+    toggleMute,
+    replayStepAudio,
+    previewUrl,
+    startRun,
+    stopRun,
+    sendA2UIAction,
+    sendBrowserInput,
+  };
+}
