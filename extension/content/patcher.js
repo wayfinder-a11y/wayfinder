@@ -226,6 +226,74 @@
     if (styleEl) styleEl.remove();
   }
 
+  // --- CSP-Safe Live Empathy Lenses (Zero eval / inline handlers) ---
+  let lensMoveHandler = null;
+
+  function clearEmpathyLens() {
+    const ids = ["wf-ext-lens-style", "wf-ext-lens-svg", "wf-ext-lens-overlay", "wf-ext-ruler"];
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    }
+    document.documentElement.classList.remove("wf-lens-deut", "wf-lens-low-vision");
+    if (lensMoveHandler) {
+      window.removeEventListener("mousemove", lensMoveHandler);
+      lensMoveHandler = null;
+    }
+  }
+
+  function applyEmpathyLens(lens) {
+    clearEmpathyLens();
+    if (!lens || lens === "off") return;
+
+    const styleEl = document.createElement("style");
+    styleEl.id = "wf-ext-lens-style";
+    if (lens === "color_blind") {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.id = "wf-ext-lens-svg";
+      svg.setAttribute("width", "0");
+      svg.setAttribute("height", "0");
+      svg.style.position = "absolute";
+      const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+      const filter = document.createElementNS("http://www.w3.org/2000/svg", "filter");
+      filter.id = "wf-ext-deut-filter";
+      const mat = document.createElementNS("http://www.w3.org/2000/svg", "feColorMatrix");
+      mat.setAttribute("type", "matrix");
+      mat.setAttribute("values", "0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0");
+      filter.appendChild(mat);
+      defs.appendChild(filter);
+      svg.appendChild(defs);
+      document.documentElement.appendChild(svg);
+      styleEl.textContent = "html.wf-lens-deut { filter: url(#wf-ext-deut-filter) !important; }";
+      (document.head || document.documentElement).appendChild(styleEl);
+      document.documentElement.classList.add("wf-lens-deut");
+    } else if (lens === "low_vision") {
+      styleEl.textContent = "html.wf-lens-low-vision body { filter: blur(2.4px) contrast(0.58) brightness(1.06) !important; }";
+      (document.head || document.documentElement).appendChild(styleEl);
+      document.documentElement.classList.add("wf-lens-low-vision");
+    } else if (lens === "tunnel_vision") {
+      const overlay = document.createElement("div");
+      overlay.id = "wf-ext-lens-overlay";
+      overlay.style.cssText =
+        "position:fixed;inset:0;pointer-events:none;z-index:2147483646;background:radial-gradient(circle 165px at 50% 50%, transparent 0%, transparent 55%, rgba(5,7,11,0.95) 100%);";
+      document.documentElement.appendChild(overlay);
+      lensMoveHandler = (e) => {
+        overlay.style.background = `radial-gradient(circle 165px at ${e.clientX}px ${e.clientY}px, transparent 0%, transparent 55%, rgba(5,7,11,0.95) 100%)`;
+      };
+      window.addEventListener("mousemove", lensMoveHandler, { passive: true });
+    } else if (lens === "focus_ruler") {
+      const ruler = document.createElement("div");
+      ruler.id = "wf-ext-ruler";
+      ruler.style.cssText =
+        "position:fixed;left:0;right:0;top:40%;height:56px;pointer-events:none;z-index:2147483646;border-top:2px solid #2563eb;border-bottom:2px solid #2563eb;box-shadow:0 0 0 200vmax rgba(8,11,16,0.52);";
+      document.documentElement.appendChild(ruler);
+      lensMoveHandler = (e) => {
+        ruler.style.top = `${Math.max(0, e.clientY - 28)}px`;
+      };
+      window.addEventListener("mousemove", lensMoveHandler, { passive: true });
+    }
+  }
+
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     (async () => {
       if (message.type === "wf_probe") {
@@ -236,6 +304,9 @@
         sendResponse({ ok: true });
       } else if (message.type === "wf_remove_patch") {
         removePatch();
+        sendResponse({ ok: true });
+      } else if (message.type === "wf_set_lens") {
+        applyEmpathyLens(message.lens || "off");
         sendResponse({ ok: true });
       }
     })();

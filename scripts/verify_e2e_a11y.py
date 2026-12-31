@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import subprocess
 import sys
 import time
@@ -46,6 +47,7 @@ async def main() -> int:
     proc = subprocess.Popen(
         [str(ROOT / ".venv/bin/uvicorn"), "app.main:app", "--app-dir", "backend", "--host", "127.0.0.1", "--port", str(PORT)],
         cwd=str(ROOT),
+        env={**os.environ, "PORT": str(PORT)},
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

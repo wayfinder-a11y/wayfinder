@@ -159,7 +159,7 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
               <p>Every disability transforms the actual pixels, accessibility tree, or click coordinates seen by both you and Gemini.</p>
             </div>
 
-            <div className="table-scroll">
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="Sensory and motor physics comparison table">
               <table className="arch-table">
                 <caption>How Wayfinder transforms input for AI agents and the live interactive viewport</caption>
                 <thead>

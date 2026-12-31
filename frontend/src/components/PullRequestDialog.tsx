@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Check, Copy, Download, ExternalLink, GitPullRequest, Loader2, X } from "lucide-react";
+import { useEffect, useId, useState, useRef } from "react";
+import { Check, Code2, Copy, Download, ExternalLink, FileCode2, GitPullRequest, Loader2, Terminal, X } from "lucide-react";
 import type { CreatePRResponse, PatchProposal, RunSummary, SourceDiffResponse } from "../types";
 
 interface PullRequestDialogProps {
@@ -10,6 +10,8 @@ interface PullRequestDialogProps {
   summary: RunSummary | null;
   onPRCreated: (prUrl: string) => void;
 }
+
+type DiffMode = "demo" | "github" | "paste";
 
 export function PullRequestDialog({
   open,
@@ -22,11 +24,16 @@ export function PullRequestDialog({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const repoId = useId();
   const pathId = useId();
+  const pasteFileId = useId();
+  const pasteCodeId = useId();
   const tokenId = useId();
   const branchId = useId();
 
+  const [mode, setMode] = useState<DiffMode>(demoId ? "demo" : "paste");
   const [repo, setRepo] = useState("");
   const [filePath, setFilePath] = useState("");
+  const [pasteFileName, setPasteFileName] = useState("src/Checkout.tsx");
+  const [pastedCode, setPastedCode] = useState("");
   const [baseBranch, setBaseBranch] = useState("main");
   const [githubToken, setGithubToken] = useState("");
 
@@ -35,7 +42,7 @@ export function PullRequestDialog({
   const [creatingPR, setCreatingPR] = useState(false);
   const [prResult, setPrResult] = useState<CreatePRResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
 
   useEffect(() => {
     const dlg = dialogRef.current;
@@ -49,22 +56,48 @@ export function PullRequestDialog({
 
   if (!patch) return null;
 
-  const displayedDiff = diffResult?.unified_diff || patch.unified_diff || `/* CSS Patch */\n${patch.css_patch}\n\n/* JS Patch */\n${patch.js_patch}`;
+  const displayedDiff =
+    diffResult?.unified_diff ||
+    patch.unified_diff ||
+    `/* CSS Patch */\n${patch.css_patch}\n\n/* JS Patch */\n${patch.js_patch}`;
 
   const handleGenerateSourceDiff = async () => {
     setError(null);
+    if (mode === "github" && !repo.trim()) {
+      setError("Enter a GitHub repository in owner/repo format.");
+      return;
+    }
+    if (mode === "paste" && !pastedCode.trim()) {
+      setError("Paste your HTML, JSX, or TSX component code first.");
+      return;
+    }
     setLoadingDiff(true);
     try {
+      const payload =
+        mode === "paste"
+          ? {
+              source_code: pastedCode,
+              file_path: pasteFileName.trim() || "component.tsx",
+              patch,
+              summary,
+            }
+          : mode === "github"
+            ? {
+                repo: repo.trim(),
+                file_path: filePath.trim() || null,
+                patch,
+                summary,
+              }
+            : {
+                demo_id: demoId || "checkout",
+                patch,
+                summary,
+              };
+
       const resp = await fetch("/api/pr/diff", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          demo_id: repo.trim() ? null : demoId || "checkout",
-          repo: repo.trim() || null,
-          file_path: filePath.trim() || null,
-          patch,
-          summary,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.detail || "Failed to generate source diff.");
@@ -109,10 +142,10 @@ export function PullRequestDialog({
     }
   };
 
-  const handleCopyDiff = async () => {
-    await navigator.clipboard.writeText(displayedDiff);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copyText = async (id: string, text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopied(id);
+    setTimeout(() => setCopied(null), 1800);
   };
 
   const handleDownloadPatch = () => {
@@ -168,44 +201,112 @@ export function PullRequestDialog({
           </div>
         )}
 
-        <p className="card-body">
-          Leave Repository blank to generate a line-accurate unified <code>git diff</code> against the current demo
-          source file, or enter any GitHub repository (<code>owner/repo</code>) to map this fix onto your codebase and
-          open a PR.
-        </p>
-
-        <div className="dialog-form-grid">
-          <div className="form-field">
-            <label htmlFor={repoId}>GitHub Repository (optional, owner/repo)</label>
-            <input
-              id={repoId}
-              className="studio-input"
-              value={repo}
-              onChange={(e) => setRepo(e.target.value)}
-              placeholder="e.g. acme/checkout-web"
-            />
-          </div>
-          <div className="form-field">
-            <label htmlFor={pathId}>Source File Path (optional)</label>
-            <input
-              id={pathId}
-              className="studio-input"
-              value={filePath}
-              onChange={(e) => setFilePath(e.target.value)}
-              placeholder="e.g. src/Checkout.tsx or index.html"
-            />
-          </div>
+        <div className="segmented-toggle" role="group" aria-label="Patch target source" style={{ alignSelf: "flex-start" }}>
+          <button
+            type="button"
+            aria-pressed={mode === "demo"}
+            onClick={() => { setMode("demo"); setError(null); }}
+          >
+            <FileCode2 size={13} aria-hidden="true" />
+            <span>Demo Source</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === "paste"}
+            onClick={() => { setMode("paste"); setError(null); }}
+          >
+            <Code2 size={13} aria-hidden="true" />
+            <span>Paste Code</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === "github"}
+            onClick={() => { setMode("github"); setError(null); }}
+          >
+            <GitPullRequest size={13} aria-hidden="true" />
+            <span>GitHub Repo</span>
+          </button>
         </div>
 
+        {mode === "demo" && (
+          <p className="card-body">
+            Generate a line-accurate unified <code>git diff</code> against the current demo source file (
+            <code>{demoId || "checkout"}</code>) using Gemini 4 Neon.
+          </p>
+        )}
+
+        {mode === "paste" && (
+          <div className="form-grid-single" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div className="form-field">
+              <label htmlFor={pasteFileId}>File Name (helps Gemini match HTML/JSX/TSX idioms)</label>
+              <input
+                id={pasteFileId}
+                className="studio-input"
+                value={pasteFileName}
+                onChange={(e) => setPasteFileName(e.target.value)}
+                placeholder="src/Checkout.tsx or index.html"
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor={pasteCodeId}>Paste Component or Page Source Code (no GitHub token needed)</label>
+              <textarea
+                id={pasteCodeId}
+                className="studio-input mono"
+                rows={7}
+                value={pastedCode}
+                onChange={(e) => setPastedCode(e.target.value)}
+                placeholder={'<div class="pay-btn" onClick={submit}>Place Order</div>'}
+                style={{ minHeight: 130, resize: "vertical", fontSize: 12, padding: 10 }}
+              />
+            </div>
+          </div>
+        )}
+
+        {mode === "github" && (
+          <div className="dialog-form-grid">
+            <div className="form-field">
+              <label htmlFor={repoId}>GitHub Repository (owner/repo)</label>
+              <input
+                id={repoId}
+                className="studio-input"
+                value={repo}
+                onChange={(e) => setRepo(e.target.value)}
+                placeholder="e.g. acme/checkout-web"
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor={pathId}>Source File Path (optional)</label>
+              <input
+                id={pathId}
+                className="studio-input"
+                value={filePath}
+                onChange={(e) => setFilePath(e.target.value)}
+                placeholder="e.g. src/Checkout.tsx or index.html"
+              />
+            </div>
+          </div>
+        )}
+
         <div className="card-actions">
-          <button type="button" className="primary-cta" style={{ marginLeft: 0 }} disabled={loadingDiff} onClick={handleGenerateSourceDiff}>
+          <button
+            type="button"
+            className="primary-cta"
+            style={{ marginLeft: 0 }}
+            disabled={loadingDiff}
+            onClick={handleGenerateSourceDiff}
+          >
             {loadingDiff ? <Loader2 size={15} aria-hidden="true" /> : <GitPullRequest size={15} aria-hidden="true" />}
             <span>{loadingDiff ? "Gemini 4 Neon generating diff…" : "Generate Source Code Diff"}</span>
           </button>
 
-          <button type="button" className="btn-secondary" onClick={handleCopyDiff}>
-            {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-            <span>{copied ? "Copied!" : "Copy Patch"}</span>
+          <button type="button" className="btn-secondary" onClick={() => copyText("diff", displayedDiff)}>
+            {copied === "diff" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+            <span>{copied === "diff" ? "Copied!" : "Copy Patch"}</span>
+          </button>
+
+          <button type="button" className="btn-secondary" onClick={() => copyText("cmd", "git apply wayfinder-a11y.patch")}>
+            {copied === "cmd" ? <Check size={14} aria-hidden="true" /> : <Terminal size={14} aria-hidden="true" />}
+            <span>{copied === "cmd" ? "Copied!" : "Copy git apply"}</span>
           </button>
 
           <button type="button" className="btn-secondary" onClick={handleDownloadPatch}>
@@ -225,15 +326,18 @@ export function PullRequestDialog({
               else if (line.startsWith("-") && !line.startsWith("---")) cls = "diff-line-del";
               else if (line.startsWith("@@")) cls = "diff-line-hunk";
               return (
-                <div key={i} className={cls}>
-                  {line}
+                <div key={i} className={cls} style={{ display: "flex", gap: 10 }}>
+                  <span style={{ opacity: 0.42, userSelect: "none", minWidth: 28, textAlign: "right" }}>
+                    {i + 1}
+                  </span>
+                  <span>{line}</span>
                 </div>
               );
             })}
           </pre>
         </div>
 
-        {diffResult && repo.trim() && (
+        {diffResult && mode === "github" && repo.trim() && (
           <div className="a2ui-card">
             <h3 className="card-title">Open Pull Request on GitHub</h3>
             <p className="card-body">

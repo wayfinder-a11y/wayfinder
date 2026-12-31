@@ -12,6 +12,7 @@ import { ExtensionPage } from "./pages/ExtensionPage";
 import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { ShowcasePage } from "./pages/ShowcasePage";
 import type { DemoPreset, PersonaId, PersonaOption } from "./types";
+import { buildMarkdownReport, downloadHtmlReport } from "./utils/exportReport";
 
 const FALLBACK_PRESETS: DemoPreset[] = [
   {
@@ -175,6 +176,7 @@ export default function App() {
   const [persona, setPersona] = useState<PersonaId>(startPersona);
   const [severity, setSeverity] = useState(0.8);
   const [prDialogOpen, setPrDialogOpen] = useState(false);
+  const [scrubStepId, setScrubStepId] = useState<string | null>(null);
 
   const didAutoPreviewRef = useRef(false);
 
@@ -270,6 +272,7 @@ export default function App() {
   };
 
   const handleStart = () => {
+    setScrubStepId(null);
     session.startRun({
       targetUrl,
       goal,
@@ -280,6 +283,31 @@ export default function App() {
   };
 
   const selectedPersonaObj = personas.find((p) => p.id === persona) || personas[0] || null;
+  const scrubComponent = scrubStepId
+    ? session.inspectorComponents.find((c) => c.component === "PersonaMonologueCard" && c.props.stepId === scrubStepId)
+    : null;
+  const scrubStep =
+    scrubStepId && session.stepFrames[scrubStepId]
+      ? {
+          stepId: scrubStepId,
+          frameSrc: session.stepFrames[scrubStepId],
+          overlay: session.stepOverlays[scrubStepId] || null,
+          label: scrubComponent
+            ? `${String(scrubComponent.props.phase).toUpperCase()} · Step ${scrubComponent.props.stepNumber}`
+            : "Captured Step",
+        }
+      : null;
+
+  const reportPayload = {
+    targetUrl,
+    goal,
+    persona: selectedPersonaObj,
+    summary: session.summary,
+    patch: session.patch,
+    components: session.inspectorComponents,
+    beforeWipeSrc: session.beforeWipeSrc,
+    afterWipeSrc: session.afterWipeSrc,
+  };
 
   return (
     <div className={isStudio ? "app-shell" : "site-shell"}>
@@ -371,6 +399,8 @@ export default function App() {
               takeControl={session.takeControl}
               beforeWipeSrc={session.beforeWipeSrc}
               afterWipeSrc={session.afterWipeSrc}
+              scrubStep={scrubStep}
+              onExitScrub={() => setScrubStepId(null)}
               onToggleControl={(enabled) => session.sendA2UIAction("set_control_mode", { enabled })}
               onBrowserInput={session.sendBrowserInput}
               onReplayAudio={session.replayStepAudio}
@@ -381,6 +411,13 @@ export default function App() {
               selectedPersona={selectedPersonaObj}
               previewIssuesCount={session.previewIssuesCount}
               isRunning={session.isRunning}
+              scrubStepId={scrubStepId}
+              stepFrames={session.stepFrames}
+              onSelectStep={setScrubStepId}
+              onExportHtml={() => downloadHtmlReport(reportPayload)}
+              onCopyMarkdown={async () => {
+                await navigator.clipboard.writeText(buildMarkdownReport(reportPayload));
+              }}
               onStartAudit={handleStart}
               onAction={session.sendA2UIAction}
               onOpenPRDialog={() => setPrDialogOpen(true)}

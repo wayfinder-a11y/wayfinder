@@ -115,8 +115,9 @@ export function BrandPage({ onNavigate }: BrandPageProps) {
                   type="button"
                   className="swatch-card"
                   onClick={() => copy(s.hex, s.hex)}
-                  aria-label={`Copy ${s.name} hex ${s.hex}`}
+                  title={`Click to copy ${s.hex}`}
                 >
+                  <span className="visually-hidden">Copy color </span>
                   <div className="swatch-color" style={{ backgroundColor: s.hex }} />
                   <div className="swatch-info">
                     <strong>{s.name}</strong>

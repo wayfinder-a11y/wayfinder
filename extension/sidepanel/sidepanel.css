@@ -135,4 +135,25 @@ button:focus-visible, input:focus-visible {
   color: var(--muted);
   margin-bottom: 4px;
 }
+.lens-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.lens-box label { font-size: 12px; font-weight: 700; color: var(--muted); }
+.lens-select {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lens-select:focus-visible { outline: 3px solid #60a5fa; outline-offset: 2px; }
 .footer-links { margin-top: 6px; display: flex; flex-direction: column; }

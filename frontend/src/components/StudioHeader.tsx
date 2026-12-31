@@ -44,32 +44,31 @@ export function StudioHeader({
   return (
     <header className="studio-header">
       <div className="brand-group">
-        <a
-          href="/"
-          className="brand-link"
-          onClick={(e) => handleNavClick(e, "/")}
-          aria-label="Wayfinder home"
-        >
-          <WayfinderLogo size={32} />
-          <div className="brand-copy">
-            <div className="brand-title-row">
+        <div className="brand-title-row">
+          <a
+            href="/"
+            className="brand-link"
+            onClick={(e) => handleNavClick(e, "/")}
+          >
+            <WayfinderLogo size={32} />
+            <div className="brand-copy">
               {isStudio ? (
                 <h1 className="brand-title">Wayfinder</h1>
               ) : (
                 <span className="brand-title">Wayfinder</span>
               )}
-              {isStudio && (
-                <span
-                  className={`status-chip ${connected ? "success" : "danger"}`}
-                  aria-label={connected ? "WebSocket connected" : "WebSocket disconnected"}
-                >
-                  {connected ? <Wifi size={11} aria-hidden="true" /> : <WifiOff size={11} aria-hidden="true" />}
-                  {connected ? "LIVE" : "OFFLINE"}
-                </span>
-              )}
             </div>
-          </div>
-        </a>
+          </a>
+          {isStudio && (
+            <span
+              className={`status-chip ${connected ? "success" : "danger"}`}
+              aria-label={connected ? "WebSocket connected" : "WebSocket disconnected"}
+            >
+              {connected ? <Wifi size={11} aria-hidden="true" /> : <WifiOff size={11} aria-hidden="true" />}
+              {connected ? "LIVE" : "OFFLINE"}
+            </span>
+          )}
+        </div>
 
         <nav className="primary-nav" aria-label="Primary">
           {NAV_ITEMS.map((item) => (

@@ -18,9 +18,21 @@
         <input id="backend-url" type="url" placeholder="https://your-cloud-run-url.run.app" />
       </div>
 
+      <section class="lens-box" aria-label="Live Empathy Lens">
+        <label for="lens-select">Live Empathy Lens (Instant Preview)</label>
+        <select id="lens-select" class="lens-select">
+          <option value="off">Off — Original Page</option>
+          <option value="color_blind">Color Blindness (Deuteranopia)</option>
+          <option value="low_vision">Low Vision (Cataract Blur)</option>
+          <option value="tunnel_vision">Tunnel Vision (Glaucoma)</option>
+          <option value="focus_ruler">Cognitive Focus Ruler</option>
+        </select>
+      </section>
+
       <div class="actions">
         <button id="btn-heal" type="button" class="btn-primary">Audit &amp; Live-Heal This Tab</button>
         <button id="btn-toggle" type="button" class="btn-secondary" hidden>Disable Patch</button>
+        <button id="btn-download-patch" type="button" class="btn-secondary" hidden>Download CSS Patch</button>
       </div>
 
       <label class="toggle-row" id="auto-row" hidden>

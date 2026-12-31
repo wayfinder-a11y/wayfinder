@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Live Gemini E2E benchmark across all 7 Wayfinder accessibility personas + external URL smoke check."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import httpx
+import websockets
+
+ROOT = Path(__file__).resolve().parents[1]
+PORT = 18095
+BASE = f"http://127.0.0.1:{PORT}"
+WS_BASE = f"ws://127.0.0.1:{PORT}/ws/session"
+
+CASES = [
+    ("screen_reader", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
+    ("low_vision", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
+    ("color_blind", "/demo/civic-portal", "Pick an available January date (like 14 or 15), enter Alex Rivera and alex@example.com, and confirm booking."),
+    ("tunnel_vision", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
+    ("motor_tremor", "/demo/civic-portal", "Pick an available January date (like 14 or 15), enter Alex Rivera and alex@example.com, and confirm booking."),
+    ("switch_access", "/demo/saas-billing", "Dismiss cookies, open Workspace -> Billing & Plans, enable Auto-Renew, and save changes."),
+    ("cognitive_dyslexia", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
+]
+
+
+def wait_up() -> dict:
+    deadline = time.time() + 25
+    while time.time() < deadline:
+        try:
+            r = httpx.get(f"{BASE}/api/health", timeout=2.0)
+            if r.status_code == 200:
+                return r.json()
+        except Exception:
+            pass
+        time.sleep(0.3)
+    raise RuntimeError("Local Uvicorn failed to start")
+
+
+async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, timeout_s: float = 135.0) -> dict:
+    t0 = time.time()
+    d2_latencies: list[int] = []
+    heal_ms: int | None = None
+    step_frames = 0
+    tts_count = 0
+    error_msg: str | None = None
+    summary: dict | None = None
+    patch_self_check = None
+    barriers_count = 0
+    primary_barriers: list[str] = []
+
+    async with websockets.connect(f"{WS_BASE}/bench-{persona}-{int(time.time())}", open_timeout=15) as ws:
+        deadline = time.time() + timeout_s
+        sent = False
+        while time.time() < deadline:
+            try:
+                raw = await asyncio.wait_for(ws.recv(), timeout=20.0)
+            except asyncio.TimeoutError:
+                continue
+            msg = json.loads(raw)
+            t = msg.get("type")
+            if t == "connected" and not sent:
+                sent = True
+                await ws.send(json.dumps({
+                    "type": "start_run",
+                    "payload": {
+                        "target_url": url,
+                        "goal": goal,
+                        "persona": persona,
+                        "severity": severity,
+                        "enable_tts": False,  # keep benchmark fast & focused on navigation/decision/heal accuracy
+                        "max_steps": 6,
+                        "auto_heal": True,
+                    },
+                }))
+            elif t == "ping":
+                await ws.send(json.dumps({"type": "pong"}))
+            elif t == "step_decision":
+                dec = msg.get("decision", {})
+                if dec.get("latency_ms"):
+                    d2_latencies.append(int(dec["latency_ms"]))
+                bt = dec.get("primary_barrier_type")
+                if bt and bt != "none" and bt not in primary_barriers:
+                    primary_barriers.append(bt)
+            elif t == "step_frame":
+                step_frames += 1
+            elif t == "step_audio":
+                tts_count += 1
+            elif t == "model_activity" and msg.get("model") == "neon_4" and msg.get("state") == "idle":
+                heal_ms = msg.get("latency_ms")
+            elif t == "patch_applied_live":
+                p = msg.get("patch", {})
+                patch_self_check = p.get("self_check_passed")
+                barriers_count = len(p.get("barriers", []))
+            elif t == "error":
+                error_msg = msg.get("message")
+                break
+            elif t == "run_complete":
+                summary = msg.get("summary")
+                break
+
+    dt = time.time() - t0
+    return {
+        "persona": persona,
+        "url": url,
+        "elapsed_s": round(dt, 1),
+        "before_status": summary.get("before_status") if summary else "error",
+        "before_steps": summary.get("before_steps") if summary else 0,
+        "after_status": summary.get("after_status") if summary else "error",
+        "after_steps": summary.get("after_steps") if summary else 0,
+        "before_conf": round((summary.get("before_goal_confidence", 0) or 0) * 100, 1) if summary else 0,
+        "after_conf": round((summary.get("after_goal_confidence", 0) or 0) * 100, 1) if summary else 0,
+        "barriers_fixed": barriers_count,
+        "primary_barriers": primary_barriers,
+        "self_check_ok": patch_self_check,
+        "heal_ms": heal_ms,
+        "d2_min_ms": min(d2_latencies) if d2_latencies else None,
+        "step_frames": step_frames,
+        "error": error_msg,
+    }
+
+
+async def check_external_preview(ext_url: str = "example.com") -> dict:
+    async with websockets.connect(f"{WS_BASE}/bench-ext-{int(time.time())}", open_timeout=15) as ws:
+        suggestion = None
+        issues_count = None
+        err = None
+        sent = False
+        deadline = time.time() + 25
+        while time.time() < deadline:
+            raw = await asyncio.wait_for(ws.recv(), timeout=15)
+            msg = json.loads(raw)
+            t = msg.get("type")
+            if t == "connected" and not sent:
+                sent = True
+                await ws.send(json.dumps({
+                    "type": "preview_url",
+                    "payload": {"target_url": ext_url, "persona": "low_vision", "severity": 0.7},
+                }))
+            elif t == "preview_ready":
+                issues_count = msg.get("issues_count")
+            elif t == "goal_suggestion":
+                suggestion = msg.get("suggested_goal")
+                break
+            elif t == "error":
+                err = msg.get("message")
+                break
+        return {"url": ext_url, "issues_count": issues_count, "goal_suggestion": suggestion, "error": err}
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--only", default="", help="Comma-separated personas to run")
+    parser.add_argument("--skip-ext", action="store_true")
+    parser.add_argument("--out", default="")
+    args = parser.parse_args()
+
+    selected = set(x.strip() for x in args.only.split(",") if x.strip())
+    cases = [c for c in CASES if not selected or c[0] in selected]
+
+    proc = subprocess.Popen(
+        [str(ROOT / ".venv/bin/uvicorn"), "app.main:app", "--app-dir", "backend", "--host", "127.0.0.1", "--port", str(PORT)],
+        cwd=str(ROOT),
+        env={**os.environ, "PORT": str(PORT)},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    try:
+        health = wait_up()
+        print("HEALTH:", health["chromium_ready"], "gemini:", health["gemini_configured"])
+        if not health["gemini_configured"]:
+            print("ERROR: GEMINI_API_KEY not configured!")
+            return 2
+
+        if not args.skip_ext:
+            ext = await check_external_preview("example.com")
+            print("EXTERNAL PREVIEW:", json.dumps(ext))
+
+        results = []
+        for persona, url, goal in cases:
+            print(f"\n>>> Running {persona} on {url} ...", flush=True)
+            res = await run_one(persona, url, goal)
+            results.append(res)
+            print("RESULT:", json.dumps(res), flush=True)
+
+        if args.out:
+            Path(args.out).write_text(json.dumps(results, indent=2), encoding="utf-8")
+
+        all_ok = all(r["before_status"] == "blocked" and r["after_status"] == "completed" for r in results)
+        print(f"\nSUMMARY: {sum(1 for r in results if r['after_status'] == 'completed')}/{len(results)} completed after heal")
+        return 0 if all_ok else 1
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

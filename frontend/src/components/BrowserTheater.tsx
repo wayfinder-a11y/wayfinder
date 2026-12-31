@@ -31,6 +31,8 @@ interface BrowserTheaterProps {
   takeControl: boolean;
   beforeWipeSrc: string | null;
   afterWipeSrc: string | null;
+  scrubStep?: { stepId: string; frameSrc: string; overlay: OverlayTelemetry | null; label: string } | null;
+  onExitScrub?: () => void;
   onToggleControl: (enabled: boolean) => void;
   onBrowserInput: (payload: Record<string, unknown>) => void;
   onReplayAudio: (stepId: string) => void;
@@ -67,6 +69,8 @@ export function BrowserTheater({
   takeControl,
   beforeWipeSrc,
   afterWipeSrc,
+  scrubStep,
+  onExitScrub,
   onToggleControl,
   onBrowserInput,
   onReplayAudio,
@@ -87,6 +91,8 @@ export function BrowserTheater({
   const [tremorOffset, setTremorOffset] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
 
   const hasWipe = Boolean(beforeWipeSrc && afterWipeSrc);
+  const displayFrame = scrubStep?.frameSrc || frameSrc;
+  const displayOverlay = scrubStep ? scrubStep.overlay : overlay;
   const vw = frameSize.width || 1280;
   const vh = frameSize.height || 800;
 
@@ -353,12 +359,15 @@ export function BrowserTheater({
           {hasWipe && (
             <button
               type="button"
-              className="icon-btn compact-btn"
+              className={`icon-btn compact-btn ${!wipeOpen && phase === "complete" ? "wipe-ready-btn" : ""}`}
               aria-pressed={wipeOpen}
-              onClick={() => setWipeOpen((w) => !w)}
+              onClick={() => {
+                if (scrubStep && onExitScrub) onExitScrub();
+                setWipeOpen((w) => !w);
+              }}
             >
               <Columns2 size={13} aria-hidden="true" />
-              <span>{wipeOpen ? "Back to Live" : "Before / After"}</span>
+              <span>{wipeOpen ? "Back to Live" : "Compare Before / After"}</span>
             </button>
           )}
 
@@ -383,25 +392,29 @@ export function BrowserTheater({
 
       {/* Outer theater bay centers the exact 16:10 Browser Bezel cleanly */}
       <div className="browser-stage-wrap">
-        {frameSrc ? (
-          <div className={`browser-bezel ${takeControl ? "take-control" : ""}`}>
+        {displayFrame ? (
+          <div className={`browser-bezel ${takeControl && !scrubStep ? "take-control" : ""}`}>
             {/* Dedicated 32px Bezel Bar OUTSIDE target website pixels — ZERO navbar overlap! */}
             <div className="bezel-bar">
               <div className="bezel-left">
                 <span className="live-rec-dot" aria-hidden="true" />
                 <span className="mono bezel-status">
-                  {studioMode === "feel" ? "FEEL LIVE" : "LIVE CDP"}
+                  {scrubStep ? "TIMELINE FRAME" : studioMode === "feel" ? "FEEL LIVE" : "LIVE CDP"}
                 </span>
                 <span className="bezel-sep" aria-hidden="true">·</span>
                 <span className="bezel-lens">
-                  {PERSONA_SHORT[persona]} ({severityPct}%)
+                  {scrubStep ? scrubStep.label : `${PERSONA_SHORT[persona]} (${severityPct}%)`}
                 </span>
               </div>
 
-              {overlay?.a11y_announcement && (persona === "screen_reader" || persona === "switch_access") ? (
-                <div className="bezel-sr" aria-hidden="true" title={overlay.a11y_announcement}>
+              {scrubStep && onExitScrub ? (
+                <button type="button" className="scrub-back-btn" onClick={onExitScrub}>
+                  Back to Live
+                </button>
+              ) : displayOverlay?.a11y_announcement && (persona === "screen_reader" || persona === "switch_access") ? (
+                <div className="bezel-sr" aria-hidden="true" title={displayOverlay.a11y_announcement}>
                   <span className="bezel-sr-tag">{persona === "switch_access" ? "SCAN" : "SR"}</span>
-                  <span>{overlay.a11y_announcement}</span>
+                  <span>{displayOverlay.a11y_announcement}</span>
                 </div>
               ) : (
                 <div className="bezel-hint">
@@ -474,8 +487,8 @@ export function BrowserTheater({
                 <>
                   <img
                     ref={imgRef}
-                    src={frameSrc}
-                    alt="Live headless browser viewport"
+                    src={displayFrame}
+                    alt={scrubStep ? `Captured snapshot for ${scrubStep.label}` : "Live headless browser viewport"}
                     className="stage-img"
                     style={!isSplit && applyLens ? { filter: lensFilterStyle } : undefined}
                     draggable={false}
@@ -485,7 +498,7 @@ export function BrowserTheater({
                   {isSplit && (
                     <>
                       <img
-                        src={frameSrc}
+                        src={displayFrame}
                         alt=""
                         aria-hidden="true"
                         className="stage-img split-lens-layer"
@@ -717,8 +730,8 @@ export function BrowserTheater({
                       />
                     )}
 
-                    {overlay?.surgery_pins?.map((pin) => (
-                      <g key={pin.id}>
+                    {displayOverlay?.surgery_pins?.map((pin) => (
+                      <g key={pin.id} className="surgery-pin-pulse">
                         <rect
                           x={pin.rect.x - 5}
                           y={pin.rect.y - 5}

@@ -278,8 +278,11 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
         <section className="promo-section">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Measured live on Google Cloud Run</h2>
-              <p>Real end-to-end runs executed against production Gemini 2026 endpoints over WebSockets.</p>
+              <h2>Measured live on real Gemini 2026 models</h2>
+              <p>
+                All <strong>7/7 disability lenses</strong> verified end-to-end (0 JS patch errors), and Wayfinder
+                itself passes <strong>0 axe-core violations</strong> across 40 route×theme×viewport checks.
+              </p>
             </div>
 
             <div className="three-col-grid">

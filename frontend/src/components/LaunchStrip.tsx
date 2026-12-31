@@ -149,7 +149,6 @@ export function LaunchStrip({
             type="button"
             className="mobile-config-btn"
             aria-expanded={inputsOpen}
-            aria-label={inputsOpen ? "Hide URL and goal inputs" : "Edit URL and goal"}
             onClick={() => setInputsOpen((o) => !o)}
           >
             {inputsOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}

@@ -3,9 +3,11 @@
 const DEFAULT_SERVER = "https://wayfinder-studio-771938198370.us-central1.run.app";
 
 const backendInput = document.getElementById("backend-url");
+const lensSelect = document.getElementById("lens-select");
 const statusPill = document.getElementById("status-pill");
 const btnHeal = document.getElementById("btn-heal");
 const btnToggle = document.getElementById("btn-toggle");
+const btnDownloadPatch = document.getElementById("btn-download-patch");
 const autoRow = document.getElementById("auto-row");
 const chkAuto = document.getElementById("chk-auto");
 const alertBox = document.getElementById("alert-box");
@@ -67,6 +69,7 @@ async function init() {
       chkAuto.checked = Boolean(saved.autoApply);
       autoRow.hidden = false;
       btnToggle.hidden = false;
+      btnDownloadPatch.hidden = false;
       renderBarriers(saved);
     }
   }
@@ -120,6 +123,7 @@ btnHeal.addEventListener("click", async () => {
     patchActive = true;
     btnToggle.hidden = false;
     btnToggle.textContent = "Disable Patch";
+    btnDownloadPatch.hidden = false;
     autoRow.hidden = false;
     statusPill.textContent = "HEALED";
     statusPill.classList.add("ok");
@@ -173,6 +177,35 @@ chkAuto.addEventListener("change", async () => {
     savedPatches[currentHostname].autoApply = chkAuto.checked;
     await chrome.storage.local.set({ savedPatches });
   }
+});
+
+lensSelect.addEventListener("change", async () => {
+  clearAlert();
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.id || !tab.url || (!tab.url.startsWith("http://") && !tab.url.startsWith("https://"))) {
+      throw new Error("Open an http:// or https:// web page first to preview a lens.");
+    }
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["content/patcher.js"],
+    });
+    await chrome.tabs.sendMessage(tab.id, { type: "wf_set_lens", lens: lensSelect.value });
+  } catch (err) {
+    showAlert(err.message || "Could not apply empathy lens to this tab.");
+  }
+});
+
+btnDownloadPatch.addEventListener("click", () => {
+  if (!currentPatch) return;
+  const content = `/* Wayfinder Accessibility Shield Patch for ${currentHostname || "tab"} */\n${currentPatch.css_patch || ""}\n`;
+  const blob = new Blob([content], { type: "text/css;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `wayfinder-${currentHostname || "tab"}.css`;
+  a.click();
+  URL.revokeObjectURL(url);
 });
 
 btnOpenStudio.addEventListener("click", async () => {

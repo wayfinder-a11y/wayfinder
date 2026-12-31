@@ -1,9 +1,12 @@
 import { useState } from "react";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Code2,
+  Copy,
   Crosshair,
+  Download,
   ExternalLink,
   Eye,
   GitPullRequest,
@@ -19,6 +22,11 @@ interface A2UIRendererProps {
   selectedPersona: PersonaOption | null;
   previewIssuesCount: number | null;
   isRunning: boolean;
+  scrubStepId?: string | null;
+  stepFrames?: Record<string, string>;
+  onSelectStep?: (stepId: string | null) => void;
+  onExportHtml?: () => void;
+  onCopyMarkdown?: () => Promise<void>;
   onStartAudit: () => void;
   onAction: (actionName: string, context?: Record<string, unknown>) => void;
   onOpenPRDialog: () => void;
@@ -32,12 +40,25 @@ export function A2UIRenderer({
   selectedPersona,
   previewIssuesCount,
   isRunning,
+  scrubStepId,
+  stepFrames,
+  onSelectStep,
+  onExportHtml,
+  onCopyMarkdown,
   onStartAudit,
   onAction,
   onOpenPRDialog,
   onReplayAudio,
 }: A2UIRendererProps) {
   const [mobileTab, setMobileTab] = useState<MobileTab>("feed");
+  const [mdCopied, setMdCopied] = useState(false);
+
+  const handleCopyMd = async () => {
+    if (!onCopyMarkdown) return;
+    await onCopyMarkdown();
+    setMdCopied(true);
+    setTimeout(() => setMdCopied(false), 1800);
+  };
 
   const filtered = components.filter((c) => {
     if (typeof window !== "undefined" && window.innerWidth >= 768) return true;
@@ -185,6 +206,23 @@ export function A2UIRenderer({
                       ))}
                     </div>
                   )}
+
+                  {(onExportHtml || onCopyMarkdown) && (
+                    <div className="card-actions">
+                      {onExportHtml && (
+                        <button type="button" className="btn-secondary" onClick={onExportHtml}>
+                          <Download size={13} aria-hidden="true" />
+                          <span>Export HTML Report</span>
+                        </button>
+                      )}
+                      {onCopyMarkdown && (
+                        <button type="button" className="btn-secondary" onClick={handleCopyMd}>
+                          {mdCopied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                          <span>{mdCopied ? "Markdown Copied!" : "Copy Markdown"}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </article>
               );
             }
@@ -302,8 +340,13 @@ export function A2UIRenderer({
             if (item.component === "PersonaMonologueCard") {
               const d = p.decision;
               const isAfter = p.phase === "after";
+              const hasFrame = Boolean(stepFrames?.[p.stepId]);
+              const isScrubbed = scrubStepId === p.stepId;
               return (
-                <article key={item.id} className="a2ui-card">
+                <article
+                  key={item.id}
+                  className={`a2ui-card ${hasFrame ? "scrubbable" : ""} ${isScrubbed ? "scrub-active" : ""}`}
+                >
                   <div className="card-top-row">
                     <span className={`status-chip ${isAfter ? "success" : "cobalt"}`}>
                       {isAfter ? "AFTER" : "BEFORE"} · STEP {p.stepNumber}
@@ -342,16 +385,29 @@ export function A2UIRenderer({
                     </div>
                   )}
 
-                  {p.hasAudio && (
+                  {(p.hasAudio || hasFrame) && (
                     <div className="card-actions">
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        onClick={() => onReplayAudio(p.stepId)}
-                      >
-                        <Volume2 size={13} aria-hidden="true" />
-                        <span>Replay Voice</span>
-                      </button>
+                      {hasFrame && onSelectStep && (
+                        <button
+                          type="button"
+                          className={isScrubbed ? "btn-emerald" : "btn-secondary"}
+                          aria-pressed={isScrubbed}
+                          onClick={() => onSelectStep(isScrubbed ? null : p.stepId)}
+                        >
+                          <Eye size={13} aria-hidden="true" />
+                          <span>{isScrubbed ? "Viewing Step" : "Inspect Frame"}</span>
+                        </button>
+                      )}
+                      {p.hasAudio && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => onReplayAudio(p.stepId)}
+                        >
+                          <Volume2 size={13} aria-hidden="true" />
+                          <span>Replay Voice</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </article>

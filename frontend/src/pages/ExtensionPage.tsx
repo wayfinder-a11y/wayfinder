@@ -62,6 +62,7 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
         {/* Guarantees */}
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
+            <h2 className="visually-hidden">Security and extension guarantees</h2>
             <div className="three-col-grid">
               <article className="promo-card">
                 <ShieldCheck size={22} className="emerald-icon" aria-hidden="true" />
@@ -73,10 +74,11 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
               </article>
               <article className="promo-card">
                 <RefreshCw size={22} className="cobalt-icon" aria-hidden="true" />
-                <h3>Always Auto-Heal Per Site</h3>
+                <h3>Live Empathy Lenses + Auto-Heal</h3>
                 <p>
-                  Toggle <strong>Always auto-heal this site</strong> to save fixes in <code>chrome.storage.local</code>
-                  and automatically restore focus rings, contrast, and labels every time you revisit that hostname.
+                  Preview <strong>Color Blindness</strong>, <strong>Low Vision</strong>, <strong>Tunnel Vision</strong>,
+                  or a <strong>Cognitive Focus Ruler</strong> right on any live tab, download the CSS patch, or toggle{" "}
+                  <strong>Always auto-heal this site</strong> in <code>chrome.storage.local</code>.
                 </p>
               </article>
               <article className="promo-card">
