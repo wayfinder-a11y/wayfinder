@@ -28,6 +28,7 @@ Compact 1-page reference for humans and AI coding agents. See [AGENTS.md](../AGE
 | `extension/` | MV3 Chrome Extension v2.0.0 (**Assist Me** default + **Dev Simulator**), strictly CSP-safe |
 | `scripts/verify_e2e_a11y.py` | Offline `axe-core` + mobile layout (`320px–1440px`, dark/light) + HTML report + Auth/Heal checks |
 | `scripts/smoke_live.py` | Post-deploy HTTP + `390×844` mobile Playwright smoke verifier |
+| `infra/terraform/` | Terraform/OpenTofu IaC for GCP APIs, Cloud Run v2, `wayfinder.cloud.run`, Firestore, Cloud KMS, Firebase Auth, and GitHub Actions WIF |
 
 ## 2. REST API Surface
 

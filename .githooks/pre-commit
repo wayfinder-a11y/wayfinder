@@ -11,6 +11,9 @@ FORBIDDEN_NAME_PATTERNS = [
     (re.compile(r"(^|/)\.env($|\.(?!example$))"), "Environment file containing secrets"),
     (re.compile(r"\.(pem|key|p12|pfx)$", re.I), "Private key or certificate file"),
     (re.compile(r"(^|/)(credentials|service[-_]?account.*)\.json$", re.I), "Service account / credentials JSON"),
+    (re.compile(r"\.tfstate(\.|$)", re.I), "Terraform/OpenTofu state file"),
+    (re.compile(r"\.tfvars$", re.I), "Terraform/OpenTofu variable file (use .tfvars.example)"),
+    (re.compile(r"(^|/)backend\.hcl$", re.I), "Terraform/OpenTofu backend config (use backend.hcl.example)"),
 ]
 
 SECRET_PATTERNS = [

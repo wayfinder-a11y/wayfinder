@@ -41,7 +41,7 @@ jobs:
 
       - name: Install Python & frontend dependencies
         run: |
-          uv venv .venv
+          uv venv --clear .venv
           uv pip install --python .venv/bin/python -r backend/requirements.txt pytest pytest-asyncio
           .venv/bin/playwright install --with-deps chromium
           cd frontend && npm ci
@@ -54,3 +54,20 @@ jobs:
 
       - name: Run E2E + axe-core + mobile audit
         run: just a11y
+
+  terraform:
+    name: Terraform / OpenTofu validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up OpenTofu
+        uses: opentofu/setup-opentofu@v1
+
+      - name: Format check & validate
+        run: |
+          tofu fmt -check -recursive infra/terraform
+          tofu -chdir=infra/terraform init -backend=false
+          tofu -chdir=infra/terraform validate

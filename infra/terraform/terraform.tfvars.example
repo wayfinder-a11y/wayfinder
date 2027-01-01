@@ -1,0 +1,14 @@
+# Copy to terraform.tfvars (gitignored) and customize if deploying a fork.
+project_id       = "wayfinder-2027"
+region           = "us-central1"
+service_name     = "wayfinder-studio"
+custom_domain    = "wayfinder.cloud.run"
+github_org       = "wayfinder-a11y"
+github_repo      = "wayfinder"
+kms_keyring_name = "wayfinder-vault"
+kms_key_name     = "cabinet-secrets"
+min_instances    = 1
+max_instances    = 10
+max_concurrency  = 3
+cpu              = "4"
+memory           = "4Gi"

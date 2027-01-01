@@ -47,7 +47,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          uv venv .venv
+          uv venv --clear .venv
           uv pip install --python .venv/bin/python -r backend/requirements.txt pytest pytest-asyncio
           .venv/bin/playwright install --with-deps chromium
           cd frontend && npm ci
@@ -116,7 +116,7 @@ jobs:
 
       - name: Package Chrome Extension ZIP
         run: |
-          uv venv .venv
+          uv venv --clear .venv
           just package-ext wayfinder-extension.zip
 
       - name: Publish GitHub Release

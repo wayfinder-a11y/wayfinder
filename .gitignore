@@ -14,3 +14,12 @@ backend/static/
 .env.local
 *.log
 .DS_Store
+
+# Terraform / OpenTofu
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+infra/terraform/backend.hcl
+.terraform.lock.hcl

@@ -1,0 +1,5 @@
+# Copy to backend.hcl (gitignored) after creating a versioned GCS state bucket:
+#   gcloud storage buckets create gs://<PROJECT_ID>-tfstate --project=<PROJECT_ID> --location=us-central1 --uniform-bucket-level-access --quiet
+#   gcloud storage buckets update gs://<PROJECT_ID>-tfstate --versioning --quiet
+bucket = "wayfinder-2027-tfstate"
+prefix = "prod"

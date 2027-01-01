@@ -6,7 +6,7 @@ default:
 
 # Install Python venv, Chromium, and frontend dependencies
 install:
-    uv venv .venv
+    uv venv --clear .venv
     uv pip install --python .venv/bin/python -r backend/requirements.txt
     .venv/bin/playwright install chromium
     cd frontend && npm ci
@@ -48,3 +48,15 @@ smoke url="https://wayfinder.cloud.run":
 deploy project="wayfinder-2027" region="us-central1" service="wayfinder-studio" url="https://wayfinder.cloud.run":
     gcloud run deploy {{service}} --source . --region {{region}} --project {{project}} --quiet
     just smoke {{url}}
+
+# Format Terraform/OpenTofu files (supports both tofu and terraform)
+tf-fmt:
+    TF=$(command -v tofu || command -v terraform); "$TF" fmt -recursive infra/terraform
+
+# Validate Terraform/OpenTofu configuration offline (no credentials required)
+tf-validate:
+    TF=$(command -v tofu || command -v terraform); "$TF" fmt -check -recursive infra/terraform && "$TF" -chdir=infra/terraform init -backend=false && "$TF" -chdir=infra/terraform validate
+
+# Preview Terraform/OpenTofu changes against remote state
+tf-plan *args:
+    TF=$(command -v tofu || command -v terraform); "$TF" -chdir=infra/terraform plan {{args}}
