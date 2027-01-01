@@ -867,16 +867,15 @@ button {
   justify-content: center;
   background: transparent;
   overflow: hidden;
+  container-type: size;
 }
 
-/* Tightly hugged 16:10 Browser Bezel Card (border wraps EXACT viewport!) */
+/* The frame keeps the exact shape of the stream, so the picture, the clicks, and the overlays use one scale.
+   32px = bezel bar + border. --stream-ratio comes from BrowserTheater. */
 .browser-bezel {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  max-height: 100%;
-  max-width: 100%;
-  aspect-ratio: 16 / 10.6;
+  width: min(100cqw, (100cqh - 32px) * var(--stream-ratio, 1.6) + 2px);
   background: var(--bg-inset);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -966,9 +965,8 @@ button {
 
 .stage-frame-box {
   position: relative;
-  flex: 1;
   width: 100%;
-  min-height: 0;
+  aspect-ratio: var(--stream-ratio, 1.6);
   overflow: hidden;
   background: #11141a;
 }
@@ -1595,11 +1593,7 @@ dialog.wcag-dialog {
 
 /* Mobile 390×844 portrait phone bezel + Auth Secrets Dialog */
 .browser-bezel.mobile-bezel {
-  aspect-ratio: 390 / 844;
-  width: auto;
-  height: 100%;
-  max-height: 100%;
-  max-width: min(390px, 100%);
+  width: min(100cqw, (100cqh - 34px) * var(--stream-ratio) + 4px);
   margin: 0 auto;
   border-radius: 24px;
   border-width: 2px;
@@ -1791,10 +1785,17 @@ dialog.auth-dialog {
     overflow: visible;
   }
 
+  /* The page scrolls here, so the frame sets the height */
+  .browser-stage-wrap {
+    container-type: inline-size;
+  }
+
   .browser-bezel {
     width: 100%;
-    height: auto;
-    aspect-ratio: 16 / 10.6;
+  }
+
+  .browser-bezel.mobile-bezel {
+    width: min(100%, 72svh * var(--stream-ratio));
   }
 
   .inspector-scroll {

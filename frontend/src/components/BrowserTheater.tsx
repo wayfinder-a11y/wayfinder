@@ -435,7 +435,10 @@ export function BrowserTheater({
       {/* Outer theater bay centers the exact 16:10 or 390×844 Mobile Browser Bezel cleanly */}
       <div className="browser-stage-wrap">
         {displayFrame ? (
-          <div className={`browser-bezel ${isPortraitMobile ? "mobile-bezel" : ""} ${takeControl && !scrubStep ? "take-control" : ""}`}>
+          <div
+            className={`browser-bezel ${isPortraitMobile ? "mobile-bezel" : ""} ${takeControl && !scrubStep ? "take-control" : ""}`}
+            style={{ "--stream-ratio": vw / vh } as React.CSSProperties}
+          >
             {/* Dedicated 32px Bezel Bar OUTSIDE target website pixels — ZERO navbar overlap! */}
             <div className="bezel-bar">
               <div className="bezel-left">

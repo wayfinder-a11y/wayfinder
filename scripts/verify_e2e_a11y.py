@@ -140,6 +140,9 @@ async def main() -> int:
                                 return {
                                     overflowPx: Math.max(0, docW - winW),
                                     headerH: header ? Math.round(header.getBoundingClientRect().height) : null,
+                                    // A cropped or stretched stream puts clicks and highlights beside their target
+                                    streamCropped: Boolean(img?.naturalWidth) &&
+                                        Math.abs(img.clientWidth / img.clientHeight - img.naturalWidth / img.naturalHeight) > 0.03,
                                     stageImgH: img ? Math.round(img.getBoundingClientRect().height) : null,
                                 };
                             }""")
@@ -148,6 +151,8 @@ async def main() -> int:
                             page.remove_listener("pageerror", on_pageerr)
                             page.remove_listener("websocket", on_ws)
 
+                            if layout["streamCropped"]:
+                                page_errs.append("The live view does not have the shape of the stream")
                             ws_unexpected = (route != "/studio" and len(ws_opens) > 0)
                             entry = {
                                 "viewport": vp_name,
