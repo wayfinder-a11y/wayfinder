@@ -100,6 +100,19 @@ def _extract_json_block(text: str) -> dict[str, Any]:
         raise
 
 
+def describe_action(name: str, args: dict[str, Any]) -> str:
+    """A short step name for a person, for example: Type "Alex Rivera"."""
+    words = name.removesuffix("_at").replace("_", " ").strip()
+    if words.startswith(("type", "input")):
+        return f'Type "{str(args.get("text", ""))[:60]}"'
+    if words.startswith("scroll"):
+        return f"Scroll {args.get('direction') or 'down'}"
+    if "key" in words:
+        keys = args.get("keys") or args.get("key") or ""
+        return f"Press {'+'.join(map(str, keys)) if isinstance(keys, list) else keys}".strip()
+    return words[:1].upper() + words[1:]
+
+
 class DirectGeminiEngine:
     """
     Fast, direct google-genai implementation of AgentEngine using:
@@ -680,7 +693,7 @@ class DirectGeminiEngine:
             monologue = out_text or args.get("intent") or f"Trying {name.replace('_', ' ')} on the page."
             if len(monologue) > 180:
                 monologue = monologue[:177].rstrip() + "..."
-            summary = f"{name}({', '.join(f'{k}={v}' for k, v in list(args.items())[:2])})"
+            summary = describe_action(name, args)
             return AgentAction(
                 kind="computer_use",
                 name=name,

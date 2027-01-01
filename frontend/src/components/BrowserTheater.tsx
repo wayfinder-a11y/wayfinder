@@ -868,8 +868,8 @@ export function BrowserTheater({
                           width={pin.rect.width + 10}
                           height={pin.rect.height + 10}
                           rx="8"
-                          fill="rgba(16, 185, 129, 0.18)"
-                          stroke="#34d399"
+                          fill={pin.tone === "finding" ? "rgba(239, 68, 68, 0.16)" : "rgba(16, 185, 129, 0.18)"}
+                          stroke={pin.tone === "finding" ? "#f87171" : "#34d399"}
                           strokeWidth="3.5"
                         />
                         <rect
@@ -878,7 +878,7 @@ export function BrowserTheater({
                           width="224"
                           height="24"
                           rx="6"
-                          fill="#047857"
+                          fill={pin.tone === "finding" ? "#b91c1c" : "#047857"}
                         />
                         <text
                           x={Math.max(16, Math.min(vw - 222, pin.rect.x + 4))}
@@ -970,7 +970,7 @@ export function BrowserTheater({
             {phase === "heal" ? (
               <>
                 <Wrench size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} aria-hidden="true" />
-                {phaseMessage}
+                {progress?.substep || phaseMessage}
               </>
             ) : caption ? (
               `“${caption.text}”`

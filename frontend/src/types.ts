@@ -74,6 +74,7 @@ export interface SurgeryPin {
   label: string;
   wcag?: string;
   rect: Rect;
+  tone?: "finding"; // a barrier that is still open; without a tone, the pin shows a repair
 }
 
 export interface OverlayTelemetry {

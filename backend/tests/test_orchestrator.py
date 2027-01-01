@@ -21,8 +21,10 @@ from app.models import (
     PatchProposal,
     PersonaId,
     PreviewRequestPayload,
+    Rect,
     StartRunPayload,
 )
+from app.engines.direct_gemini import describe_action
 from app.orchestrator import WayfinderSessionController
 
 
@@ -541,3 +543,39 @@ async def test_repeated_tab_hears_each_control_and_stops_at_the_end_of_the_page(
     heard = await ctrl._press_keys(_Page(), action, log)  # type: ignore[arg-type]
     assert "3 times" in heard and "'Close'" in heard and "'Room 1'" in heard
     assert log[:2] == ["#Close", "#Room 1"]
+
+
+@pytest.mark.asyncio
+async def test_findings_show_on_the_page_while_gemini_writes_the_repair(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("app.orchestrator.FINDING_SHOW_S", 0.02)
+
+    class SlowRepair(FakeAgentEngine):
+        async def synthesize_patch(self, **kwargs: Any) -> PatchProposal:
+            await asyncio.sleep(0.2)
+            return await super().synthesize_patch(**kwargs)
+
+    class WithRects(FakeBrowserSession):
+        async def probe_dom(self) -> DOMProbeFacts:
+            facts = await super().probe_dom()
+            for n, issue in enumerate(facts.issues):
+                issue.rect = Rect(x=10, y=40 * n, width=100, height=30)
+            return facts
+
+    sink = FakeSink()
+    ctrl = WayfinderSessionController(
+        session_id="t10", sink=sink, driver=FakeBrowserDriver(WithRects()), engine=SlowRepair(), semaphore=asyncio.Semaphore(1)
+    )
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Place order", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    await ctrl._run_task
+    await ctrl.close()
+    pins = [p for e in sink.events if e.get("type") == "overlay" for p in e["overlay"]["surgery_pins"] if p.get("tone") == "finding"]
+    assert [p["label"] for p in pins[:3]] == ["No name", "Keyboard cannot use this", "Text is too faint"]
+    assert any(e.get("type") == "run_complete" for e in sink.events)
+
+
+def test_step_names_are_plain():
+    assert describe_action("click_at", {"intent": "I click it", "x": 322, "y": 310}) == "Click"
+    assert describe_action("type_text_at", {"intent": "I type", "text": "Alex Rivera"}) == 'Type "Alex Rivera"'
+    assert describe_action("scroll_document", {"direction": "up"}) == "Scroll up"
+    assert describe_action("key_combination", {"keys": ["Control", "A"]}) == "Press Control+A"
+    assert describe_action("press_key", {"key": "Enter"}) == "Press Enter"

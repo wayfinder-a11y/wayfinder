@@ -5,11 +5,13 @@ import base64
 import json
 import logging
 from collections import Counter
+from collections.abc import Coroutine
+from itertools import cycle
 import time
 import uuid
 from typing import Any
 
-from app.a2ui import compile_inspector_surface, compile_quick_scan_surface, confirmed_fixes
+from app.a2ui import FINDING_NAMES, compile_inspector_surface, compile_quick_scan_surface, confirmed_fixes
 from app.auth_secrets import SecretVault, origin_string
 from app.config import settings
 from app.models import (
@@ -56,6 +58,7 @@ def _infer_goal_from_probe(probe: DOMProbeFacts) -> str:
 
 # The slowest measured run, with a second repair, took about 160 s
 RUN_LIMIT_S = 420.0
+FINDING_SHOW_S = 3.0
 
 
 def leave_flashing_page(rate: float) -> AgentAction:
@@ -66,6 +69,18 @@ def leave_flashing_page(rate: float) -> AgentAction:
         monologue=f"This page flashes {rate:g} times in one second. I must look away and close it now.",
         summary="Left the page: dangerous flashes",
     )
+
+
+def findings_to_show(probe: DOMProbeFacts) -> list[DOMProbeIssue]:
+    """The findings that are visible now, a different kind first, so that repeated items do not fill the time."""
+    seen: Counter[str] = Counter()
+    ranked = []
+    for issue in probe.issues:
+        r = issue.rect
+        if r and r.width > 0 and 0 <= r.x < 1280 and 0 <= r.y < 780 and r.width * r.height < 400_000:
+            ranked.append((seen[issue.kind], issue))
+            seen[issue.kind] += 1
+    return [issue for _, issue in sorted(ranked, key=lambda pair: pair[0])]
 
 
 def measured_repairs(probe: DOMProbeFacts) -> tuple[str, str]:
@@ -737,7 +752,7 @@ class WayfinderSessionController:
             )
 
             browser = await self._ensure_browser(device=payload.device, target_url=payload.target_url)
-            await self._set_phase(PhaseId.EXPERIENCE, "Loading target page in headless Chromium…")
+            await self._set_phase(PhaseId.EXPERIENCE, "Opening the page in a clean browser…")
             await self._emit_progress(stage="experience", substep="Loading target page…", percent=5, started_at=t_start)
             await browser.navigate(payload.target_url)
             await self._push_inspector()
@@ -847,13 +862,19 @@ class WayfinderSessionController:
                     started_at=t_start,
                     before_issues=before_total,
                 )
-                patch = await self._engine.synthesize_patch(
+                patch = await self._show_findings_during(
+                    self._engine.synthesize_patch(
+                        persona=payload.persona,
+                        goal=payload.goal,
+                        probe=last_probe,
+                        steps=self._steps,
+                        failing_jpeg=failing_jpeg,
+                        on_activity=self._emit_activity,
+                    ),
+                    last_probe,
                     persona=payload.persona,
-                    goal=payload.goal,
-                    probe=last_probe,
-                    steps=self._steps,
-                    failing_jpeg=failing_jpeg,
-                    on_activity=self._emit_activity,
+                    started_at=t_start,
+                    before_issues=before_total,
                 )
 
                 await self._set_phase(
@@ -1123,6 +1144,33 @@ class WayfinderSessionController:
                 }
             )
             await self._set_phase(PhaseId.IDLE, "Error occurred.")
+
+    async def _show_findings_during(
+        self, repair: Coroutine[Any, Any, PatchProposal], probe: DOMProbeFacts, *, persona: PersonaId, started_at: float, before_issues: int
+    ) -> PatchProposal:
+        """Gemini needs 20 to 40 s to write the repair. Point at the findings on the live page during this time."""
+        task = asyncio.ensure_future(repair)
+        try:
+            shown = 0
+            for issue in cycle(findings_to_show(probe)):
+                done, _ = await asyncio.wait({task}, timeout=FINDING_SHOW_S)
+                if done:
+                    break
+                shown += 1
+                name = FINDING_NAMES.get(issue.kind, "Barrier")
+                pin = {"id": f"finding-{shown}", "selector": issue.selector, "label": name, "rect": issue.rect.model_dump(), "tone": "finding"}
+                overlay = OverlayTelemetry(persona=persona, phase=PhaseId.HEAL, surgery_pins=[pin], flash_areas=probe.flash_areas())
+                await self._sink.send_json({"type": "overlay", "overlay": overlay.model_dump()})
+                await self._emit_progress(
+                    stage="heal",
+                    substep=f"Gemini 4 Neon writes the repair. One of {len(probe.issues)} findings: {name.lower()}",
+                    percent=min(65, 52 + shown),
+                    started_at=started_at,
+                    before_issues=before_issues,
+                )
+            return await task
+        finally:
+            task.cancel()
 
     async def _apply_and_probe(self, browser: BrowserSession, patch: PatchProposal) -> tuple[bool, DOMProbeFacts]:
         """Apply the patch to the fresh page and measure it. Repair what the patch missed and the probe can solve."""

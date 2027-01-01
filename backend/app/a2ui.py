@@ -39,6 +39,31 @@ WCAG_KIND_META: dict[str, tuple[str, str, str]] = {
 }
 
 
+# Short plain names for the labels on the live page
+FINDING_NAMES: dict[str, str] = {
+    "focus_trap": "Keyboard gets stuck",
+    "non_semantic_clickable": "Keyboard cannot use this",
+    "unlabeled_control": "No name",
+    "label_in_name": "Hidden name is different",
+    "missing_alt": "Image without a text",
+    "uncaptioned_media": "No captions",
+    "missing_lang_or_title": "No language or title",
+    "duplicate_id": "Same id used twice",
+    "broken_aria_ref": "Broken reference",
+    "aria_hidden_focusable": "Focus on a hidden item",
+    "heading_hierarchy": "Gap in the headings",
+    "missing_landmark": "No main region",
+    "color_only_indicator": "Meaning by color only",
+    "low_contrast": "Text is too faint",
+    "tiny_target": "Too small to click",
+    "focus_outline_hidden": "Focus is not visible",
+    "reflow_or_zoom_lock": "Does not fit when zoomed",
+    "hover_only_content": "Opens only with a mouse",
+    "flash_hazard": "Dangerous flashes",
+    "uncontrolled_motion": "Motion without a stop",
+}
+
+
 def confirmed_fixes(barriers: list[BarrierItem], open_kinds: Iterable[str]) -> list[BarrierItem]:
     """Keep only the repairs that the checks support: drop a criterion that still has an open finding."""
     number = re.compile(r"\d+\.\d+\.\d+")

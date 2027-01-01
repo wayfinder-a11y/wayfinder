@@ -78,26 +78,6 @@ export function formatReadableCss(raw: string): string {
   return out;
 }
 
-/** Strip verbose intent=... from actionSummary when the monologue quote sits right below. */
-function formatCompactAction(summary: string): string {
-  const raw = (summary || "").trim();
-  const match = raw.match(/^([a-z_]+)\((.*)\)$/s);
-  if (!match || !match[2].includes("intent=")) return raw;
-  const fn = match[1];
-  const args = match[2];
-  // Extract non-intent key=value pairs like key=Tab, url=..., selector=...
-  const kept: string[] = [];
-  const kvRegex = /(?:^|,\s*)([a-z_]+)=([^,)]+)/gi;
-  let m: RegExpExecArray | null;
-  while ((m = kvRegex.exec(args)) !== null) {
-    if (m[1].toLowerCase() !== "intent") {
-      kept.push(`${m[1]}=${m[2].trim()}`);
-    }
-  }
-  if (kept.length === 0) return fn;
-  return `${fn}(${kept.join(", ")})`;
-}
-
 interface ReportPayload {
   targetUrl: string;
   goal: string;
@@ -319,7 +299,7 @@ export function buildHtmlReport(payload: ReportPayload): string {
     .map((s) => {
       const p = s.props;
       const d = p.decision;
-      const compactAction = formatCompactAction(p.actionSummary);
+      const compactAction = p.actionSummary || "";
       return `<li class="step ${p.phase === "after" ? "after" : "before"}">
         <div class="step-head">
           <span class="badge ${p.phase === "after" ? "ok" : ""}">${escHtml(String(p.phase).toUpperCase())} · STEP ${escHtml(p.stepNumber)}</span>
