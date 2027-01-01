@@ -111,3 +111,26 @@ async def test_fast_call_or_fast_error_starts_no_backup():
     with pytest.raises(ValueError):
         await engine._first_answer(call, backup_after=1)
     assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_empty_answer_is_asked_again_and_is_not_a_blocked_user():
+    """An empty answer once became the result "blocked" in step 1."""
+    from types import SimpleNamespace as NS
+
+    from app.models import DOMProbeFacts, PersonaId
+
+    answers = [NS(id="a", steps=[], output_text=""), NS(id="b", steps=[], output_text="BLOCKED: I cannot tell the dates apart.")]
+
+    class Interactions:
+        async def create(self, **_kwargs):
+            return answers.pop(0)
+
+    engine = DirectGeminiEngine(api_key="test_key")
+    engine._client = NS(aio=NS(interactions=Interactions()))  # type: ignore[assignment]
+    action = await engine.next_action(
+        persona=PersonaId.COLOR_BLIND, goal="Book", step_number=1, max_steps=11, history=[], probe=DOMProbeFacts(url="/", title="t"),
+        visual_jpeg=b"x", previous_interaction_id=None, previous_call=None, action_feedback="", on_activity=None,
+    )
+    assert (action.kind, action.monologue) == ("blocked", "I cannot tell the dates apart.")
+    assert answers == []

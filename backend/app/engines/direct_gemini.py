@@ -33,6 +33,7 @@ from app.models import (
     TabHealRequest,
     TabHealResponse,
 )
+from app.observer_guard import guard_observers
 from app.personas import PERSONA_SPECS
 from app.protocols.agent import ModelActivityCallback
 
@@ -113,6 +114,35 @@ def describe_action(name: str, args: dict[str, Any]) -> str:
     return words[:1].upper() + words[1:]
 
 
+class EmptyAnswer(Exception):
+    """A Gemini call ended without an action and without text."""
+
+
+def measured_motion(probe: DOMProbeFacts) -> str:
+    """A screenshot cannot show motion, so tell the user what moves on the live page."""
+    moving = [i.selector for i in probe.issues if i.kind == "uncontrolled_motion"]
+    if not moving:
+        return " The screenshot cannot show motion. Measured on the live page: nothing moves without end."
+    return f" The screenshot cannot show motion. Measured on the live page: these parts move without end: {', '.join(moving[:5])}."
+
+
+def _action_and_text(interaction: Any) -> tuple[Any, str]:
+    """Return the first browser action of an interaction, and its words."""
+    call_step = None
+    text_parts: list[str] = []
+    for st in getattr(interaction, "steps", None) or []:
+        stype = getattr(st, "type", None)
+        if stype == "function_call" and call_step is None:
+            call_step = st
+        elif stype == "text" and getattr(st, "text", None):
+            text_parts.append(str(st.text))
+        elif stype == "model_output":
+            for c in getattr(st, "content", None) or []:
+                if getattr(c, "type", None) == "text" and getattr(c, "text", None):
+                    text_parts.append(str(c.text))
+    return call_step, (getattr(interaction, "output_text", "") or " ".join(text_parts)).strip()
+
+
 class DirectGeminiEngine:
     """
     Fast, direct google-genai implementation of AgentEngine using:
@@ -146,7 +176,7 @@ class DirectGeminiEngine:
                 return await asyncio.wait_for(fn(), timeout=timeout)
             except Exception as exc:
                 msg = str(exc).lower()
-                transient = isinstance(exc, (TimeoutError, json.JSONDecodeError, ValidationError)) or any(
+                transient = isinstance(exc, (TimeoutError, EmptyAnswer, json.JSONDecodeError, ValidationError)) or any(
                     code in msg for code in ("429", "503", "504", "resource_exhausted", "overloaded", "unavailable")
                 )
                 if not transient or attempt == retries - 1:
@@ -575,6 +605,8 @@ class DirectGeminiEngine:
                 " You are using a 390×844 mobile touch viewport (taps instead of mouse hover). "
                 "Call out <44px tap targets, horizontal overflow, hover-only controls, and unreadable small text."
             )
+        if persona == PersonaId.VESTIBULAR_MOTION:
+            extra_hint += measured_motion(probe)
         if secret_names:
             placeholders = ", ".join(f"{{{{{n}}}}}" for n in secret_names)
             extra_hint += (
@@ -597,7 +629,7 @@ class DirectGeminiEngine:
 
         async def _call(use_prev: bool = True):
             tools = [{"type": "computer_use", "environment": "browser"}]
-            gen_cfg = {"thinking_level": "low", "max_output_tokens": 384}
+            gen_cfg = {"thinking_level": "low", "max_output_tokens": 1024}
 
             if use_prev and previous_interaction_id and previous_call and previous_call.call_id:
                 result_payload = json.dumps(
@@ -655,35 +687,29 @@ class DirectGeminiEngine:
                 api_version="v1beta",
             )
 
+        async def _answered(use_prev: bool):
+            # An answer without an action and without words is a failed call, not a user who gives up.
+            answer = await _call(use_prev=use_prev)
+            if _action_and_text(answer) == (None, ""):
+                raise EmptyAnswer("Gemini returned no action and no text")
+            return answer
+
         try:
             try:
-                interaction = await self._with_retry(lambda: _call(use_prev=True))
+                interaction = await self._with_retry(lambda: _answered(use_prev=True))
             except Exception as exc:
                 low = str(exc).lower()
-                if previous_interaction_id and ("previous_interaction_id" in low or "incomplete or in-progress" in low):
-                    interaction = await self._with_retry(lambda: _call(use_prev=False))
+                if previous_interaction_id and (
+                    isinstance(exc, EmptyAnswer) or "previous_interaction_id" in low or "incomplete or in-progress" in low
+                ):
+                    interaction = await self._with_retry(lambda: _answered(use_prev=False))
                 else:
                     raise
         finally:
             ms = int((time.perf_counter() - t0) * 1000)
             await self._emit_activity(on_activity, "helium", "idle", ms)
 
-        # Extract FunctionCallStep + any text monologue from interaction.steps
-        call_step = None
-        text_parts: list[str] = []
-        steps = getattr(interaction, "steps", None) or []
-        for st in steps:
-            stype = getattr(st, "type", None)
-            if stype == "function_call" and call_step is None:
-                call_step = st
-            elif stype == "text" and getattr(st, "text", None):
-                text_parts.append(str(st.text))
-            elif stype == "model_output":
-                for c in getattr(st, "content", None) or []:
-                    if getattr(c, "type", None) == "text" and getattr(c, "text", None):
-                        text_parts.append(str(c.text))
-
-        out_text = (getattr(interaction, "output_text", "") or " ".join(text_parts)).strip()
+        call_step, out_text = _action_and_text(interaction)
         inter_id = getattr(interaction, "id", None)
 
         if call_step is not None:
@@ -912,7 +938,8 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
    - Ensure interactive hit targets (especially tiny buttons, icon buttons, and grid or calendar cells) are at least `32px × 32px` (`min-width: 32px; min-height: 32px;`) with a gap of 6px or more (widen the columns of a grid, and keep its column count) so Motor Tremor users never slip.
    - Make `:hover`-only dropdown menus also open on `:focus-within` and `.wf-open` class!
 2. JS (`js_patch`):
-   - MUST be completely IDEMPOTENT (safe if called repeatedly by a MutationObserver!). Guard every `addEventListener` using `if (!el.dataset.wfBound) {{ el.dataset.wfBound = "1"; ... }}`.
+   - Do NOT create a `MutationObserver`: Wayfinder runs `js_patch` again when the page changes. An observer that sees its own changes hangs the page.
+   - MUST be completely IDEMPOTENT (safe if it runs many times). Guard every `addEventListener` using `if (!el.dataset.wfBound) {{ el.dataset.wfBound = "1"; ... }}`.
    - SAFETY: NEVER use `.innerHTML =`, `.outerHTML =`, `document.write()`, `eval()`, `new Function()`, `fetch()`, `window.location`, `document.cookie`, `new Image()`, `import()`, `insertAdjacentHTML`, bracket access such as `window["x"]`, or any change to `src`, `action`, or `on*` attributes. NEVER create `<script>`, `<iframe>`, `<link>`, or `<form>` elements, and never load an external URL in CSS. The patch is rejected if it contains one of these, also inside a comment — always use safe DOM APIs (`textContent`, `createElement`, `setAttribute`, `appendChild`, `insertBefore`).
    - Copy the selectors from the findings: they also work after a reload. Never use `data-wf-id`. When a selector has `:nth-of-type`, never insert a new element of the same tag before that element.
    - NEVER break existing `onclick` handlers — invoke `el.click()` on `Enter` (`keydown`) and `Space` (`keyup`, with `e.preventDefault()` on `keydown`) for custom clickable `<div>`/`<span>` buttons/toggles/menu items! SVG elements have no `click()` method: for an icon, call `el.dispatchEvent(new MouseEvent("click", {{ bubbles: true }}))`.
@@ -961,6 +988,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
             await self._emit_activity(on_activity, "neon_4", "idle", ms)
 
         proposal.unified_diff = _normalize_unified_diff(proposal.unified_diff)
+        proposal.js_patch = guard_observers(proposal.js_patch)
         return proposal
 
     async def synthesize_speech(
@@ -1070,7 +1098,7 @@ Runtime JS patch that solved the barriers:
 ```
 
 Return JSON with keys:
-- `patched_content`: the COMPLETE updated source file with idiomatic, native semantic HTML/CSS/JS fixes (prefer native `<button>`, `<label for>`, `<dialog>`/`role="dialog"`, `:focus-visible`, ≥32px targets, ≥4.5:1 contrast, clean keyboard support). Keep existing IDs, visual design, and business logic intact!
+- `patched_content`: the COMPLETE updated source file with idiomatic, native semantic HTML/CSS/JS fixes (prefer native `<button>`, `<label for>`, `<dialog>`/`role="dialog"`, `:focus-visible`, ≥32px targets, ≥4.5:1 contrast, clean keyboard support). Never add a `MutationObserver` that changes what it observes: that hangs the page. Keep existing IDs, visual design, and business logic intact!
 - `commit_message`: concise conventional commit message (e.g. `fix(a11y): resolve keyboard focus trap and WCAG 2.2 barriers`).
 - `pr_title`: crisp Pull Request title.
 """
