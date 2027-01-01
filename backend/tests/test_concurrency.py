@@ -196,7 +196,10 @@ async def test_four_real_websocket_clients_against_live_uvicorn_zero_leaks():
         text=True,
     )
     try:
-        for _ in range(80):
+        for _ in range(160):
+            if proc.poll() is not None:
+                out = proc.stdout.read() if proc.stdout else ""
+                raise RuntimeError(f"Uvicorn concurrency server exited early ({proc.returncode}): {out[-1500:]}")
             try:
                 if httpx.get(f"{base}/api/health", timeout=1.5).status_code == 200:
                     break
@@ -204,7 +207,13 @@ async def test_four_real_websocket_clients_against_live_uvicorn_zero_leaks():
                 pass
             time.sleep(0.25)
         else:
-            raise RuntimeError("Uvicorn concurrency server failed to start")
+            proc.terminate()
+            out = ""
+            try:
+                out, _ = proc.communicate(timeout=5)
+            except Exception:
+                pass
+            raise RuntimeError(f"Uvicorn concurrency server failed to start within 40s: {out[-1500:]}")
 
         async def open_and_preview(cid: str, url: str, persona: str):
             ws = await websockets.connect(f"{ws_base}/{cid}", max_size=16 * 1024 * 1024)

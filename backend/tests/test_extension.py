@@ -214,6 +214,7 @@ def test_assist_api_endpoints_with_mocked_engine(monkeypatch):
         TabHealResponse,
     )
 
+    monkeypatch.setattr(main_mod.agent_engine, "_api_key", "test-ci-key")
     monkeypatch.setattr(
         main_mod.agent_engine,
         "synthesize_declarative_tab_patch",
