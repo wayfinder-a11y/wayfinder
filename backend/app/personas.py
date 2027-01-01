@@ -263,17 +263,16 @@ def degrade_for_cognitive(jpeg_bytes: bytes, severity: float = 0.7) -> bytes:
     return out.getvalue()
 
 
-def degrade_for_magnifier_reflow(
-    jpeg_bytes: bytes,
+def compute_magnifier_crop_rect(
+    w: int,
+    h: int,
     focus_point: Point | None = None,
     severity: float = 0.7,
     viewport_width: int = 1280,
     viewport_height: int = 800,
-) -> bytes:
-    """Crop a 1.4x..2.2x zoomed sub-viewport centered on focus_point to simulate 200% magnification."""
+) -> tuple[int, int, int, int]:
+    """Return (left, top, crop_w, crop_h) for the 1.35x..2.2x magnifier sub-viewport."""
     s = _clamp_severity(severity)
-    img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
-    w, h = img.size
     zoom = 1.35 + s * 0.85  # ~1.52x mild -> 2.2x severe
     crop_w = max(160, int(round(w / zoom)))
     crop_h = max(120, int(round(h / zoom)))
@@ -284,6 +283,54 @@ def degrade_for_magnifier_reflow(
         cx, cy = w // 2, h // 2
     left = max(0, min(w - crop_w, cx - crop_w // 2))
     top = max(0, min(h - crop_h, cy - crop_h // 2))
+    return left, top, crop_w, crop_h
+
+
+def remap_magnifier_normalized_coords(
+    nx: float,
+    ny: float,
+    focus_point: Point | None = None,
+    severity: float = 0.7,
+    viewport_width: int = 1280,
+    viewport_height: int = 800,
+) -> tuple[float, float]:
+    """Map normalized [0..1000] coordinates from the cropped magnifier view back to full viewport [0..1000]."""
+    left, top, crop_w, crop_h = compute_magnifier_crop_rect(
+        viewport_width,
+        viewport_height,
+        focus_point=focus_point,
+        severity=severity,
+        viewport_width=viewport_width,
+        viewport_height=viewport_height,
+    )
+    clamped_nx = max(0.0, min(1000.0, float(nx)))
+    clamped_ny = max(0.0, min(1000.0, float(ny)))
+    mapped_x = ((left + (clamped_nx / 1000.0) * crop_w) / max(1, viewport_width)) * 1000.0
+    mapped_y = ((top + (clamped_ny / 1000.0) * crop_h) / max(1, viewport_height)) * 1000.0
+    return (
+        max(0.0, min(1000.0, round(mapped_x, 2))),
+        max(0.0, min(1000.0, round(mapped_y, 2))),
+    )
+
+
+def degrade_for_magnifier_reflow(
+    jpeg_bytes: bytes,
+    focus_point: Point | None = None,
+    severity: float = 0.7,
+    viewport_width: int = 1280,
+    viewport_height: int = 800,
+) -> bytes:
+    """Crop a 1.4x..2.2x zoomed sub-viewport centered on focus_point to simulate 200% magnification."""
+    img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
+    w, h = img.size
+    left, top, crop_w, crop_h = compute_magnifier_crop_rect(
+        w,
+        h,
+        focus_point=focus_point,
+        severity=severity,
+        viewport_width=viewport_width,
+        viewport_height=viewport_height,
+    )
     zoomed = img.crop((left, top, left + crop_w, top + crop_h)).resize((w, h), Image.Resampling.BILINEAR)
     out = io.BytesIO()
     zoomed.save(out, format="JPEG", quality=70, optimize=True)

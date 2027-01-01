@@ -124,6 +124,26 @@ def test_magnifier_reflow_pillow_transform():
     assert zoomed != raw
 
 
+def test_magnifier_reflow_coordinate_remapping():
+    from app.personas import compute_magnifier_crop_rect, remap_magnifier_normalized_coords
+
+    # Centered at severity=1.0 -> zoom=2.2x, center maps back to center (500, 500)
+    cx, cy = remap_magnifier_normalized_coords(500, 500, focus_point=None, severity=1.0, viewport_width=1280, viewport_height=800)
+    assert 498.0 <= cx <= 502.0 and 498.0 <= cy <= 502.0
+
+    # Top-left corner (0, 0) of centered crop lands inside the viewport interior, NOT at (0, 0)
+    left, top, crop_w, crop_h = compute_magnifier_crop_rect(1280, 800, focus_point=None, severity=1.0, viewport_width=1280, viewport_height=800)
+    ox, oy = remap_magnifier_normalized_coords(0, 0, focus_point=None, severity=1.0, viewport_width=1280, viewport_height=800)
+    assert ox == pytest.approx((left / 1280) * 1000.0, abs=0.5)
+    assert oy == pytest.approx((top / 800) * 1000.0, abs=0.5)
+    assert ox > 200.0 and oy > 200.0
+
+    # Panned to top-left corner -> crop clamps to (0, 0) and (1000, 1000) maps to (crop_w, crop_h)
+    rx, ry = remap_magnifier_normalized_coords(1000, 1000, focus_point=Point(x=0, y=0), severity=1.0, viewport_width=1280, viewport_height=800)
+    assert rx == pytest.approx((crop_w / 1280) * 1000.0, abs=0.5)
+    assert ry == pytest.approx((crop_h / 800) * 1000.0, abs=0.5)
+
+
 def test_ssrf_and_url_validation():
     assert validate_and_resolve_url("/demo/checkout").endswith("/demo/checkout")
     assert validate_and_resolve_url("/demo/civic-portal").endswith("/demo/civic-portal")

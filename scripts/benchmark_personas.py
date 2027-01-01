@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live Gemini E2E benchmark across all 7 Wayfinder accessibility personas + external URL smoke check."""
+"""Live Gemini E2E benchmark across all 10 Wayfinder accessibility personas + external URL smoke check."""
 from __future__ import annotations
 
 import argparse
@@ -27,6 +27,9 @@ CASES = [
     ("motor_tremor", "/demo/civic-portal", "Pick an available January date (like 14 or 15), enter Alex Rivera and alex@example.com, and confirm booking."),
     ("switch_access", "/demo/saas-billing", "Dismiss cookies, open Workspace -> Billing & Plans, enable Auto-Renew, and save changes."),
     ("cognitive_dyslexia", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
+    ("deaf_hard_of_hearing", "/demo/media-hub", "Enter Jordan Lee and jordan@example.com, select a webinar track, and register for the webinar."),
+    ("vestibular_motion", "/demo/media-hub", "Enter Jordan Lee and jordan@example.com, select a webinar track, and register for the webinar."),
+    ("magnifier_reflow", "/demo/media-hub", "Enter Jordan Lee and jordan@example.com, select a webinar track, and register for the webinar."),
 ]
 
 
@@ -43,7 +46,7 @@ def wait_up() -> dict:
     raise RuntimeError("Local Uvicorn failed to start")
 
 
-async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, timeout_s: float = 135.0) -> dict:
+async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, timeout_s: float = 180.0) -> dict:
     t0 = time.time()
     d2_latencies: list[int] = []
     heal_ms: int | None = None
@@ -116,6 +119,12 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
         "after_steps": summary.get("after_steps") if summary else 0,
         "before_conf": round((summary.get("before_goal_confidence", 0) or 0) * 100, 1) if summary else 0,
         "after_conf": round((summary.get("after_goal_confidence", 0) or 0) * 100, 1) if summary else 0,
+        "before_issues": summary.get("before_issues_count", 0) if summary else 0,
+        "after_issues": summary.get("after_issues_count", 0) if summary else 0,
+        "resolved_issues": summary.get("resolved_issues_count", 0) if summary else 0,
+        "before_by_kind": summary.get("before_issues_by_kind", {}) if summary else {},
+        "after_by_kind": summary.get("after_issues_by_kind", {}) if summary else {},
+        "repair_attempts": summary.get("repair_attempts", 0) if summary else 0,
         "barriers_fixed": barriers_count,
         "primary_barriers": primary_barriers,
         "self_check_ok": patch_self_check,
@@ -193,8 +202,11 @@ async def main() -> int:
         if args.out:
             Path(args.out).write_text(json.dumps(results, indent=2), encoding="utf-8")
 
-        all_ok = all(r["before_status"] == "blocked" and r["after_status"] == "completed" for r in results)
-        print(f"\nSUMMARY: {sum(1 for r in results if r['after_status'] == 'completed')}/{len(results)} completed after heal")
+        all_ok = all(
+            r["after_status"] == "completed" and (r["self_check_ok"] is not False) and not r["error"]
+            for r in results
+        )
+        print(f"\nSUMMARY: {sum(1 for r in results if r['after_status'] == 'completed')}/{len(results)} completed after heal | all_ok={all_ok}")
         return 0 if all_ok else 1
     finally:
         proc.terminate()

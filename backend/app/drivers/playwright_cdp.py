@@ -293,18 +293,24 @@ DOM_PROBE_SCRIPT = r"""
     addIssue(document.body, "missing_lang_or_title", "Document is missing a descriptive <title> element (WCAG 2.4.2).");
   }
 
-  // 10. Heading hierarchy (missing h1 or skipped levels e.g. h1 -> h3) (WCAG 1.3.1 / 2.4.6)
-  const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).filter((h) => isVisible(h));
+  // 10. Heading hierarchy (missing h1 or skipped levels e.g. h1 -> h3; honors WAI-ARIA role="heading" + aria-level) (WCAG 1.3.1 / 2.4.6)
+  const headingLevel = (el) => {
+    const ariaLvl = parseInt(el.getAttribute("aria-level") || "", 10);
+    if (!isNaN(ariaLvl) && ariaLvl >= 1 && ariaLvl <= 6) return ariaLvl;
+    const tagLvl = parseInt(el.tagName[1], 10);
+    return isNaN(tagLvl) ? null : tagLvl;
+  };
+  const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6, [role='heading'][aria-level]")).filter((h) => isVisible(h) && headingLevel(h) !== null);
   if (headings.length > 0) {
-    const hasH1 = headings.some((h) => h.tagName.toLowerCase() === "h1");
+    const hasH1 = headings.some((h) => headingLevel(h) === 1);
     if (!hasH1) {
-      addIssue(headings[0], "heading_hierarchy", `Page has ${headings.length} heading(s) starting at <${headings[0].tagName.toLowerCase()}> but no visible <h1> (WCAG 1.3.1 / 2.4.6).`);
+      addIssue(headings[0], "heading_hierarchy", `Page has ${headings.length} heading(s) starting at <${headings[0].tagName.toLowerCase()}> (level ${headingLevel(headings[0])}) but no visible <h1> (WCAG 1.3.1 / 2.4.6).`);
     }
     let prevLvl = 0;
     for (const h of headings) {
-      const lvl = parseInt(h.tagName[1], 10);
+      const lvl = headingLevel(h);
       if (prevLvl > 0 && lvl > prevLvl + 1) {
-        addIssue(h, "heading_hierarchy", `Heading jumps from <h${prevLvl}> directly to <h${lvl}> (${selectorFor(h)}) (WCAG 1.3.1 / 2.4.6).`);
+        addIssue(h, "heading_hierarchy", `Heading jumps from level ${prevLvl} directly to level ${lvl} (${selectorFor(h)}) (WCAG 1.3.1 / 2.4.6).`);
       }
       prevLvl = lvl;
     }

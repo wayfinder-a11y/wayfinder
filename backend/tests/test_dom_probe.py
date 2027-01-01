@@ -207,3 +207,21 @@ async def test_media_hub_demo_barriers_and_registration_flow():
         await ctx.close()
         await b.close()
 
+
+@pytest.mark.asyncio
+async def test_dom_probe_honors_aria_level_for_heading_hierarchy():
+    html = """<!doctype html><html lang="en"><head><title>ARIA Headings</title></head>
+    <body><main>
+      <h1>Main Title</h1>
+      <h3 role="heading" aria-level="2">Patched Section Heading</h3>
+      <h4 role="heading" aria-level="3">Subsection</h4>
+    </main></body></html>"""
+    async with async_playwright() as p:
+        b = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await b.new_page(viewport={"width": 1280, "height": 800})
+        await page.set_content(html)
+        probe = await page.evaluate(DOM_PROBE_SCRIPT)
+        await b.close()
+    heading_issues = [i for i in probe["issues"] if i["kind"] == "heading_hierarchy"]
+    assert heading_issues == [], heading_issues
+

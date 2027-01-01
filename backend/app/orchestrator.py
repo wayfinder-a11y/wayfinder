@@ -25,7 +25,7 @@ from app.models import (
     StartRunPayload,
     StepRecord,
 )
-from app.personas import transform_visual_for_persona
+from app.personas import remap_magnifier_normalized_coords, transform_visual_for_persona
 from app.presets import get_preset_by_url
 from app.protocols.agent import AgentEngine
 from app.protocols.browser import BrowserDriver, BrowserSession
@@ -814,12 +814,13 @@ class WayfinderSessionController:
                     )
             visual_jpeg: bytes | None = None
             is_keyboard_only = payload.persona in (PersonaId.SCREEN_READER, PersonaId.SWITCH_ACCESS)
+            step_focus = last_cursor
             if not is_keyboard_only:
                 raw_jpeg = await browser.capture_jpeg(quality=70)
                 visual_jpeg = transform_visual_for_persona(
                     payload.persona,
                     raw_jpeg,
-                    focus_point=last_cursor,
+                    focus_point=step_focus,
                     severity=payload.severity,
                     viewport_width=settings.viewport_width,
                     viewport_height=settings.viewport_height,
@@ -853,10 +854,22 @@ class WayfinderSessionController:
                     action.name, str(action.arguments.get("text", ""))
                 )
             elif action.kind == "computer_use":
+                exec_args = dict(action.arguments)
+                if payload.persona == PersonaId.MAGNIFIER_REFLOW and "x" in exec_args and "y" in exec_args:
+                    mx, my = remap_magnifier_normalized_coords(
+                        exec_args["x"],
+                        exec_args["y"],
+                        focus_point=step_focus,
+                        severity=payload.severity,
+                        viewport_width=settings.viewport_width,
+                        viewport_height=settings.viewport_height,
+                    )
+                    exec_args["x"] = mx
+                    exec_args["y"] = my
                 action_feedback, intended_pos, actual_pos, undersized_rect, target_slip = (
                     await browser.execute_computer_use(
                         action.name,
-                        action.arguments,
+                        exec_args,
                         payload.persona,
                         step_seed=step_num * 37 + (0 if phase_tag == "before" else 999),
                         severity=payload.severity,
@@ -864,6 +877,19 @@ class WayfinderSessionController:
                 )
                 if actual_pos:
                     last_cursor = actual_pos
+                elif (
+                    payload.persona == PersonaId.MAGNIFIER_REFLOW
+                    and action.name.lower().strip() in ("scroll", "scroll_document", "scroll_at")
+                ):
+                    direction = str(exec_args.get("direction", "down")).lower()
+                    base_x = last_cursor.x if last_cursor else settings.viewport_width // 2
+                    base_y = last_cursor.y if last_cursor else settings.viewport_height // 2
+                    dx = -260 if direction == "left" else (260 if direction == "right" else 0)
+                    dy = -180 if direction == "up" else (180 if direction == "down" else 0)
+                    last_cursor = Point(
+                        x=max(0, min(settings.viewport_width, base_x + dx)),
+                        y=max(0, min(settings.viewport_height, base_y + dy)),
+                    )
             else:
                 action_feedback = action.summary
 
