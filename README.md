@@ -38,7 +38,7 @@ Static linters give scores—they don't show what it *feels* like to be trapped 
    - **Business Case & Sources (`/impact`):** Verified 2025–2026 WHO, WebAIM, UsableNet, FTC, EAA, and DOJ data tying each barrier class directly to how Wayfinder detects and fixes it.
 
 ## Verified Quality & Benchmarks
-- **30 live Gemini runs** (`scripts/benchmark_personas.py --repeat 3`, 2027-01-01, commit `4a82882`, 10 lenses × 3, before the Voice Control and Photosensitive Epilepsy lenses). Gemini was blocked in 21 of 30 runs before the repair, and it completed the task in **30 of 30** after it. No run needed a second repair. The median run took 88 s, without voice.
+- **39 live Gemini runs** (`scripts/benchmark_personas.py --repeat 3`, 2027-01-01, commit `4bed9ed`, all 12 lenses × 3, and both modes of the Tunnel Vision lens). The task was blocked in 27 of 39 runs before the repair. In 3 of these, the flash rule stopped it before Gemini started. Gemini completed the task in **39 of 39** after the repair. The findings went from 441 to 15: 12 of these are missing captions, which a person must write. No run needed a second repair. The median run took 81 s, without voice.
 
   | Demo page | Lenses | Runs completed after repair | Problems found per run |
   |---|---|---|---|

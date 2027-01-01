@@ -362,15 +362,15 @@ const DISABILITIES: DisabilityItem[] = [
   },
 ];
 
-// 30 live runs on 2027-01-01: scripts/benchmark_personas.py --repeat 3
+// 39 live runs on 2027-01-01: scripts/benchmark_personas.py --repeat 3
 const BENCHMARKS = [
   {
     site: "Aurora Goods Checkout",
-    lenses: "Screen reader, low vision, tunnel vision, dyslexia",
-    runs: 12,
+    lenses: "Screen reader, low vision, tunnel vision, center loss, dyslexia",
+    runs: 15,
     blocked: 3,
     findings: "11 → 0",
-    note: "One of the 12 runs left one heading problem open.",
+    note: "One of the 15 runs left one heading problem open.",
   },
   {
     site: "Metro Civic Portal",
@@ -382,19 +382,19 @@ const BENCHMARKS = [
   },
   {
     site: "Nimbus SaaS Billing",
-    lenses: "Switch access",
-    runs: 3,
-    blocked: 3,
+    lenses: "Switch access, voice control",
+    runs: 6,
+    blocked: 6,
     findings: "6 → 0",
     note: "The keyboard can now leave the cookie notice and open the menu.",
   },
   {
     site: "Pulse Media Hub",
-    lenses: "Deaf, motion, 200% zoom",
-    runs: 9,
-    blocked: 9,
-    findings: "11 → 1",
-    note: "The open item is a video without captions. Only a person can write real captions.",
+    lenses: "Deaf, motion, epilepsy, 200% zoom",
+    runs: 12,
+    blocked: 12,
+    findings: "12 → 1",
+    note: "The open item is a video without captions. Only a person can write real captions. One run also left two field names open.",
   },
 ];
 
@@ -642,10 +642,11 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>30 live runs, 30 tasks completed</h2>
+              <h2>39 live runs, 39 tasks completed</h2>
               <p>
-                We ran ten lenses three times each on the demo pages with the live Gemini models. Before the repair, Gemini
-                was blocked in 21 of the 30 runs. After the repair, it completed the task in all 30.
+                We ran all 12 lenses three times each on the demo pages with the live Gemini models, and both modes of the
+                Tunnel Vision lens. Before the repair, the task was blocked in 27 of the 39 runs. In 3 of these, our flash rule
+                stopped the task before Gemini started. After the repair, Gemini completed the task in all 39.
               </p>
             </div>
 
