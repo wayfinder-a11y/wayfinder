@@ -6,7 +6,8 @@ export type PersonaId =
   | "deaf_hard_of_hearing"
   | "motor_tremor"
   | "switch_access"
-  | "cognitive_dyslexia";
+  | "cognitive_dyslexia"
+  | "vestibular_motion";
 
 export type PersonaCategory = "vision" | "hearing" | "motor" | "cognitive";
 

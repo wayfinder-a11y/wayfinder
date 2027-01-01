@@ -50,7 +50,7 @@ def _make_test_jpeg(width: int = 320, height: int = 200) -> bytes:
 
 
 def test_all_personas_defined():
-    assert len(PERSONA_SPECS) == 8
+    assert len(PERSONA_SPECS) == 9
     expected = {
         PersonaId.SCREEN_READER,
         PersonaId.LOW_VISION,
@@ -60,6 +60,7 @@ def test_all_personas_defined():
         PersonaId.MOTOR_TREMOR,
         PersonaId.SWITCH_ACCESS,
         PersonaId.COGNITIVE_DYSLEXIA,
+        PersonaId.VESTIBULAR_MOTION,
     }
     assert set(PERSONA_SPECS.keys()) == expected
     assert PERSONA_SPECS[PersonaId.DEAF_HARD_OF_HEARING].category == "hearing"
@@ -225,7 +226,7 @@ async def test_fastapi_http_endpoints():
         assert rp.status_code == 200
         data = rp.json()
         assert len(data["presets"]) == 3
-        assert len(data["personas"]) == 8
+        assert len(data["personas"]) == 9
 
         for demo_id in ("checkout", "civic-portal", "saas-billing"):
             rd = await client.get(f"/demo/{demo_id}")

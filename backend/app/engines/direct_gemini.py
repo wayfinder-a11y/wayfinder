@@ -333,6 +333,11 @@ class DirectGeminiEngine:
                 "You experience dyslexia and cognitive visual crowding. Call out dense low-contrast fine print, "
                 "disappearing placeholder-only labels, ambiguous CTAs, and confusing popup distractions."
             ),
+            PersonaId.VESTIBULAR_MOTION: (
+                "You have vestibular motion sensitivity (vertigo/migraine triggers). Call out unstoppable spinning, "
+                "bouncing, parallax, scrolling tickers, or infinite animations that ignore prefers-reduced-motion: reduce "
+                "and lack a pause/stop control!"
+            ),
             PersonaId.LOW_VISION: (
                 "You have low vision with cataracts and glare. Call out faint low-contrast text, tiny links, and hidden focus indicators."
             ),
@@ -548,6 +553,7 @@ class DirectGeminiEngine:
                     "low_contrast": "Low contrast or blurry text is hard to read.",
                     "color_only": "Availability, status, or validation error relies solely on color (e.g. red vs green) without text or icon.",
                     "uncaptioned_media": "Video/audio lacks captions, subtitles, transcripts, controls, or visual alert alternatives.",
+                    "uncontrolled_motion": "Unstoppable infinite animation, ticker, marquee, or motion ignoring prefers-reduced-motion: reduce.",
                     "tiny_target": "Interactive control is smaller than 24x24px causing misclicks.",
                     "hover_only": "Menu or control only reveals on mouse hover.",
                     "cognitive_overload": "Disappearing placeholder-only labels, dense crowding, or confusing modal distraction.",
@@ -674,6 +680,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
    - For COGNITIVE/DYSLEXIA clarity (WCAG 3.3.2 & 1.4.12): inject persistent visible `<label for="...">` elements directly above placeholder-only inputs (guarded with `dataset.wfLabelAdded`) and improve line-height (`1.6`) and contrast on muted helper text.
    - For TUNNEL VISION & SWITCH ACCESS: keep error feedback and dismiss buttons high-contrast and near the main focal content, preserve natural linear `Tab` order with zero positive `tabindex` or traps.
    - For DEAF / HARD OF HEARING (WCAG 1.2.2 / 1.4.2): pause or mute unmuted `autoplay` `<video>`/`<audio>`, ensure `controls` attribute is present, attach a visible caption/transcript banner directly below media using `document.createElement` + `textContent` (guarded by `dataset.wfTranscriptAdded`), and surface high-contrast visual `role="status"` alerts for sound-only notifications.
+   - For VESTIBULAR / MOTION SENSITIVITY (WCAG 2.2.2 / 2.3.3): neutralize infinite CSS animations/transitions/smooth-scroll globally under `@media (prefers-reduced-motion: reduce)` AND pause offending infinite tickers/spinners (`animation: none !important; animation-play-state: paused !important; transition: none !important;`), keeping a calm static layout without hiding text/controls.
 3. For each item in `barriers`, provide a REAL CSS selector matching an element currently in the DOM (e.g. `#promo-close`, `#place-order-btn`, `.day-cell`, `#workspace-trigger`, `#auto-renew-toggle`, `#cookie-accept`) and a short `fix_label` (max 28 chars, e.g. `+ role=dialog & Escape`, `+ 34px WCAG targets`) for our Live Surgery overlay!
 4. Also provide a concise `unified_diff`, `pr_title`, and `pr_body` summarizing the WCAG 2.2 fixes.
 """

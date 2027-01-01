@@ -130,6 +130,19 @@ PERSONA_SPECS: dict[PersonaId, PersonaSpec] = {
         uses_visual_input=True,
         simulation_badge="Visual Crowding · Reading Strain",
     ),
+    PersonaId.VESTIBULAR_MOTION: PersonaSpec(
+        id=PersonaId.VESTIBULAR_MOTION,
+        category="cognitive",
+        label="Vestibular & Motion Sensitivity",
+        short_label="Motion / Vestib.",
+        description="Tests prefers-reduced-motion: reduce compliance and flags unstoppable CSS animations, marquees, or parallax hazards.",
+        who_it_helps="Users with vestibular disorders, vertigo, migraines, or photosensitive motion sensitivity (~35% over age 40 experience vestibular dysfunction).",
+        try_it_prompt="Scan for spinning icons, tickers, or auto-scrolling banners that ignore OS reduced-motion preferences.",
+        wcag_focus=["2.3.3 Animation from Interactions", "2.2.2 Pause, Stop, Hide", "2.3.1 Three Flashes"],
+        voice_name="Leda",
+        uses_visual_input=True,
+        simulation_badge="Reduced-Motion Audit · Hazard Check",
+    ),
 }
 
 

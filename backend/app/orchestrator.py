@@ -13,6 +13,7 @@ from app.models import (
     A2UIUserAction,
     AgentAction,
     DOMProbeFacts,
+    DOMProbeIssue,
     DecisionMetrics,
     OverlayTelemetry,
     PatchProposal,
@@ -444,6 +445,24 @@ class WayfinderSessionController:
                     last_probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=12)
                 except Exception:
                     pass
+                if payload.persona == PersonaId.VESTIBULAR_MOTION and hasattr(browser, "audit_reduced_motion"):
+                    try:
+                        motion_offenders = await browser.audit_reduced_motion()
+                        existing_keys = {(i.selector, i.kind) for i in last_probe.issues}
+                        for idx, off in enumerate(motion_offenders[:8]):
+                            sel = str(off.get("selector", "body"))
+                            if (sel, "uncontrolled_motion") not in existing_keys:
+                                last_probe.issues.append(
+                                    DOMProbeIssue(
+                                        wf_id=f"wf-rm-{idx+1}",
+                                        selector=sel,
+                                        tag="div",
+                                        kind="uncontrolled_motion",
+                                        detail=str(off.get("detail", "Ignores prefers-reduced-motion")),
+                                    )
+                                )
+                    except Exception:
+                        pass
                 failing_jpeg = await browser.capture_jpeg(quality=70)
                 self._before_wipe_b64 = base64.b64encode(failing_jpeg).decode("ascii")
 

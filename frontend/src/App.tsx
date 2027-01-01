@@ -133,6 +133,17 @@ const FALLBACK_PERSONAS: PersonaOption[] = [
     wcag_focus: ["3.3.2 Labels", "1.4.12 Text Spacing"],
     simulation_badge: "Visual Crowding · Focus Ruler",
   },
+  {
+    id: "vestibular_motion",
+    category: "cognitive",
+    label: "Vestibular & Motion Sensitivity",
+    short_label: "Motion / Vestib.",
+    description: "Tests prefers-reduced-motion: reduce and flags unstoppable animations or tickers.",
+    who_it_helps: "Users with vestibular disorders, vertigo, or motion-triggered migraines.",
+    try_it_prompt: "Scan for spinning icons, marquees, or tickers that ignore reduced-motion settings.",
+    wcag_focus: ["2.3.3 Animation", "2.2.2 Pause, Stop, Hide"],
+    simulation_badge: "Reduced-Motion Audit",
+  },
 ];
 
 const VALID_ROUTES = new Set<RoutePath>(["/", "/studio", "/how-it-works", "/extension", "/brand"]);

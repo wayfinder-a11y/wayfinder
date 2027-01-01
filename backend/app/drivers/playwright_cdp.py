@@ -634,6 +634,53 @@ class PlaywrightCDPSession:
             bot_challenge_reason=raw.get("bot_challenge_reason", ""),
         )
 
+    async def audit_reduced_motion(self) -> list[dict[str, str]]:
+        """Temporarily emulate prefers-reduced-motion: reduce and return animations that ignore it."""
+        await self._page.emulate_media(reduced_motion="reduce")
+        try:
+            await asyncio.sleep(0.05)
+            offenders = await self._page.evaluate(
+                """() => {
+                  const vw = window.innerWidth || 1280;
+                  const vh = window.innerHeight || 800;
+                  const out = [];
+                  for (const m of Array.from(document.querySelectorAll("marquee, blink")).slice(0, 10)) {
+                    const r = m.getBoundingClientRect();
+                    if (r.width > 0 && r.height > 0) {
+                      out.push({ selector: m.id ? `#${CSS.escape(m.id)}` : m.tagName.toLowerCase(), animation: m.tagName.toLowerCase(), detail: `Unstoppable <${m.tagName.toLowerCase()}> ignores prefers-reduced-motion: reduce (WCAG 2.2.2 / 2.3.3).` });
+                    }
+                  }
+                  for (const el of Array.from(document.querySelectorAll("body *")).slice(0, 260)) {
+                    const st = getComputedStyle(el);
+                    if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) continue;
+                    const r = el.getBoundingClientRect();
+                    if (r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.right <= 0 || r.top >= vh || r.left >= vw) continue;
+                    if (
+                      st.animationName &&
+                      st.animationName !== "none" &&
+                      st.animationIterationCount === "infinite" &&
+                      st.animationPlayState !== "paused" &&
+                      parseFloat(st.animationDuration || "0") > 0
+                    ) {
+                      const sel = el.id ? `#${CSS.escape(el.id)}` : (el.className && typeof el.className === "string" ? `.${el.className.trim().split(/\\s+/)[0]}` : el.tagName.toLowerCase());
+                      out.push({
+                        selector: sel,
+                        animation: st.animationName,
+                        detail: `Element ${sel} keeps running infinite animation "${st.animationName}" (${st.animationDuration}) even under prefers-reduced-motion: reduce (WCAG 2.3.3).`,
+                      });
+                      if (out.length >= 12) break;
+                    }
+                  }
+                  return out;
+                }"""
+            )
+            return offenders
+        finally:
+            try:
+                await self._page.emulate_media(reduced_motion="no-preference")
+            except Exception:
+                pass
+
     async def audit_keyboard_navigation(self, max_tabs: int = 12) -> KeyboardAuditSummary:
         """Empirically Tab through visible controls to detect real focus traps, invisible focus rings, and skipped clickables."""
         t0 = time.perf_counter()

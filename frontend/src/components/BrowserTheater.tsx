@@ -54,6 +54,7 @@ const PERSONA_SHORT: Record<PersonaId, string> = {
   motor_tremor: "Motor Tremor",
   switch_access: "Switch Access",
   cognitive_dyslexia: "Dyslexia & Load",
+  vestibular_motion: "Motion / Vestib.",
 };
 
 export function BrowserTheater({
@@ -423,6 +424,11 @@ export function BrowserTheater({
                 <div className="bezel-sr" aria-hidden="true">
                   <span className="bezel-sr-tag">MUTED</span>
                   <span>Zero audio — checking captions, transcripts &amp; visual alerts</span>
+                </div>
+              ) : persona === "vestibular_motion" && applyLens ? (
+                <div className="bezel-sr" aria-hidden="true">
+                  <span className="bezel-sr-tag">MOTION</span>
+                  <span>Testing prefers-reduced-motion: reduce &amp; infinite animations</span>
                 </div>
               ) : (
                 <div className="bezel-hint">

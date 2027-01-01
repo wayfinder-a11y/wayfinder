@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
   ToggleRight,
   VolumeX,
+  Wind,
 } from "lucide-react";
 import type { PersonaCategory, PersonaId, PersonaOption } from "../types";
 
@@ -38,6 +39,8 @@ function DisabilityIcon({ id }: { id: PersonaId }) {
       return <ToggleRight size={13} aria-hidden="true" />;
     case "cognitive_dyslexia":
       return <Brain size={13} aria-hidden="true" />;
+    case "vestibular_motion":
+      return <Wind size={13} aria-hidden="true" />;
   }
 }
 

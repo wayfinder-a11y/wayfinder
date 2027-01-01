@@ -113,3 +113,32 @@ async def test_dom_probe_zero_false_positives_on_accessible_fixture():
         await browser.close()
 
     assert res["issues"] == [], f"Unexpected false positives: {res['issues']}"
+
+
+@pytest.mark.asyncio
+async def test_audit_reduced_motion_catches_ignoring_animation_and_respects_media_query():
+    from app.drivers.playwright_cdp import PlaywrightCDPSession
+
+    html = """<!doctype html><html lang="en"><head><title>Motion Test</title><style>
+      @keyframes slide { from { transform: translateX(0); } to { transform: translateX(20px); } }
+      .bad-spin { width: 40px; height: 40px; background: #2563eb; animation: slide 1.5s infinite; }
+      .good-spin { width: 40px; height: 40px; background: #10b981; animation: slide 1.5s infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        .good-spin { animation: none !important; }
+      }
+    </style></head><body><main><h1>Motion</h1><div class="bad-spin"></div><div class="good-spin"></div></main></body></html>"""
+
+    async with async_playwright() as p:
+        b = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        ctx = await b.new_context(viewport={"width": 1280, "height": 800})
+        page = await ctx.new_page()
+        await page.set_content(html)
+        sess = PlaywrightCDPSession(ctx, page)
+        offenders = await sess.audit_reduced_motion()
+        await ctx.close()
+        await b.close()
+
+    selectors = [o["selector"] for o in offenders]
+    assert ".bad-spin" in selectors, offenders
+    assert ".good-spin" not in selectors, offenders
+
