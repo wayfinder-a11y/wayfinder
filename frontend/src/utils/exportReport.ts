@@ -46,6 +46,9 @@ export function buildMarkdownReport({
         `- **Deterministic DOM Checks:** ${summary.before_issues_count} → ${summary.after_issues_count ?? 0} (${summary.resolved_issues_count ?? 0} resolved)`,
       );
     }
+    if ((summary.repair_attempts ?? 0) > 0) {
+      lines.push(`- **Targeted Repair Passes:** ${summary.repair_attempts}`);
+    }
     if (summary.wcag_criteria_fixed.length) {
       lines.push(`- **WCAG Criteria Resolved:** ${summary.wcag_criteria_fixed.join(", ")}`);
     }

@@ -186,6 +186,7 @@ class RunSummary(BaseModel):
     resolved_issues_count: int = 0
     before_issues_by_kind: dict[str, int] = Field(default_factory=dict)
     after_issues_by_kind: dict[str, int] = Field(default_factory=dict)
+    repair_attempts: int = 0
     total_duration_s: float = 0.0
 
 

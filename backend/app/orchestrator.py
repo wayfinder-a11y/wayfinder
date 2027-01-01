@@ -490,14 +490,88 @@ class WayfinderSessionController:
                 self._patch_enabled = p3_ok
                 after_initial_probe = await browser.probe_dom()
 
-                after_status, after_steps, _, after_goal_conf = await self._execute_agent_pass(
+                after_status, after_steps, after_last_probe, after_goal_conf = await self._execute_agent_pass(
                     browser=browser,
                     payload=payload,
                     phase_tag="after",
                     max_steps=max(payload.max_steps + 5, 11),
                 )
+
+                # --- OPTIONAL TARGETED REPAIR PASS 2 (strictly capped at 1 retry!) ---
+                repair_attempts = 0
+                if after_status != "completed" and not self._cancel_event.is_set():
+                    repair_attempts = 1
+                    remaining_by_key = {f"{i.selector}:{i.kind}": i for i in [*after_initial_probe.issues, *after_last_probe.issues]}
+                    remaining_summary = "; ".join(
+                        f"{i.kind}({i.selector})" for i in list(remaining_by_key.values())[:10]
+                    ) or "none"
+                    last_after_steps = [s for s in self._steps if s.phase == "after"][-3:]
+                    fail_note = " | ".join(f"{s.action_summary}: {s.monologue}" for s in last_after_steps)
+                    repair_reason = (
+                        f"Verification Pass 1 remained '{after_status}' after Patch 1. "
+                        f"Remaining deterministic DOM issues: {remaining_summary}. "
+                        f"Recent verification trace: {fail_note}"
+                    )
+                    await self._set_phase(
+                        PhaseId.HEAL,
+                        f"Repair Pass 2/2: fixing remaining barriers ({len(remaining_by_key)} DOM flags)…",
+                    )
+                    try:
+                        after_last_probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=12)
+                    except Exception:
+                        pass
+                    repair_jpeg = await browser.capture_jpeg(quality=70)
+                    patch2 = await self._engine.synthesize_patch(
+                        persona=payload.persona,
+                        goal=payload.goal,
+                        probe=after_last_probe,
+                        steps=self._steps,
+                        failing_jpeg=repair_jpeg,
+                        retry_error=repair_reason,
+                        on_activity=self._emit_activity,
+                    )
+                    r2_ok, r2_notes, _ = await browser.inject_patch(patch2.css_patch, patch2.js_patch)
+                    if r2_ok:
+                        patch2.self_check_passed = True
+                        patch2.self_check_notes = r2_notes
+                        self._patch = patch2
+                        self._patch_enabled = True
+                        patch = patch2
+                        after_jpeg2 = await browser.capture_jpeg(quality=70)
+                        self._after_wipe_b64 = base64.b64encode(after_jpeg2).decode("ascii")
+                        await self._sink.send_json(
+                            {
+                                "type": "patch_applied_live",
+                                "patch": patch.model_dump(),
+                                "surgery_pins": [],
+                                "before_wipe_b64": self._before_wipe_b64,
+                                "after_wipe_b64": self._after_wipe_b64,
+                            }
+                        )
+                        await self._push_inspector()
+
+                        await self._set_phase(PhaseId.VERIFY, "Re-verifying clean page with Repair Pass 2 patch…")
+                        self._focus_trail = []
+                        await browser.navigate(payload.target_url)
+                        p3_ok2, _, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
+                        self._patch_enabled = p3_ok2
+                        after_initial_probe = await browser.probe_dom()
+                        after_status, r2_steps, _, r2_conf = await self._execute_agent_pass(
+                            browser=browser,
+                            payload=payload,
+                            phase_tag="after",
+                            max_steps=max(payload.max_steps + 5, 11),
+                        )
+                        after_steps = r2_steps
+                        after_goal_conf = max(after_goal_conf, r2_conf)
+                    else:
+                        # Keep Patch 1 intact if Patch 2 failed safety/rollback guard
+                        await browser.navigate(payload.target_url)
+                        p1_ok, _, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
+                        self._patch_enabled = p1_ok
             else:
                 after_initial_probe = initial_probe
+                repair_attempts = 0
 
             # Wait briefly for any in-flight Decision 2 tasks (do not block on slow TTS)
             total_s = time.perf_counter() - t_start
@@ -520,6 +594,7 @@ class WayfinderSessionController:
                 resolved_issues_count=max(0, before_count - after_count),
                 before_issues_by_kind=before_by_kind,
                 after_issues_by_kind=after_by_kind,
+                repair_attempts=repair_attempts,
                 total_duration_s=total_s,
             )
             await self._set_phase(PhaseId.COMPLETE, "Closed-loop verification complete. Toggle patch or take control to test live!")

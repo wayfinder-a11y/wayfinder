@@ -270,3 +270,91 @@ async def test_orchestrator_cancellation_releases_semaphore():
     await ctrl.close()
     assert browser.closed is True
     assert not sem.locked()
+
+
+class _RepairTestEngine(FakeAgentEngine):
+    def __init__(self, *, complete_on_call: int) -> None:
+        super().__init__()
+        self.complete_on_call = complete_on_call
+
+    async def next_action(self, **kwargs: Any) -> AgentAction:
+        self.phase_call_idx += 1
+        if self.phase_call_idx == self.complete_on_call:
+            return AgentAction(kind="complete", name="complete", monologue="Fixed on retry!", summary="Completed")
+        return AgentAction(kind="blocked", name="blocked", monologue=f"Blocked attempt {self.phase_call_idx}.", summary="Blocked")
+
+    async def synthesize_patch(self, **kwargs: Any) -> PatchProposal:
+        prop = await super().synthesize_patch(**kwargs)
+        prop.css_patch = f"/* patch-{self.synthesize_calls} */ button:focus-visible {{ outline: 3px solid blue; }}"
+        return prop
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_phase3_repair_pass2_recovers_once():
+    sink = FakeSink()
+    browser = FakeBrowserSession()
+    driver = FakeBrowserDriver(browser)
+    engine = _RepairTestEngine(complete_on_call=3)  # Before=blocked(1), Verify1=blocked(2), Verify2=completed(3)
+    sem = asyncio.Semaphore(1)
+
+    ctrl = WayfinderSessionController(session_id="t4", sink=sink, driver=driver, engine=engine, semaphore=sem)
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Place order", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    assert ctrl._run_task is not None
+    await ctrl._run_task
+    await ctrl.close()
+
+    assert engine.synthesize_calls == 2
+    assert "Verification Pass 1 remained 'blocked'" in (engine.retry_errors_seen[1] or "")
+    complete_ev = [e for e in sink.events if e.get("type") == "run_complete"][0]["summary"]
+    assert complete_ev["before_status"] == "blocked"
+    assert complete_ev["after_status"] == "completed"
+    assert complete_ev["repair_attempts"] == 1
+    assert not sem.locked()
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_repair_pass2_never_loops_infinitely():
+    sink = FakeSink()
+    browser = FakeBrowserSession()
+    driver = FakeBrowserDriver(browser)
+    engine = _RepairTestEngine(complete_on_call=999)  # Always blocked
+    sem = asyncio.Semaphore(1)
+
+    ctrl = WayfinderSessionController(session_id="t5", sink=sink, driver=driver, engine=engine, semaphore=sem)
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Place order", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    assert ctrl._run_task is not None
+    await ctrl._run_task
+    await ctrl.close()
+
+    assert engine.synthesize_calls == 2  # Strictly 1 initial + 1 repair retry
+    complete_ev = [e for e in sink.events if e.get("type") == "run_complete"][0]["summary"]
+    assert complete_ev["after_status"] == "blocked"
+    assert complete_ev["repair_attempts"] == 1
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_repair_pass2_rejected_keeps_patch1():
+    class _FailSecondInject(FakeBrowserSession):
+        async def inject_patch(self, css_patch: str, js_patch: str):
+            self.inject_calls += 1
+            if "patch-2" in css_patch:
+                return False, "Blocked by patch safety guard: forbidden sink", []
+            self.patched = True
+            return True, "OK", []
+
+    sink = FakeSink()
+    browser = _FailSecondInject()
+    driver = FakeBrowserDriver(browser)
+    engine = _RepairTestEngine(complete_on_call=999)
+    sem = asyncio.Semaphore(1)
+
+    ctrl = WayfinderSessionController(session_id="t6", sink=sink, driver=driver, engine=engine, semaphore=sem)
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Place order", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    assert ctrl._run_task is not None
+    await ctrl._run_task
+    await ctrl.close()
+
+    assert engine.synthesize_calls == 2
+    assert browser.patched is True  # Patch 1 remained active cleanly!
+    assert ctrl._patch is not None and "patch-1" in ctrl._patch.css_patch
+

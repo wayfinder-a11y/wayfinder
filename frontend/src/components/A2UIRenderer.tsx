@@ -204,6 +204,9 @@ export function A2UIRenderer({
                         </span>
                       </>
                     )}
+                    {p.repairAttempts > 0 && (
+                      <> · Auto-repaired (Pass {p.repairAttempts + 1})</>
+                    )}
                   </p>
 
                   {Array.isArray(p.wcagCriteriaFixed) && p.wcagCriteriaFixed.length > 0 && (
