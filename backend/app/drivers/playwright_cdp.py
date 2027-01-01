@@ -440,13 +440,13 @@ DOM_PROBE_SCRIPT = r"""
   if (headings.length > 0) {
     const hasH1 = headings.some((h) => headingLevel(h) === 1);
     if (!hasH1) {
-      addIssue(headings[0], "heading_hierarchy", `Page has ${headings.length} heading(s) starting at <${headings[0].tagName.toLowerCase()}> (level ${headingLevel(headings[0])}) but no visible <h1> (WCAG 1.3.1 / 2.4.6).`);
+      addIssue(headings[0], "heading_hierarchy", `Page has ${headings.length} heading(s) starting at <${headings[0].tagName.toLowerCase()}> (level ${headingLevel(headings[0])}) but no visible <h1> (WCAG 1.3.1 / 2.4.6).`, { heading_level: 1 });
     }
     let prevLvl = 0;
     for (const h of headings) {
       const lvl = headingLevel(h);
       if (prevLvl > 0 && lvl > prevLvl + 1) {
-        addIssue(h, "heading_hierarchy", `Heading jumps from level ${prevLvl} directly to level ${lvl} (${selectorFor(h)}) (WCAG 1.3.1 / 2.4.6).`);
+        addIssue(h, "heading_hierarchy", `Heading jumps from level ${prevLvl} directly to level ${lvl} (${selectorFor(h)}) (WCAG 1.3.1 / 2.4.6).`, { heading_level: prevLvl + 1 });
       }
       prevLvl = lvl;
     }

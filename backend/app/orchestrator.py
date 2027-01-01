@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import logging
 from collections import Counter
 import time
@@ -65,6 +66,21 @@ def leave_flashing_page(rate: float) -> AgentAction:
         monologue=f"This page flashes {rate:g} times in one second. I must look away and close it now.",
         summary="Left the page: dangerous flashes",
     )
+
+
+def measured_repairs(probe: DOMProbeFacts) -> tuple[str, str]:
+    """CSS and JS for findings that have one measured answer: text color, hidden name, and heading level."""
+    css = [f"{i.selector} {{ color: {i.readable_color} !important; }}" for i in probe.issues if i.kind == "low_contrast" and i.readable_color]
+    if css:
+        css.insert(0, "/* Measured after the repair: nearest readable text colors (WCAG 1.4.3) */")
+    js = []
+    for issue in probe.issues:
+        found = f"document.querySelectorAll({json.dumps(issue.selector)}).forEach((el) => {{"
+        if issue.kind == "label_in_name":
+            js.append(f'{found} el.removeAttribute("aria-label"); el.removeAttribute("aria-labelledby"); }}); // the visible text is the name (WCAG 2.5.3)')
+        elif issue.kind == "heading_hierarchy" and issue.heading_level:
+            js.append(f'{found} el.setAttribute("aria-level", "{issue.heading_level}"); }}); // no gap in the heading levels (WCAG 1.3.1)')
+    return "\n".join(dict.fromkeys(css)), "\n".join(dict.fromkeys(js))
 
 
 def describe_run_error(exc: Exception) -> str:
@@ -1109,15 +1125,15 @@ class WayfinderSessionController:
             await self._set_phase(PhaseId.IDLE, "Error occurred.")
 
     async def _apply_and_probe(self, browser: BrowserSession, patch: PatchProposal) -> tuple[bool, DOMProbeFacts]:
-        """Apply the patch to the fresh page and measure it. Set a readable color on each text that the patch left faint."""
+        """Apply the patch to the fresh page and measure it. Repair what the patch missed and the probe can solve."""
         ok, _, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
         probe = await browser.probe_dom()
-        colors = {i.selector: i.readable_color for i in probe.issues if i.kind == "low_contrast" and i.readable_color}
-        if ok and colors:
-            rules = "\n".join(f"{selector} {{ color: {color} !important; }}" for selector, color in colors.items())
-            css = f"{patch.css_patch}\n\n/* Measured after the repair: nearest readable text colors (WCAG 1.4.3) */\n{rules}"
-            if (await browser.inject_patch(css, patch.js_patch))[0]:
-                patch.css_patch = css
+        extra_css, extra_js = measured_repairs(probe)
+        if ok and (extra_css or extra_js):
+            css = f"{patch.css_patch}\n\n{extra_css}" if extra_css else patch.css_patch
+            js = f"{patch.js_patch}\n\n{extra_js}" if extra_js else patch.js_patch
+            if (await browser.inject_patch(css, js))[0]:
+                patch.css_patch, patch.js_patch = css, js
                 probe = await browser.probe_dom()
             else:
                 ok, _, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)

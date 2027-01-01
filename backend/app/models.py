@@ -100,6 +100,7 @@ class DOMProbeIssue(BaseModel):
     rect: Rect | None = None
     text: str = ""
     flash_rate: float = 0  # flash_hazard only: flashes in one second
+    heading_level: int = 0  # heading_hierarchy only: the level that closes the gap
     readable_color: str = ""  # low_contrast only: the nearest text color that passes WCAG 1.4.3
 
 
