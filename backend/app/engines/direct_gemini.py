@@ -754,7 +754,7 @@ class DirectGeminiEngine:
             slip = f" [SLIP: {s.target_slip}]" if s.target_slip else ""
             trace_lines.append(f"Step {s.step_number} ({s.action_summary}): {s.monologue}{slip}{dec}")
 
-        issues_json = json.dumps([i.model_dump() for i in probe.issues], indent=2)
+        issues_json = json.dumps([i.model_dump(exclude={"wf_id", "rect"}) for i in probe.issues], indent=1)
         kb_block = ""
         if probe.keyboard_audit:
             ka = probe.keyboard_audit
@@ -796,6 +796,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
 2. JS (`js_patch`):
    - MUST be completely IDEMPOTENT (safe if called repeatedly by a MutationObserver!). Guard every `addEventListener` using `if (!el.dataset.wfBound) {{ el.dataset.wfBound = "1"; ... }}`.
    - SAFETY: NEVER use `.innerHTML =`, `.outerHTML =`, `document.write()`, `eval()`, `new Function()`, `fetch()`, `window.location`, `document.cookie`, `new Image()`, `import()`, `insertAdjacentHTML`, bracket access such as `window["x"]`, or any change to `src`, `action`, or `on*` attributes. NEVER create `<script>`, `<iframe>`, `<link>`, or `<form>` elements, and never load an external URL in CSS. The patch is rejected if it contains one of these, also inside a comment — always use safe DOM APIs (`textContent`, `createElement`, `setAttribute`, `appendChild`, `insertBefore`).
+   - Copy the selectors from the findings: they also work after a reload. Never use `data-wf-id`. When a selector has `:nth-of-type`, never insert a new element of the same tag before that element.
    - NEVER break existing `onclick` handlers — invoke `el.click()` on `Enter` (`keydown`) and `Space` (`keyup`, with `e.preventDefault()` on `keydown`) for custom clickable `<div>`/`<span>` buttons/toggles/menu items! SVG elements have no `click()` method: for an icon, call `el.dispatchEvent(new MouseEvent("click", {{ bubbles: true }}))`.
    - For modal overlays: set `role="dialog"`, `aria-modal="true"`, make close icon focusable (`role="button"`, `tabindex="0"`, and an `aria-label` that says what it closes; an `<svg>` icon that acts as a button needs the same), bind `Escape` key to close it, and move initial focus into the dialog if visible (only once via `dataset.wfFocused`).
    - For positive `tabindex` / focus traps: set `tabindex="0"` or remove positive `tabindex`, neutralize any keydown focus trap by replacing or intercepting in capture phase (`addEventListener("keydown", ..., true)`), and make sure that no banner blocks the Tab flow!

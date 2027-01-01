@@ -62,4 +62,28 @@ async def test_probe_finds_the_barriers_on_the_held_out_page():
         result = await page.evaluate(DOM_PROBE_SCRIPT)
         await browser.close()
     kinds = {i["kind"] for i in result["issues"]}
+    clickable = {i["text"] for i in result["issues"] if i["kind"] == "non_semantic_clickable"}
+    assert "Reserve room" in clickable  # six similar room buttons must not push the submit button off the list
     assert {"non_semantic_clickable", "unlabeled_control", "tiny_target", "low_contrast", "heading_hierarchy"} <= kinds
+
+
+@pytest.mark.asyncio
+async def test_selectors_find_the_same_element_after_a_reload():
+    url = (ROOT / "backend" / "tests" / "fixtures" / "heldout_library.html").as_uri()
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await browser.new_page(viewport={"width": 1280, "height": 800})
+        await page.goto(url)
+        first = await page.evaluate(DOM_PROBE_SCRIPT)
+        await page.reload()
+        again = await page.evaluate(
+            """(issues) => issues.map((i) => {
+                const all = document.querySelectorAll(i.selector);
+                return [i.selector, all.length, all[0]?.tagName.toLowerCase() === i.tag];
+            })""",
+            first["issues"],
+        )
+        await browser.close()
+    assert len(again) > 10
+    assert [row for row in again if row[1:] != [1, True]] == []
+    assert "data-wf-id" not in first["compact_html"]

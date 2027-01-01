@@ -118,6 +118,34 @@ def validate_and_resolve_url(raw_url: str) -> str:
     return url
 
 
+# Selector that still finds the element after a reload, so that patches and source diffs can use it
+STABLE_SELECTOR_JS = r"""
+  function selectorFor(el) {
+    if (!el || el.nodeType !== 1) return "";
+    const unique = (sel) => document.querySelectorAll(sel).length === 1;
+    const ownName = (node) => {
+      if (node.id) return `#${CSS.escape(node.id)}`;
+      for (const cls of node.classList) {
+        if (/^(wf-|is-|has-|js-)|^(active|open|selected|current|hover|focus|disabled|hidden|show|on)$/.test(cls)) continue;
+        if (unique(`.${CSS.escape(cls)}`)) return `.${CSS.escape(cls)}`;
+      }
+      return "";
+    };
+    // Walk up to the nearest element with its own name, and describe the path down by position
+    const path = [];
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      const name = ownName(node);
+      if (name) return [name, ...path].join(" > ");
+      const tag = node.tagName.toLowerCase();
+      if (!node.parentElement || tag === "body") return [tag, ...path].join(" > ");
+      const same = Array.from(node.parentElement.children).filter((c) => c.tagName === node.tagName);
+      path.unshift(same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(node) + 1})` : tag);
+    }
+    return path.join(" > ");
+  }
+"""
+
+
 DOM_PROBE_SCRIPT = r"""
 () => {
   const vw = window.innerWidth || 1280;
@@ -211,20 +239,7 @@ DOM_PROBE_SCRIPT = r"""
     return txt.slice(0, 80);
   }
 
-  function selectorFor(el) {
-    if (!el || el.nodeType !== 1) return "";
-    if (el.id) return `#${CSS.escape(el.id)}`;
-    // Prefer a class that exists in the page source: patches and source diffs can use it after a reload
-    for (const cls of el.classList) {
-      if (/^(wf-|is-|has-|js-)|^(active|open|selected|current|hover|focus|disabled|hidden|show|on)$/.test(cls)) continue;
-      const sel = `.${CSS.escape(cls)}`;
-      if (document.querySelectorAll(sel).length === 1) return sel;
-    }
-    const wf = el.getAttribute("data-wf-id");
-    if (wf) return `[data-wf-id="${wf}"]`;
-    return el.tagName.toLowerCase();
-  }
-
+/*STABLE_SELECTOR*/
   function toRect(r) {
     return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
   }
@@ -239,9 +254,8 @@ DOM_PROBE_SCRIPT = r"""
     .slice(0, 4000)
     .filter((el) => el.matches(CONTROLS) || looksClickable(el))
     .slice(0, 320);
-  const issues = [];
+  const found = [];
   const seenIssueKeys = new Set();
-  const kindCounts = Object.create(null);
   const MAX_ISSUES = 45;
   const MAX_PER_KIND = 8;
 
@@ -252,12 +266,10 @@ DOM_PROBE_SCRIPT = r"""
     }
     const wfId = target.getAttribute("data-wf-id");
     const key = `${wfId}:${kind}`;
-    if (seenIssueKeys.has(key) || issues.length >= MAX_ISSUES) return;
-    if ((kindCounts[kind] || 0) >= MAX_PER_KIND) return;
+    if (seenIssueKeys.has(key) || found.length >= 400) return;
     seenIssueKeys.add(key);
-    kindCounts[kind] = (kindCounts[kind] || 0) + 1;
     const r = target.getBoundingClientRect();
-    issues.push({
+    found.push({
       wf_id: wfId,
       selector: selectorFor(target),
       tag: target.tagName.toLowerCase(),
@@ -265,7 +277,31 @@ DOM_PROBE_SCRIPT = r"""
       detail,
       rect: toRect(r),
       text: (target.innerText || target.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 60),
+      look: `${kind}|${target.tagName}|${target.getAttribute("class") || target.id}`,
     });
+  }
+
+  // Keep the list short, but never let repeated items (30 calendar cells) hide a different one (the submit button)
+  function selectIssues() {
+    const lookCounts = new Map();
+    for (const issue of found) {
+      issue.nth = (lookCounts.get(issue.look) || 0) + 1;
+      lookCounts.set(issue.look, issue.nth);
+    }
+    const kindCounts = Object.create(null);
+    const kept = new Set();
+    for (const issue of [...found].sort((a, b) => a.nth - b.nth)) {
+      if (kept.size >= MAX_ISSUES) break;
+      if ((kindCounts[issue.kind] || 0) >= MAX_PER_KIND) continue;
+      kindCounts[issue.kind] = (kindCounts[issue.kind] || 0) + 1;
+      kept.add(issue);
+    }
+    return found
+      .filter((issue) => kept.has(issue))
+      .map(({ look, nth, ...issue }) => {
+        const total = lookCounts.get(look);
+        return nth === 1 && total > 1 ? { ...issue, detail: `${issue.detail} The page has ${total} elements like this.` } : issue;
+      });
   }
 
   for (const el of all) {
@@ -706,6 +742,7 @@ DOM_PROBE_SCRIPT = r"""
   // Compact DOM snapshot for Auto-Healer (strip script/svg bloat while keeping data-wf-id structure lean)
   const clone = document.documentElement.cloneNode(true);
   clone.querySelectorAll("script, noscript").forEach((s) => s.remove());
+  clone.querySelectorAll("[data-wf-id]").forEach((n) => n.removeAttribute("data-wf-id"));
   clone.querySelectorAll("svg").forEach((svg) => {
     svg.querySelectorAll("path").forEach((p) => {
       if ((p.getAttribute("d") || "").length > 60) p.setAttribute("d", "...");
@@ -733,12 +770,12 @@ DOM_PROBE_SCRIPT = r"""
     focus_outline_visible: focusOutlineVisible,
     compact_html: compactHtml,
     visible_text_excerpt: bodyText.slice(0, 1600),
-    issues,
+    issues: selectIssues(),
     is_bot_challenge: isBot,
     bot_challenge_reason: botReason,
   };
 }
-"""
+""".replace("/*STABLE_SELECTOR*/", STABLE_SELECTOR_JS)
 
 
 class PlaywrightCDPSession:
@@ -1043,13 +1080,15 @@ class PlaywrightCDPSession:
 
         # Gather visible custom clickable controls that should be keyboard-reachable
         candidates = await self._page.evaluate(
-            """() => {
+            "() => {" + STABLE_SELECTOR_JS + """
               const vw = window.innerWidth || 1280;
               const vh = window.innerHeight || 800;
               const out = [];
               const els = Array.from(document.querySelectorAll(
-                "button, a[href], input, select, textarea, [onclick], [role='button'], [role='switch'], [role='menuitem'], .x-btn, .pay-btn, .toggle, .menu-trigger, .menu-item"
-              )).slice(0, 120);
+                "button, a[href], input, select, textarea, [onclick], [role='button'], [role='switch'], [role='menuitem']"
+              )).concat(Array.from(document.querySelectorAll("body *")).slice(0, 4000).filter((el) =>
+                getComputedStyle(el).cursor === "pointer" && getComputedStyle(el.parentElement).cursor !== "pointer" && !el.closest("a, button, label")
+              )).filter((el, i, list) => list.indexOf(el) === i).slice(0, 120);
               let idx = 1;
               for (const el of els) {
                 const st = getComputedStyle(el);
@@ -1058,7 +1097,7 @@ class PlaywrightCDPSession:
                 if (r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.right <= 0 || r.top >= vh || r.left >= vw) continue;
                 if (el.disabled) continue;
                 if (!el.getAttribute("data-wf-id")) el.setAttribute("data-wf-id", `wf-kb-${idx++}`);
-                const sel = el.id ? `#${CSS.escape(el.id)}` : `[data-wf-id="${el.getAttribute("data-wf-id")}"]`;
+                const sel = selectorFor(el);
                 const tag = el.tagName.toLowerCase();
                 const isNative = ["a", "button", "input", "select", "textarea"].includes(tag);
                 const hasPointer = el.hasAttribute("onclick") || typeof el.onclick === "function" || st.cursor === "pointer";
@@ -1092,13 +1131,13 @@ class PlaywrightCDPSession:
             await self._page.keyboard.press("Tab")
             await asyncio.sleep(0.025)
             info = await self._page.evaluate(
-                """() => {
+                "() => {" + STABLE_SELECTOR_JS + """
                   const el = document.activeElement;
                   if (!el || el === document.body || el === document.documentElement) {
                     return { isBody: true, selector: "body", visibleFocus: true, borderColor: "", backgroundColor: "" };
                   }
                   if (!el.getAttribute("data-wf-id")) el.setAttribute("data-wf-id", `wf-kb-a-${Math.random().toString(36).slice(2,7)}`);
-                  const sel = el.id ? `#${CSS.escape(el.id)}` : `[data-wf-id="${el.getAttribute("data-wf-id")}"]`;
+                  const sel = selectorFor(el);
                   const st = getComputedStyle(el);
                   const hasOutline = st.outlineStyle !== "none" && parseFloat(st.outlineWidth || "0") > 0;
                   const hasShadow = st.boxShadow && st.boxShadow !== "none";
