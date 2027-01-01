@@ -783,6 +783,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap; /* a second row, not a cut button */
   gap: 8px;
   min-height: 36px;
   flex-shrink: 0;
@@ -2914,6 +2915,9 @@ dialog.auth-modal {
   }
   .segmented-toggle {
     max-width: 100%;
+  }
+  .theater-controls .mobile-perspective-toggle {
+    flex: 1 0 100%; /* the Compare button goes to the next row */
   }
   .segmented-toggle button {
     padding: 0 9px;

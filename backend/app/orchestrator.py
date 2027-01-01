@@ -776,7 +776,7 @@ class WayfinderSessionController:
             before_total = len(initial_probe.issues)
             await self._emit_progress(
                 stage="experience",
-                substep=f"Initial DOM scan found {before_total} flag(s)",
+                substep=f"The scan found {before_total} findings",
                 percent=12,
                 started_at=t_start,
                 before_issues=before_total,
@@ -803,11 +803,11 @@ class WayfinderSessionController:
             if payload.auto_heal and (before_status != "completed" or len(last_probe.issues) > 0):
                 await self._set_phase(
                     PhaseId.HEAL,
-                    f"Diagnosing {len(last_probe.issues)} DOM finding{'s' if len(last_probe.issues) != 1 else ''} & testing live Tab order…",
+                    f"Diagnosing {len(last_probe.issues)} finding{'s' if len(last_probe.issues) != 1 else ''} and testing the Tab key…",
                 )
                 await self._emit_progress(
                     stage="heal",
-                    substep="Running live keyboard Tab-order audit…",
+                    substep="Testing the page with the Tab key…",
                     percent=42,
                     started_at=t_start,
                     before_issues=before_total,
@@ -857,7 +857,7 @@ class WayfinderSessionController:
 
                 await self._emit_progress(
                     stage="heal",
-                    substep="Gemini 4 Neon synthesizing surgical patch…",
+                    substep="Gemini 4 Neon writes the repair…",
                     percent=52,
                     started_at=t_start,
                     before_issues=before_total,
@@ -879,11 +879,11 @@ class WayfinderSessionController:
 
                 await self._set_phase(
                     PhaseId.HEAL,
-                    "Injecting live CSS + ARIA patch & running 50ms JS zero-error self-check…",
+                    "Checking the patch and adding it to the live page…",
                 )
                 await self._emit_progress(
                     stage="heal",
-                    substep="Safety check & live patch injection…",
+                    substep="Checking the patch and adding it to the live page…",
                     percent=66,
                     started_at=t_start,
                     before_issues=before_total,
@@ -908,10 +908,10 @@ class WayfinderSessionController:
                 self._patch = patch
                 self._patch_enabled = True
 
-                await self._set_phase(PhaseId.HEAL, "Capturing Before / After Wipe frames & surgery callouts…")
+                await self._set_phase(PhaseId.HEAL, "Saving the page before and after the repair…")
                 await self._emit_progress(
                     stage="heal",
-                    substep="Capturing Before/After proof & callouts…",
+                    substep="Saving the page before and after the repair…",
                     percent=72,
                     started_at=t_start,
                     before_issues=before_total,
@@ -965,13 +965,13 @@ class WayfinderSessionController:
                     return
 
                 # --- PHASE 3: CLOSED-LOOP VERIFICATION ---
-                await self._set_phase(PhaseId.VERIFY, "Reloading fresh page with patch injected and re-running persona…")
+                await self._set_phase(PhaseId.VERIFY, "The page is repaired. The same user now tries the task again…")
                 self._focus_trail = []
                 await browser.navigate(payload.target_url)
                 self._patch_enabled, after_initial_probe = await self._apply_and_probe(browser, patch)
                 await self._emit_progress(
                     stage="verify",
-                    substep=f"Re-checking patched page ({before_total} → {len(after_initial_probe.issues)} DOM flags)…",
+                    substep=f"Checking the repaired page ({before_total} → {len(after_initial_probe.issues)} findings)…",
                     percent=76,
                     started_at=t_start,
                     before_issues=before_total,
@@ -1007,11 +1007,11 @@ class WayfinderSessionController:
                     )
                     await self._set_phase(
                         PhaseId.HEAL,
-                        f"Repair Pass 2/2: fixing remaining barriers ({len(remaining_by_key)} DOM flags)…",
+                        f"Repair Pass 2/2: fixing remaining barriers ({len(remaining_by_key)} findings)…",
                     )
                     await self._emit_progress(
                         stage="heal",
-                        substep=f"Repair Pass 2/2 ({len(remaining_by_key)} remaining flags)…",
+                        substep=f"Repair Pass 2/2 ({len(remaining_by_key)} findings)…",
                         percent=84,
                         started_at=t_start,
                         before_issues=before_total,
@@ -1105,7 +1105,7 @@ class WayfinderSessionController:
             )
             await self._emit_progress(
                 stage="complete",
-                substep=f"Complete · {before_count} → {after_count} DOM flags",
+                substep=f"Complete · {before_count} → {after_count} findings",
                 percent=100,
                 started_at=t_start,
                 before_issues=before_count,
@@ -1163,7 +1163,7 @@ class WayfinderSessionController:
                 await self._sink.send_json({"type": "overlay", "overlay": overlay.model_dump()})
                 await self._emit_progress(
                     stage="heal",
-                    substep=f"Gemini 4 Neon writes the repair. One of {len(probe.issues)} findings: {name.lower()}",
+                    substep=f"Gemini 4 Neon writes the repair. Found: {name.lower()}",
                     percent=min(65, 52 + shown),
                     started_at=started_at,
                     before_issues=before_issues,

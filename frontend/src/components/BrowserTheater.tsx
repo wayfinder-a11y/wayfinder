@@ -49,7 +49,7 @@ interface BrowserTheaterProps {
 
 const PHASE_ORDER: { id: PhaseId; num: string; label: string }[] = [
   { id: "experience", num: "1", label: "Experience" },
-  { id: "heal", num: "2", label: "Heal DOM" },
+  { id: "heal", num: "2", label: "Repair" },
   { id: "verify", num: "3", label: "Verify Fix" },
 ];
 
@@ -110,6 +110,8 @@ export function BrowserTheater({
   const [mouseLocal, setMouseLocal] = useState<{ x: number; y: number; bx: number; by: number; w: number; h: number } | null>(null);
   const [tremorOffset, setTremorOffset] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
 
+  // The last "before" words do not describe the repaired page.
+  const stepCaption = phase === "verify" && caption?.phase === "before" ? null : caption;
   const hasWipe = Boolean(beforeWipeSrc && afterWipeSrc);
   const displayFrame = scrubStep?.frameSrc || frameSrc;
   const displayOverlay = scrubStep ? scrubStep.overlay : overlay;
@@ -316,7 +318,12 @@ export function BrowserTheater({
         {studioMode === "feel" ? (
           <span className="status-chip cobalt mobile-hide">
             <Eye size={12} aria-hidden="true" />
-            EMPATHY LAB
+            TRY THE LENS
+          </span>
+        ) : phase === "complete" ? (
+          <span className="status-chip success">
+            <CheckCircle2 size={12} aria-hidden="true" />
+            AUDIT FINISHED
           </span>
         ) : (
           <ol className="phase-stepper" aria-label="Audit progress">
@@ -461,7 +468,7 @@ export function BrowserTheater({
               <div className="bezel-left">
                 <span className="live-rec-dot" aria-hidden="true" />
                 <span className="mono bezel-status">
-                  {scrubStep ? "TIMELINE FRAME" : isPortraitMobile ? `MOBILE ${vw}×${vh}` : studioMode === "feel" ? "FEEL LIVE" : "LIVE CDP"}
+                  {scrubStep ? "TIMELINE FRAME" : isPortraitMobile ? `MOBILE ${vw}×${vh}` : studioMode === "feel" ? "LIVE PAGE" : "LIVE AUDIT"}
                 </span>
                 <span className="bezel-sep" aria-hidden="true">·</span>
                 <span className="bezel-lens">
@@ -550,8 +557,8 @@ export function BrowserTheater({
                       <MoveHorizontal size={14} aria-hidden="true" />
                     </button>
                   </div>
-                  <span className="wipe-label left">BEFORE PATCH</span>
-                  <span className="wipe-label right">AFTER LIVE SURGERY</span>
+                  <span className="wipe-label left">BEFORE</span>
+                  <span className="wipe-label right">AFTER THE REPAIR</span>
                   <label htmlFor="wipe-slider" className="visually-hidden">
                     Compare Before and After patch slider
                   </label>
@@ -949,19 +956,19 @@ export function BrowserTheater({
           <div className="caption-meta">
             <span>
               {phase === "heal"
-                ? "GEMINI 4 NEON · LIVE SURGERY"
-                : caption
-                  ? `${caption.phase.toUpperCase()} · ${caption.actionSummary}`
+                ? "GEMINI 4 NEON · REPAIR"
+                : stepCaption
+                  ? `${stepCaption.phase.toUpperCase()} · ${stepCaption.actionSummary}`
                   : studioMode === "feel"
-                    ? `FEEL MODE · ${PERSONA_SHORT[persona].toUpperCase()}`
-                    : phase.toUpperCase()}
+                    ? `YOUR TURN · ${PERSONA_SHORT[persona].toUpperCase()}`
+                    : phase === "verify" ? "AFTER" : phase.toUpperCase()}
             </span>
             {studioMode === "audit" && progress && (
               <span className="progress-meta mono">
                 {progress.percent}% · {(progress.elapsed_ms / 1000).toFixed(1)}s
                 {progress.repair_attempt ? " · Pass 2" : ""}
                 {typeof progress.before_issues === "number"
-                  ? ` · ${progress.before_issues}${typeof progress.after_issues === "number" ? `→${progress.after_issues}` : ""} flags`
+                  ? ` · ${progress.before_issues}${typeof progress.after_issues === "number" ? `→${progress.after_issues}` : ""} findings`
                   : ""}
               </span>
             )}
@@ -972,14 +979,14 @@ export function BrowserTheater({
                 <Wrench size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} aria-hidden="true" />
                 {progress?.substep || phaseMessage}
               </>
-            ) : caption ? (
-              `“${caption.text}”`
+            ) : stepCaption ? (
+              `“${stepCaption.text}”`
             ) : (
               phaseMessage
             )}
           </p>
-          {(caption?.targetSlip || previewSlipMessage) && (
-            <p className="caption-slip">⚠ {caption?.targetSlip || previewSlipMessage}</p>
+          {(stepCaption?.targetSlip || previewSlipMessage) && (
+            <p className="caption-slip">⚠ {stepCaption?.targetSlip || previewSlipMessage}</p>
           )}
         </div>
 

@@ -76,9 +76,9 @@ export function A2UIRenderer({
   const barrierCount = components.filter((c) => c.component === "BarrierDiagnosisCard").length;
 
   return (
-    <aside className="inspector-column" aria-label="A2UI Agent Inspector">
+    <aside className="inspector-column" aria-label="Audit details">
       <div className="inspector-header">
-        <h2>{components.length === 0 ? "Empathy Guide" : "Agent Inspector"}</h2>
+        <h2>{components.length === 0 ? "About this lens" : "What happened"}</h2>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {onQuickScan && (
             <button
@@ -92,7 +92,7 @@ export function A2UIRenderer({
               Quick Scan
             </button>
           )}
-          <span className="a2ui-badge">{components.length === 0 ? "FEEL LAB" : "A2UI CATALOG"}</span>
+          <span className="a2ui-badge">{components.length === 0 ? "TRY IT" : "AUDIT"}</span>
         </div>
       </div>
 
@@ -136,7 +136,7 @@ export function A2UIRenderer({
                 </span>
                 {previewIssuesCount !== null && (
                   <span className={`status-chip ${previewIssuesCount > 0 ? "danger" : "success"}`}>
-                    {previewIssuesCount} DOM flags
+                    {previewIssuesCount} findings
                   </span>
                 )}
               </div>
@@ -180,7 +180,7 @@ export function A2UIRenderer({
                     disabled={isRunning}
                     onClick={onQuickScan}
                   >
-                    <span>Quick WCAG 2.2 Scan (0 AI)</span>
+                    <span>Quick Scan without AI</span>
                   </button>
                 )}
               </div>
@@ -209,7 +209,7 @@ export function A2UIRenderer({
                     </span>
                   </div>
                   <h3 className="card-title">
-                    {total === 0 ? "No deterministic barriers found" : `${total} deterministic WCAG 2.2 flags`}
+                    {total === 0 ? "No findings" : `${total} WCAG 2.2 findings`}
                   </h3>
                   <div className="decision-row" aria-label="Issues by WCAG conformance level">
                     <span className={`status-chip ${(byLevel.A ?? 0) > 0 ? "danger" : "success"}`}>
@@ -251,7 +251,7 @@ export function A2UIRenderer({
                   <div className="card-top-row">
                     <span className={`status-chip ${healed ? "success" : "amber"}`}>
                       {healed ? <CheckCircle2 size={13} aria-hidden="true" /> : <AlertTriangle size={13} aria-hidden="true" />}
-                      {healed ? "CLOSED-LOOP VERIFIED" : "VERIFICATION RESULT"}
+                      {healed ? "REPAIR WORKS" : "REPAIR RESULT"}
                     </span>
                     <span className="mono" style={{ fontSize: 11 }}>
                       {p.totalDurationS}s total
@@ -260,25 +260,25 @@ export function A2UIRenderer({
 
                   <div className="proof-grid">
                     <div className="proof-metric">
-                      <span className="label">Before Patch</span>
+                      <span className="label">Before the repair</span>
                       <span className="val" style={{ color: p.beforeStatus === "blocked" ? "var(--accent-danger)" : undefined }}>
-                        {p.beforeStatus === "blocked" ? "✕ Blocked" : "✓ Passed"} ({p.beforeSteps} steps)
+                        {p.beforeStatus === "blocked" ? "✕ Blocked" : "✓ Passed"} ({p.beforeSteps} step{p.beforeSteps === 1 ? "" : "s"})
                       </span>
                     </div>
                     <div className="proof-metric">
-                      <span className="label">After Live Heal</span>
+                      <span className="label">After the repair</span>
                       <span className="val" style={{ color: p.afterStatus === "completed" ? "var(--accent-emerald)" : "var(--accent-danger)" }}>
-                        {p.afterStatus === "completed" ? "✓ Completed" : p.afterStatus} ({p.afterSteps} steps)
+                        {p.afterStatus === "completed" ? "✓ Completed" : p.afterStatus} ({p.afterSteps} step{p.afterSteps === 1 ? "" : "s"})
                       </span>
                     </div>
                   </div>
 
                   <p className="card-body">
-                    Fixed <strong>{p.barriersFixed}</strong> barrier{p.barriersFixed === 1 ? "" : "s"} · Decision 2 goal
-                    confidence: <span className="mono">{p.beforeGoalConfidence}% → {p.afterGoalConfidence}%</span>
+                    Fixed <strong>{p.barriersFixed}</strong> barrier{p.barriersFixed === 1 ? "" : "s"} · Goal reached
+                    (Gemini Decision 2): <span className="mono">{p.beforeGoalConfidence}% → {p.afterGoalConfidence}%</span>
                     {typeof p.beforeIssuesCount === "number" && p.beforeIssuesCount > 0 && (
                       <>
-                        {" "}· DOM checks:{" "}
+                        {" "}· Findings:{" "}
                         <span className="mono">
                           {p.beforeIssuesCount} → {p.afterIssuesCount}
                           {p.resolvedIssuesCount > 0 ? ` (−${p.resolvedIssuesCount})` : ""}

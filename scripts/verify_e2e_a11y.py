@@ -276,7 +276,7 @@ async def main() -> int:
                     await page.wait_for_timeout(800)
                     qs_btn = page.get_by_role("button", name="Quick Scan").first
                     await qs_btn.click()
-                    await page.wait_for_selector("text=deterministic WCAG 2.2 flags", timeout=12000)
+                    await page.wait_for_selector("text=WCAG 2.2 findings", timeout=12000)
                     card_txt = await page.locator("aside.inspector-column").inner_text()
                     assert "Level A:" in card_txt and "Level AA:" in card_txt and "Level AAA:" in card_txt, card_txt[:200]
                     await page.add_script_tag(content=axe_source)

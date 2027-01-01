@@ -237,7 +237,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setGoalSuggestion(null);
             setProgress(null);
             setPreviewIssuesCount(typeof msg.issues_count === "number" ? msg.issues_count : null);
-            setPhaseMessage(`Live Empathy Lab ready — try interacting with ${msg.title || "the page"} directly!`);
+            setPhaseMessage(`${msg.title || "The page"} is ready. Try to use it.`);
             break;
           case "preview_idle":
             setPhaseMessage(msg.message || "Preview paused to save Chromium capacity — click Reload to resume.");
