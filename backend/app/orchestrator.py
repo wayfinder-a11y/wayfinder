@@ -1191,6 +1191,7 @@ class WayfinderSessionController:
                     viewport_width=vw,
                     viewport_height=vh,
                     color_mode=payload.color_mode,
+                    vision_field=payload.vision_field,
                 )
 
             next_kwargs: dict[str, Any] = dict(
@@ -1209,6 +1210,8 @@ class WayfinderSessionController:
             if payload.device != "desktop" or secret_names:
                 next_kwargs["device"] = payload.device
                 next_kwargs["secret_names"] = secret_names
+            if payload.persona == PersonaId.TUNNEL_VISION and payload.vision_field == "central":
+                next_kwargs["vision_field"] = payload.vision_field
             flash_areas = probe.flash_areas()
             if payload.persona == PersonaId.PHOTOSENSITIVE_EPILEPSY and flash_areas:
                 action = leave_flashing_page(max(f["rate"] for f in flash_areas))

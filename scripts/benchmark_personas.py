@@ -24,6 +24,7 @@ CASES = [
     ("low_vision", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
     ("color_blind", "/demo/civic-portal", "Pick an available January date (like 14 or 15), enter Alex Rivera and alex@example.com, and confirm booking."),
     ("tunnel_vision", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
+    ("tunnel_vision:central", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
     ("motor_tremor", "/demo/civic-portal", "Pick an available January date (like 14 or 15), enter Alex Rivera and alex@example.com, and confirm booking."),
     ("switch_access", "/demo/saas-billing", "Dismiss cookies, open Workspace -> Billing & Plans, enable Auto-Renew, and save changes."),
     ("voice_control", "/demo/saas-billing", "Dismiss cookies, open Workspace -> Billing & Plans, enable Auto-Renew, and save changes."),
@@ -78,7 +79,8 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
                     "payload": {
                         "target_url": url,
                         "goal": goal,
-                        "persona": persona,
+                        "persona": persona.partition(":")[0],
+                        "vision_field": persona.partition(":")[2] or "tunnel",
                         "severity": severity,
                         "enable_tts": False,  # keep benchmark fast & focused on navigation/decision/heal accuracy
                         "max_steps": 6,

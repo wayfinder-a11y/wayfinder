@@ -14,7 +14,8 @@ import {
   SplitSquareHorizontal,
   Wrench,
 } from "lucide-react";
-import type { CaptionState, ColorVisionMode, OverlayTelemetry, PersonaId, PhaseId, ProgressUpdate, StudioMode } from "../types";
+import type { CaptionState, ColorVisionMode, OverlayTelemetry, PersonaId, PhaseId, ProgressUpdate, StudioMode, VisionField } from "../types";
+import { VisionFieldToggle } from "./VisionFieldToggle";
 import { VoiceDock, type VoiceResult } from "./VoiceDock";
 import { colorVisionFilter } from "../utils/colorVision";
 
@@ -26,6 +27,8 @@ interface BrowserTheaterProps {
   severity: number;
   colorMode?: ColorVisionMode;
   onChangeColorMode?: (mode: ColorVisionMode) => void;
+  visionField?: VisionField;
+  onChangeVisionField?: (field: VisionField) => void;
   frameSrc: string | null;
   frameSize: { width: number; height: number };
   overlay: OverlayTelemetry | null;
@@ -73,6 +76,8 @@ export function BrowserTheater({
   severity,
   colorMode = "deuteranopia",
   onChangeColorMode,
+  visionField = "tunnel",
+  onChangeVisionField,
   frameSrc,
   frameSize,
   overlay,
@@ -265,12 +270,14 @@ export function BrowserTheater({
   const isSplit = perspective === "split" && Boolean(frameSrc);
   const showBlindfold = applyLens && (persona === "screen_reader" || persona === "switch_access");
   const flashAreas = displayOverlay?.flash_areas ?? [];
-  const showTunnel = applyLens && persona === "tunnel_vision";
+  const showTunnel = applyLens && persona === "tunnel_vision" && visionField === "tunnel";
+  const showCenterLoss = applyLens && persona === "tunnel_vision" && visionField === "central";
   const showMotorOverlay = persona === "motor_tremor" && Boolean(frameSrc);
   const showLoupe = perspective === "user" && persona === "low_vision" && Boolean(frameSrc) && mouseLocal !== null;
 
   // Radial glaucoma mask radius in SVG browser coordinates (310px mild -> 145px severe)
   const tunnelRadius = Math.round(310 - severity * 165);
+  const centerLossRadius = Math.round((75 + severity * 115) * 1.18); // the soft edge of degrade_for_central_loss
   const tunnelCx = mouseLocal ? mouseLocal.bx : overlay?.cursor_pos?.x ?? vw / 2;
   const tunnelCy = mouseLocal ? mouseLocal.by : overlay?.cursor_pos?.y ?? vh / 2;
   const severityPct = Math.round(severity * 100);
@@ -390,6 +397,10 @@ export function BrowserTheater({
                 <span>Trit</span>
               </button>
             </div>
+          )}
+
+          {persona === "tunnel_vision" && onChangeVisionField && (
+            <VisionFieldToggle value={visionField} onChange={onChangeVisionField} className="mobile-hide" />
           )}
 
           {persona === "cognitive_dyslexia" && (
@@ -681,6 +692,18 @@ export function BrowserTheater({
                           <stop offset="100%" stopColor="white" />
                         </radialGradient>
                       )}
+                      {showCenterLoss && (
+                        <radialGradient id="wf-center-loss-grad">
+                          <stop offset="0%" stopColor="#8b8f96" />
+                          <stop offset="68%" stopColor="#8b8f96" />
+                          <stop offset="100%" stopColor="#8b8f96" stopOpacity="0" />
+                        </radialGradient>
+                      )}
+                      {showCenterLoss && isSplit && (
+                        <clipPath id="wf-lens-side">
+                          <rect x={(vw * splitPercent) / 100} y="0" width={vw * (1 - splitPercent / 100)} height={vh} />
+                        </clipPath>
+                      )}
                       {showTunnel && (
                         <mask id="wf-tunnel-mask">
                           <rect x="0" y="0" width={vw} height={vh} fill="white" />
@@ -709,6 +732,12 @@ export function BrowserTheater({
                         fill="rgba(5, 7, 11, 0.94)"
                         mask="url(#wf-tunnel-mask)"
                       />
+                    )}
+
+                    {showCenterLoss && (
+                      <g clipPath={isSplit ? "url(#wf-lens-side)" : undefined}>
+                        <circle cx={tunnelCx} cy={tunnelCy} r={centerLossRadius} fill="url(#wf-center-loss-grad)" />
+                      </g>
                     )}
 
                     {overlay?.focus_trail && overlay.focus_trail.length > 1 && (

@@ -185,6 +185,7 @@ class DirectGeminiEngine:
         history: list[str],
         device: str = "desktop",
         secret_names: list[str] | tuple[str, ...] = (),
+        vision_field: str = "tunnel",
         on_activity: ModelActivityCallback | None = None,
     ) -> AgentAction:
         if persona in (PersonaId.SCREEN_READER, PersonaId.SWITCH_ACCESS):
@@ -224,6 +225,7 @@ class DirectGeminiEngine:
             action_feedback=action_feedback,
             device=device,
             secret_names=secret_names,
+            vision_field=vision_field,
             on_activity=on_activity,
         )
 
@@ -501,6 +503,7 @@ class DirectGeminiEngine:
         action_feedback: str,
         device: str = "desktop",
         secret_names: list[str] | tuple[str, ...] = (),
+        vision_field: str = "tunnel",
         on_activity: ModelActivityCallback | None,
     ) -> AgentAction:
         client = self._get_client()
@@ -510,8 +513,8 @@ class DirectGeminiEngine:
 
         persona_hints = {
             PersonaId.COLOR_BLIND: (
-                "You have red-green color blindness (Deuteranopia). The screenshot has a real color-deficiency filter applied. "
-                "If open/closed availability, validation errors, or statuses rely solely on red vs green color without text labels, "
+                "You have a color vision deficiency. The screenshot shows the colors as you see them. "
+                "If open/closed availability, validation errors, or statuses rely solely on color without text labels, "
                 "icons, or patterns, honestly call out that you cannot tell them apart!"
             ),
             PersonaId.TUNNEL_VISION: (
@@ -548,6 +551,12 @@ class DirectGeminiEngine:
             ),
         }
         extra_hint = persona_hints.get(persona, "")
+        if persona == PersonaId.TUNNEL_VISION and vision_field == "central":
+            extra_hint = (
+                "You have macular degeneration. A gray patch covers the point that you look at, which is the place of your last click. "
+                "You see only what is around it. Use the parts around the patch, and call out small or faint text, "
+                "and messages that appear exactly where you look."
+            )
         if device == "mobile":
             extra_hint += (
                 " You are using a 390×844 mobile touch viewport (taps instead of mouse hover). "

@@ -33,6 +33,7 @@ from app.personas import (
     degrade_for_color_blind,
     degrade_for_low_vision,
     degrade_for_tunnel_vision,
+    transform_visual_for_persona,
 )
 from app.presets import DEMO_PRESETS, get_preset_by_id, get_preset_by_url
 
@@ -135,6 +136,17 @@ def test_low_vision_and_cognitive_and_tunnel_transforms():
     center_luma = sum(im_tv.getpixel((200, 150))) / 3
     assert corner_luma < 30
     assert center_luma > corner_luma + 40
+
+
+def test_center_loss_hides_the_gaze_point_and_keeps_the_edges():
+    buf = io.BytesIO()
+    Image.new("RGB", (640, 400), (250, 250, 250)).save(buf, format="JPEG")
+    out = transform_visual_for_persona(
+        PersonaId.TUNNEL_VISION, buf.getvalue(), focus_point=Point(x=320, y=200), severity=0.8, vision_field="central"
+    )
+    view = Image.open(io.BytesIO(out)).convert("RGB")
+    assert abs(view.getpixel((160, 100))[0] - 139) < 8  # gaze point, at half scale
+    assert view.getpixel((500, 300))[0] > 240 and view.getpixel((5, 5))[0] > 240
 
 
 def test_motor_tremor_scales_with_severity():

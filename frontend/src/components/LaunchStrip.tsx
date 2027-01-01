@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Globe, Hand, KeyRound, Monitor, Play, RefreshCw, SlidersHorizontal, Smartphone, Square, X } from "lucide-react";
-import type { ColorVisionMode, DemoPreset, DeviceProfile, PersonaCategory, PersonaId, PersonaOption } from "../types";
+import { VisionFieldToggle } from "./VisionFieldToggle";
+import type { ColorVisionMode, DemoPreset, DeviceProfile, PersonaCategory, PersonaId, PersonaOption, VisionField } from "../types";
 import { DisabilityIcon, EmpathyPicker } from "./EmpathyPicker";
 
 interface LaunchStripProps {
@@ -18,6 +19,8 @@ interface LaunchStripProps {
   onOpenAuth?: () => void;
   colorMode?: ColorVisionMode;
   onChangeColorMode?: (mode: ColorVisionMode) => void;
+  visionField?: VisionField;
+  onChangeVisionField?: (field: VisionField) => void;
   takeControl?: boolean;
   onToggleControl?: (enabled: boolean) => void;
   isRunning: boolean;
@@ -94,6 +97,8 @@ export function LaunchStrip({
   onOpenAuth,
   colorMode = "deuteranopia",
   onChangeColorMode,
+  visionField = "tunnel",
+  onChangeVisionField,
   takeControl = true,
   onToggleControl,
   isRunning,
@@ -412,6 +417,13 @@ export function LaunchStrip({
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {persona === "tunnel_vision" && onChangeVisionField && (
+              <div className="mobile-sheet-section">
+                <span className="mobile-sheet-label">Visual Field Loss Type</span>
+                <VisionFieldToggle value={visionField} onChange={onChangeVisionField} fill />
               </div>
             )}
 

@@ -64,9 +64,9 @@ const PHYSICS_ROWS = [
     clientFeel: "MUTED bezel HUD + caption/transcript/visual-alert verification",
   },
   {
-    lens: "Tunnel Vision (Glaucoma)",
-    aiInput: "Radial aperture mask shrinking 310px → 145px around gaze",
-    clientFeel: "Cursor-following SVG userSpaceOnUse radial mask darkening peripheral view",
+    lens: "Tunnel Vision & Center Loss",
+    aiInput: "A mask around the last click: a clear circle in the dark (tunnel), or a gray patch on the page (center loss)",
+    clientFeel: "The same mask follows your pointer",
   },
   {
     lens: "Motor Tremor",

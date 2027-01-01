@@ -16,7 +16,7 @@ import { ExtensionPage } from "./pages/ExtensionPage";
 import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { ImpactPage } from "./pages/ImpactPage";
 import { ShowcasePage } from "./pages/ShowcasePage";
-import type { AuthConfig, ColorVisionMode, DemoPreset, DeviceProfile, PersonaId, PersonaOption } from "./types";
+import type { AuthConfig, ColorVisionMode, DemoPreset, DeviceProfile, PersonaId, PersonaOption, VisionField } from "./types";
 import { buildMarkdownReport, downloadHtmlReport, downloadJsonReport } from "./utils/exportReport";
 
 const FALLBACK_PRESETS: DemoPreset[] = [
@@ -95,13 +95,13 @@ const FALLBACK_PERSONAS: PersonaOption[] = [
   {
     id: "tunnel_vision",
     category: "vision",
-    label: "Tunnel Vision (Glaucoma)",
+    label: "Tunnel Vision & Center Loss",
     short_label: "Tunnel Vision",
-    description: "Narrow radial central viewing cone centered on your cursor.",
-    who_it_helps: "People with glaucoma or peripheral field loss.",
-    try_it_prompt: "Scan your mouse around the dark viewport to hunt for corner × close icons.",
+    description: "Tunnel: you see only a circle around your pointer. Center loss: a gray patch covers the point that you look at.",
+    who_it_helps: "People with glaucoma or retinitis pigmentosa (tunnel), and people with macular degeneration (center loss).",
+    try_it_prompt: "Move your pointer to find the close button. Then change Tunnel to Center loss, and try to read a label.",
     wcag_focus: ["1.4.10 Reflow", "2.4.11 Focus Not Obscured"],
-    simulation_badge: "Radial Aperture",
+    simulation_badge: "Tunnel or Center Loss",
   },
   {
     id: "magnifier_reflow",
@@ -254,6 +254,7 @@ export default function App() {
   // Deuteranopia, protanopia, and tritanopia are full deficiencies, so this lens starts at 100%
   const severity = chosenSeverity ?? (persona === "color_blind" ? 1 : 0.8);
   const [colorMode, setColorMode] = useState<ColorVisionMode>("deuteranopia");
+  const [visionField, setVisionField] = useState<VisionField>("tunnel");
   const [device, setDevice] = useState<DeviceProfile>("desktop");
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
   const [authConfig, setAuthConfig] = useState<AuthConfig>({
@@ -422,6 +423,7 @@ export default function App() {
       persona,
       severity,
       colorMode,
+      visionField,
       device,
       enableTts: !session.muted,
     });
@@ -504,6 +506,8 @@ export default function App() {
             onOpenAuth={() => setAuthDialogOpen(true)}
             colorMode={colorMode}
             onChangeColorMode={setColorMode}
+            visionField={visionField}
+            onChangeVisionField={setVisionField}
             takeControl={session.takeControl}
             onToggleControl={(enabled) => session.sendA2UIAction("set_control_mode", { enabled })}
             isRunning={session.isRunning}
@@ -556,6 +560,8 @@ export default function App() {
               severity={severity}
               colorMode={colorMode}
               onChangeColorMode={setColorMode}
+            visionField={visionField}
+            onChangeVisionField={setVisionField}
               frameSrc={session.frameSrc}
               frameSize={session.frameSize}
               overlay={session.overlay}

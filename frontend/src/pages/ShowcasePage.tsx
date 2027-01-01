@@ -130,9 +130,9 @@ const DISABILITIES: DisabilityItem[] = [
   {
     id: "tunnel_vision",
     category: "Vision",
-    title: "Tunnel Vision (Glaucoma)",
-    reach: "~80M living with glaucoma",
-    detail: "You see only a small circle around your pointer. A close button in a corner stays in the dark.",
+    title: "Tunnel Vision & Center Loss",
+    reach: "Glaucoma & macular degeneration",
+    detail: "You see only a small circle around your pointer. Or change the mode: a gray patch covers the exact point that you look at.",
     wcag: "1.4.10 · 2.4.11",
     wcagDetails: [
       {

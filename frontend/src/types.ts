@@ -14,6 +14,7 @@ export type PersonaId =
 
 export type PersonaCategory = "vision" | "hearing" | "motor" | "cognitive";
 
+export type VisionField = "tunnel" | "central";
 export type ColorVisionMode = "deuteranopia" | "protanopia" | "tritanopia";
 
 export type DeviceProfile = "desktop" | "mobile";

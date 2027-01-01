@@ -69,15 +69,15 @@ PERSONA_SPECS: dict[PersonaId, PersonaSpec] = {
     PersonaId.TUNNEL_VISION: PersonaSpec(
         id=PersonaId.TUNNEL_VISION,
         category="vision",
-        label="Tunnel Vision (Glaucoma)",
+        label="Tunnel Vision & Center Loss",
         short_label="Tunnel Vision",
-        description="Restricts perception to a narrow radial central cone centered on gaze, hiding corner close buttons and distant errors.",
-        who_it_helps="People with glaucoma, retinitis pigmentosa, or advanced peripheral field loss.",
-        try_it_prompt="Move your cursor around the darkened screen to hunt for corner × icons, popups, or off-center errors.",
+        description="Tunnel: you see only a circle around your pointer. Center loss: a gray patch covers the point that you look at.",
+        who_it_helps="People with glaucoma or retinitis pigmentosa (tunnel), and people with macular degeneration (center loss).",
+        try_it_prompt="Move your pointer to find the close button. Then change Tunnel to Center loss, and try to read a label.",
         wcag_focus=["1.4.10 Reflow", "3.3.1 Error Identification", "2.4.11 Focus Not Obscured"],
         voice_name="Leda",
         uses_visual_input=True,
-        simulation_badge="Radial Aperture · Peripheral Loss",
+        simulation_badge="Tunnel or Center Loss · Follows Your Pointer",
     ),
     PersonaId.DEAF_HARD_OF_HEARING: PersonaSpec(
         id=PersonaId.DEAF_HARD_OF_HEARING,
@@ -303,6 +303,28 @@ def degrade_for_tunnel_vision(
     return out.getvalue()
 
 
+def degrade_for_central_loss(
+    jpeg_bytes: bytes,
+    focus_point: Point | None = None,
+    severity: float = 0.7,
+    viewport_width: int = 1280,
+    viewport_height: int = 800,
+) -> bytes:
+    """Cover the point of gaze with a soft gray patch, as macular degeneration does. The edges stay visible."""
+    img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
+    w, h = img.size
+    gaze = focus_point or Point(x=viewport_width / 2, y=viewport_height / 2)
+    cx, cy = gaze.x / max(1, viewport_width) * w, gaze.y / max(1, viewport_height) * h
+    radius = (75 + _clamp_severity(severity) * 115) * w / max(1, viewport_width)  # 98px mild -> 190px severe
+
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=radius * 0.18))
+    out = io.BytesIO()
+    Image.composite(Image.new("RGB", (w, h), (139, 143, 150)), img, mask).save(out, format="JPEG", quality=70, optimize=True)
+    return out.getvalue()
+
+
 def degrade_for_cognitive(jpeg_bytes: bytes, severity: float = 0.7) -> bytes:
     """Simulate subtle horizontal visual crowding/ghosting + contrast fatigue for dense low-contrast text."""
     s = _clamp_severity(severity)
@@ -403,6 +425,7 @@ def transform_visual_for_persona(
     viewport_width: int = 1280,
     viewport_height: int = 800,
     color_mode: str = "deuteranopia",
+    vision_field: str = "tunnel",
 ) -> bytes:
     """Unified sensory-transformation dispatcher for visual Gemini Computer Use personas."""
     if persona == PersonaId.LOW_VISION:
@@ -410,7 +433,8 @@ def transform_visual_for_persona(
     if persona == PersonaId.COLOR_BLIND:
         return degrade_for_color_blind(jpeg_bytes, severity=severity, color_mode=color_mode)
     if persona == PersonaId.TUNNEL_VISION:
-        return degrade_for_tunnel_vision(
+        degrade = degrade_for_central_loss if vision_field == "central" else degrade_for_tunnel_vision
+        return degrade(
             jpeg_bytes,
             focus_point=focus_point,
             severity=severity,

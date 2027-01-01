@@ -40,6 +40,7 @@ class DemoPreset(BaseModel):
 
 
 ColorVisionMode = Literal["deuteranopia", "protanopia", "tritanopia"]
+VisionField = Literal["tunnel", "central"]  # tunnel: only the center is visible; central: the center is lost
 
 DeviceProfile = Literal["desktop", "mobile"]
 
@@ -61,6 +62,7 @@ class StartRunPayload(BaseModel):
     persona: PersonaId = PersonaId.SCREEN_READER
     severity: float = Field(default=0.7, ge=0.2, le=1.0)
     color_mode: ColorVisionMode = "deuteranopia"
+    vision_field: VisionField = "tunnel"
     device: DeviceProfile = "desktop"
     auth: AuthConfig | None = None
     enable_tts: bool = True

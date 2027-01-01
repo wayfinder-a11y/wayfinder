@@ -503,6 +503,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       persona: PersonaId;
       severity: number;
       colorMode?: "deuteranopia" | "protanopia" | "tritanopia";
+      visionField?: "tunnel" | "central";
       device?: DeviceProfile;
       auth?: AuthConfig | null;
       enableTts: boolean;
@@ -517,6 +518,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
         persona: opts.persona,
         severity: opts.severity,
         color_mode: opts.colorMode ?? "deuteranopia",
+        vision_field: opts.visionField ?? "tunnel",
         device: opts.device ?? "desktop",
         enable_tts: opts.enableTts,
         max_steps: opts.maxSteps ?? 6,
