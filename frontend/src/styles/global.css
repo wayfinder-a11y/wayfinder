@@ -1251,6 +1251,13 @@ button {
 .alert-banner.warn { border-color: var(--accent-amber); background: var(--accent-amber-tint); }
 
 /* Native <dialog> */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
 dialog.pr-dialog {
   width: min(860px, 94vw);
   max-height: 90dvh;
@@ -1298,6 +1305,107 @@ dialog.pr-dialog::backdrop { background: rgba(8, 11, 16, 0.72); backdrop-filter:
 .diff-line-add { color: var(--accent-emerald); }
 .diff-line-del { color: var(--accent-danger); }
 .diff-line-hunk { color: var(--accent-cobalt); font-weight: 700; }
+
+dialog.wcag-dialog {
+  width: min(580px, 94vw);
+}
+.wcag-dialog-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.wcag-intro-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.wcag-intro-box strong {
+  color: var(--text-primary);
+}
+.wcag-rule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wcag-rule-item {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wcag-rule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wcag-rule-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wcag-rule-code {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent-cobalt);
+}
+.wcag-rule-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.wcag-rule-summary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.wcag-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+.wcag-spec-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.wcag-spec-link:hover {
+  color: var(--accent-cobalt);
+  text-decoration: underline;
+}
+.wcag-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.wcag-dialog-actions .primary-cta {
+  text-decoration: none;
+}
 
 /* ============================================================================
    Laptop 1280px fine-tuning (keep Empathy Ribbon & Command Bar single-line!)
@@ -1751,6 +1859,70 @@ dialog.pr-dialog::backdrop { background: rgba(8, 11, 16, 0.72); backdrop-filter:
 
 .card-cta-link:hover {
   text-decoration: underline;
+}
+
+.disability-card-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.disability-card-footer .card-cta-link {
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.wcag-info-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  flex-wrap: wrap;
+  padding: 4px 8px;
+  min-height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.wcag-info-btn:hover {
+  border-color: var(--accent-cobalt);
+  color: var(--text-primary);
+  background: var(--accent-cobalt-tint);
+}
+
+.wcag-info-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.wcag-info-btn svg {
+  color: var(--accent-cobalt);
+  flex-shrink: 0;
+}
+
+.wcag-info-label {
+  color: var(--text-primary);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wcag-info-codes {
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  white-space: nowrap;
 }
 
 .promo-cta-band {

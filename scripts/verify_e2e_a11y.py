@@ -165,8 +165,40 @@ async def main() -> int:
                 page.on("pageerror", lambda e: errs.append(str(e)))
                 page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
 
-                # 1. Showcase deep-link -> /studio
+                # 0. Showcase WCAG 2.2 footer popup (keyboard Esc + light-dismiss + axe)
                 await page.goto(f"{BASE}/", wait_until="networkidle")
+                wcag_btns = page.locator("button.wcag-info-btn")
+                assert await wcag_btns.count() == 10, f"Expected 10 WCAG info buttons, found {await wcag_btns.count()}"
+                first_wcag_btn = wcag_btns.first
+                await first_wcag_btn.click()
+                dlg = page.locator("dialog.wcag-dialog[open]")
+                await dlg.wait_for(state="visible", timeout=5000)
+                dlg_txt = await dlg.inner_text()
+                assert "WCAG 2.2" in dlg_txt and "2.1.1" in dlg_txt and "Level A" in dlg_txt, dlg_txt[:220]
+                await page.add_script_tag(content=axe_source)
+                dlg_viol = await page.evaluate("""async () => {
+                    const res = await axe.run(document, {
+                        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
+                    });
+                    return res.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, target: v.nodes[0]?.target }));
+                }""")
+                if dlg_viol:
+                    total_violations += len(dlg_viol)
+                    print(f"ISSUE wcag_dialog@{theme}: {dlg_viol}")
+                await page.keyboard.press("Escape")
+                await page.wait_for_function("() => document.querySelectorAll('dialog.wcag-dialog[open]').length === 0", timeout=5000)
+                focused_same = await first_wcag_btn.evaluate("el => document.activeElement === el")
+                assert focused_same, f"Focus did not return to first WCAG button after Escape ({theme})"
+
+                await wcag_btns.nth(3).click()
+                await dlg.wait_for(state="visible", timeout=5000)
+                dlg_tv_txt = await dlg.inner_text()
+                assert "1.4.10" in dlg_tv_txt and "2.4.11" in dlg_tv_txt, dlg_tv_txt[:220]
+                await page.mouse.click(10, 10)
+                await page.wait_for_function("() => document.querySelectorAll('dialog.wcag-dialog[open]').length === 0", timeout=5000)
+                interactive_checks.append(f"wcag_dialog@{theme} (viol={len(dlg_viol)})")
+
+                # 1. Showcase deep-link -> /studio
                 deep_link = page.locator('a[href*="/studio?"]').first
                 assert await deep_link.count() > 0, "Missing Showcase deep-link to /studio?..."
                 await deep_link.click()
