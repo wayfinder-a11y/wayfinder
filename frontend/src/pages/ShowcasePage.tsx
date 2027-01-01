@@ -52,8 +52,8 @@ const DISABILITIES: DisabilityItem[] = [
     id: "screen_reader",
     category: "Vision",
     title: "Screen Reader & Keyboard Only",
-    reach: "~39M blind users globally",
-    detail: "Zero pixels sent to AI — navigates strictly via the Accessibility Tree and Tab / Enter / Space / Escape.",
+    reach: "~43M blind people worldwide",
+    detail: "Gemini gets no picture. It reads the accessibility tree, like a screen reader does, and uses only the keyboard.",
     wcag: "2.1.1 · 4.1.2",
     wcagDetails: [
       {
@@ -78,8 +78,8 @@ const DISABILITIES: DisabilityItem[] = [
     id: "low_vision",
     category: "Vision",
     title: "Low Vision (Cataract + Loupe)",
-    reach: "~295M moderately/severely impaired",
-    detail: "Cataract blur and contrast wash fed into Gemini Computer Use, with a live 200% cursor magnifier loupe.",
+    reach: "~295M with moderate or severe impairment",
+    detail: "The page is blurred and pale, as with a cataract. A magnifier follows your pointer.",
     wcag: "1.4.3 · 1.4.4",
     wcagDetails: [
       {
@@ -105,7 +105,7 @@ const DISABILITIES: DisabilityItem[] = [
     category: "Vision",
     title: "Color Blindness (Deut / Prot / Trit)",
     reach: "~300M people worldwide",
-    detail: "Published Machado 2009 models for Deuteranopia, Protanopia, and Tritanopia, collapsing color-only cues.",
+    detail: "Three types of color blindness from a published vision model (Machado 2009). Signals that use only color disappear.",
     wcag: "1.4.1 · 3.3.1",
     wcagDetails: [
       {
@@ -131,7 +131,7 @@ const DISABILITIES: DisabilityItem[] = [
     category: "Vision",
     title: "Tunnel Vision (Glaucoma)",
     reach: "~80M living with glaucoma",
-    detail: "Radial keyhole aperture shrinking peripheral view so corner × close icons hide in darkness.",
+    detail: "You see only a small circle around your pointer. A close button in a corner stays in the dark.",
     wcag: "1.4.10 · 2.4.11",
     wcagDetails: [
       {
@@ -157,7 +157,7 @@ const DISABILITIES: DisabilityItem[] = [
     category: "Vision",
     title: "200% Magnifier & Reflow",
     reach: "Low-vision & split-screen users",
-    detail: "Real 640px reflow overflow audit + 1.35×–2.2× zoomed viewport with coordinate-mapped interaction.",
+    detail: "The page is enlarged, and only a part of it fits. Wayfinder also measures what gets cut off in a narrow window.",
     wcag: "1.4.10 · 1.4.4",
     wcagDetails: [
       {
@@ -183,7 +183,7 @@ const DISABILITIES: DisabilityItem[] = [
     category: "Hearing",
     title: "Deaf / Hard of Hearing",
     reach: "~430M with disabling hearing loss",
-    detail: "Zero audio perceived — flags uncaptioned autoplay video, missing controls, and sound-only alert chimes.",
+    detail: "There is no sound. Videos without captions and alerts that only make a noise become barriers.",
     wcag: "1.2.2 · 1.4.2",
     wcagDetails: [
       {
@@ -209,7 +209,7 @@ const DISABILITIES: DisabilityItem[] = [
     category: "Motor",
     title: "Motor Tremor & Precision",
     reach: "Parkinson's, tremor & arthritis",
-    detail: "Live oscillating cursor deflection that actually misclicks <24×24px tightly packed buttons.",
+    detail: "The pointer shakes, and real clicks miss small buttons that are close together.",
     wcag: "2.5.8 · 2.5.5",
     wcagDetails: [
       {
@@ -235,7 +235,7 @@ const DISABILITIES: DisabilityItem[] = [
     category: "Motor",
     title: "Switch Access (Single-Switch)",
     reach: "ALS & severe mobility impairments",
-    detail: "Forward-only linear Tab scanning + Space activation (no Shift+Tab, Escape, or mouse).",
+    detail: "One switch moves forward through the page, and one selects. You cannot go back and you have no mouse.",
     wcag: "2.1.2 · 2.4.3",
     wcagDetails: [
       {
@@ -261,7 +261,7 @@ const DISABILITIES: DisabilityItem[] = [
     category: "Cognitive",
     title: "Cognitive & Dyslexia Load",
     reach: "~15–20% of global population",
-    detail: "Visual crowding ghosting on dense placeholder-only forms with a toggleable Focus Ruler guide.",
+    detail: "Letters crowd together, and form hints disappear when you type. A reading ruler can help.",
     wcag: "3.3.2 · 1.4.12",
     wcagDetails: [
       {
@@ -287,7 +287,7 @@ const DISABILITIES: DisabilityItem[] = [
     category: "Cognitive",
     title: "Vestibular & Motion Sensitivity",
     reach: "Vertigo, migraine & seizure risk",
-    detail: "Tests prefers-reduced-motion: reduce live to catch infinite tickers and animations that ignore OS settings.",
+    detail: "The system setting for less motion is on. Wayfinder finds the animations that ignore it.",
     wcag: "2.3.3 · 2.2.2",
     wcagDetails: [
       {
@@ -443,9 +443,10 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
         <section className="promo-section">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>From blind spot to verified Pull Request in one closed loop</h2>
+              <h2>Try it, repair it, prove it</h2>
               <p>
-                Built around real sensory physics and live Chromium CDP streaming — never prompt-only roleplay.
+                Wayfinder works in a real browser. The lens changes what Gemini can see or do, so Gemini meets the
+                same barriers as your visitors.
               </p>
             </div>
 
@@ -453,30 +454,30 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
               <article className="promo-card">
                 <span className="promo-step-num mono">01</span>
                 <Eye size={22} className="promo-card-icon cobalt-icon" aria-hidden="true" />
-                <h3>Feel It Yourself (Zero AI Wait)</h3>
+                <h3>Use the page yourself</h3>
                 <p>
-                  Interact directly with live sites under a 60 FPS Split Peek curtain, Deuteranopia matrix, radial
-                  Tunnel Vision cone, 200% Optical Loupe, oscillating Motor Tremor cursor, or Switch Auto-Scan.
+                  Open a live page through a lens and try to finish a task. Your pointer shakes, the edges go dark, or
+                  the picture disappears and only the keyboard works. This part needs no AI.
                 </p>
               </article>
 
               <article className="promo-card">
                 <span className="promo-step-num mono">02</span>
                 <Wrench size={22} className="promo-card-icon emerald-icon" aria-hidden="true" />
-                <h3>Live Surgery Auto-Heal</h3>
+                <h3>Gemini tries, then repairs</h3>
                 <p>
-                  When Gemini Helium hits a focus trap or unreadable color-only control, Gemini 4 Neon injects a
-                  surgical, idempotent CSS + ARIA/JS patch directly into the live DOM with a 50ms zero-error check.
+                  Gemini Helium tries the same task through the same lens and says where it gets stuck. Gemini 4 Neon
+                  then writes a small patch. A safety filter checks the patch before it goes into the page.
                 </p>
               </article>
 
               <article className="promo-card">
                 <span className="promo-step-num mono">03</span>
                 <GitPullRequest size={22} className="promo-card-icon amber-icon" aria-hidden="true" />
-                <h3>Closed-Loop Proof &amp; GitHub PR</h3>
+                <h3>The same task proves the repair</h3>
                 <p>
-                  Wayfinder reloads a clean browser with the patch injected, re-runs the exact same disabled persona
-                  to prove completion, and compiles a line-accurate unified <code>git diff</code> or real GitHub PR.
+                  Wayfinder loads the page again with the patch, and Gemini repeats the task. The result lists what is
+                  fixed and what is still open. You can send the source change to GitHub as a pull request.
                 </p>
               </article>
             </div>
@@ -487,10 +488,10 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Ten real accessibility lenses — try any one live</h2>
+              <h2>Ten lenses to try on a live page</h2>
               <p>
-                Click any Vision, Hearing, Motor, or Cognitive lens below to jump straight into the live Empathy Lab,
-                or select its <strong>WCAG 2.2</strong> badge in the footer to learn the exact standards tested.
+                Each lens opens in the studio with a page that shows the problem. The <strong>WCAG 2.2</strong> button
+                explains the rules behind it.
               </p>
             </div>
 
@@ -541,10 +542,9 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
         <section className="promo-section">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Why accessibility is good business — not just good ethics</h2>
+              <h2>Accessibility is also good business</h2>
               <p>
-                Inaccessible apps quietly turn away a $13T+ market while creating urgent legal exposure in both the
-                U.S. and EU.
+                A site that people cannot use loses customers, and it can break the law in the U.S. and the EU.
               </p>
             </div>
 
@@ -562,7 +562,7 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
               <article className="promo-card impact-kpi-card">
                 <span className="impact-kpi-value mono">5,114</span>
                 <h3>US ADA Lawsuits (2025)</h3>
-                <p>$25K–$75K+ SMB cost; 22–28% already had overlay widgets (UsableNet · FTC $1M order).</p>
+                <p>Up to 28% already had overlay widgets (UsableNet · FTC $1M order).</p>
               </article>
               <article className="promo-card impact-kpi-card">
                 <span className="impact-kpi-value mono">Now / Apr 2027</span>
@@ -630,8 +630,8 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
         <section className="promo-section promo-cta-band">
           <div className="promo-container promo-cta-band-inner">
             <div>
-              <h2>Ready to see what your users actually experience?</h2>
-              <p>Test one of our four built-in apps or paste any public URL — no sign-up, zero paywall.</p>
+              <h2>See what your visitors experience</h2>
+              <p>Use one of the four demo pages, or enter the address of a public page. It is free, and you need no account.</p>
             </div>
             <div className="promo-cta-row">
               <a href="/studio" className="primary-cta promo-btn-lg" onClick={(e) => go(e, "/studio")}>

@@ -120,7 +120,7 @@ const SOURCES: { title: string; org: string; note: string; url: string }[] = [
     title: "Blindness and Vision Impairment (2.2B globally)",
     org: "World Health Organization",
     note: "Near/distance impairment prevalence and aging risk factors.",
-    url: "https://www.who.int/news-room/fact-sheets/detail/blindness-and-vision-impairment",
+    url: "https://www.who.int/news-room/fact-sheets/detail/blindness-and-visual-impairment",
   },
   {
     title: "Deafness and Hearing Loss (1.5B today → 2.5B by 2050)",
@@ -137,14 +137,14 @@ const SOURCES: { title: string; org: string; note: string; url: string }[] = [
   {
     title: "Digital Accessibility Lawsuit Reports (5,114 in 2025)",
     org: "UsableNet",
-    note: "3,210 federal + 1,904 state cases; 22–28% of sued sites had overlay widgets.",
+    note: "Federal and state cases in 2025; 22–28% of sued sites had overlay widgets.",
     url: "https://blog.usablenet.com/",
   },
   {
     title: "FTC Order Against accessiBe ($1M Settlement)",
     org: "U.S. Federal Trade Commission",
     note: "Bars deceptive claims that automated one-line JS overlays guarantee WCAG compliance.",
-    url: "https://www.ftc.gov/news-events/news/press-releases/2025/01/ftc-order-requires-online-marketer-pay-1-million-deceptive-claims-its-ai-product-could-make-websites",
+    url: "https://www.ftc.gov/news-events/news/press-releases/2025/04/ftc-approves-final-order-requiring-accessibe-pay-1-million",
   },
   {
     title: "European Accessibility Act (Directive 2019/882)",
@@ -188,7 +188,7 @@ export function ImpactPage({ onNavigate }: ImpactPageProps) {
               BUSINESS &amp; LEGAL CASE · 2025–2027 DATA
             </span>
             <h1 className="promo-h1" style={{ maxWidth: "24ch" }}>
-              Why fixing accessibility pays for itself — fast.
+              Why accessible sites are good business.
             </h1>
             <p className="promo-lead" style={{ maxWidth: "70ch" }}>
               Accessibility is not a charity checklist. Between a <strong>$13T–$18.3T</strong> global spending
@@ -246,11 +246,11 @@ export function ImpactPage({ onNavigate }: ImpactPageProps) {
                 </p>
               </article>
               <article className="promo-card impact-kpi-card">
-                <span className="impact-kpi-value mono">~$1B → $2B+</span>
-                <h3>Accessibility Software Market</h3>
+                <span className="impact-kpi-value mono">96%</span>
+                <h3>Errors of Only Six Types</h3>
                 <p>
-                  Standalone compliance tooling grows at 7–9% CAGR inside QA &amp; DevSecOps budgets — plus{" "}
-                  <strong>90%+ of UX leaders</strong> report curb-cut gains in SEO, mobile UX &amp; conversion.
+                  Most errors that WebAIM finds on the top million home pages belong to six common types, for example
+                  low contrast and missing labels. Wayfinder checks for all six.
                 </p>
               </article>
             </div>
@@ -272,9 +272,8 @@ export function ImpactPage({ onNavigate }: ImpactPageProps) {
                 <Gavel size={22} className="amber-icon" aria-hidden="true" />
                 <h3>U.S. ADA Lawsuits (5,114 in 2025)</h3>
                 <p>
-                  UsableNet tracked <strong>5,114 digital accessibility lawsuits</strong> in 2025 (3,210 federal +
-                  1,904 state, ~20% YoY increase). Typical SMB cost per demand letter or settlement:{" "}
-                  <strong>$25,000–$75,000+</strong> in legal fees and mandatory remediation.
+                  UsableNet tracked <strong>5,114 digital accessibility lawsuits</strong> in 2025 in federal and
+                  state courts. Most of them are about online shops.
                 </p>
               </article>
               <article className="promo-card">
@@ -322,10 +321,10 @@ export function ImpactPage({ onNavigate }: ImpactPageProps) {
                 </div>
                 <h3>Real GitHub PRs for teams + User-Owned Aid for disabled users</h3>
                 <p>
-                  In <strong>/studio</strong>, businesses replace $15K–$50K manual audits with 2-minute live tests
-                  and <strong>verified source-code Pull Requests</strong>. Meanwhile, because{" "}
-                  <strong>95.9% of sites are still broken today</strong>, our opt-in{" "}
-                  <strong>Wayfinder Shield v2.0 extension</strong> gives disabled users immediate relief on any site.
+                  In the <strong>studio</strong>, a team finds a barrier, tests a repair, and sends the source change as
+                  a <strong>pull request</strong>. The repair goes into the code, not on top of it. Most sites are still
+                  broken today, so the optional <strong>browser extension</strong> lets disabled people adjust a page
+                  for themselves. Automated checks do not find every problem, so a manual audit is still necessary.
                 </p>
               </article>
             </div>
