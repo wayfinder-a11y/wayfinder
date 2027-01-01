@@ -231,7 +231,14 @@ DOM_PROBE_SCRIPT = r"""
 
   // Tag visible notable elements deterministically
   let counter = 1;
-  const all = Array.from(document.querySelectorAll("a, button, input, select, textarea, [role], [onclick], [tabindex], .x-btn, .pay-btn, .toggle, .menu-trigger, .menu-item, .day-cell, .subtle-hint, .promo-fineprint, .panel-sub, .promo-overlay, .cookie-banner")).slice(0, 320);
+  const CONTROLS = "a, button, input, select, textarea, [role], [onclick], [tabindex]";
+  // A pointer cursor marks a custom control on any site. Children inherit the cursor, so keep the outermost element.
+  const looksClickable = (el) =>
+    getComputedStyle(el).cursor === "pointer" && (!el.parentElement || getComputedStyle(el.parentElement).cursor !== "pointer");
+  const all = Array.from(document.querySelectorAll("body *"))
+    .slice(0, 4000)
+    .filter((el) => el.matches(CONTROLS) || looksClickable(el))
+    .slice(0, 320);
   const issues = [];
   const seenIssueKeys = new Set();
   const kindCounts = Object.create(null);
@@ -285,14 +292,14 @@ DOM_PROBE_SCRIPT = r"""
       const symbolOnly = /^[×xX›‹<>+−\-•·✕✖]+$/.test(name);
       if (tag === "input" && !el.getAttribute("aria-label") && !el.closest("label") && !(el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`))) {
         addIssue(el, "unlabeled_control", `Input ${selectorFor(el)} relies on placeholder only with no programmatic <label> (WCAG 3.3.2 / 4.1.2).`);
-      } else if ((tag === "button" || hasClick) && (!name || symbolOnly) && !el.classList.contains("promo-overlay") && !el.classList.contains("cookie-banner")) {
+      } else if ((tag === "button" || hasClick) && (!name || symbolOnly)) {
         addIssue(el, "unlabeled_control", `Interactive control ${selectorFor(el)} has missing or icon-only accessible name "${name}" (WCAG 4.1.2).`);
       }
     }
 
     // 3. Undersized hit target (<24x24px) — WCAG 2.5.8 exempts inline links inside prose sentences
     const isInlineProseLink = tag === "a" && st.display === "inline" && Boolean(el.closest("p, li, dd, td, blockquote"));
-    if ((isNativeInteractive || hasClick) && !isInlineProseLink && (r.width < 24 || r.height < 24) && !el.classList.contains("promo-overlay")) {
+    if ((isNativeInteractive || hasClick) && !isInlineProseLink && (r.width < 24 || r.height < 24)) {
       addIssue(el, "tiny_target", `Target ${selectorFor(el)} is ${Math.round(r.width)}×${Math.round(r.height)}px, below 24×24px minimum (WCAG 2.5.8).`);
     }
 

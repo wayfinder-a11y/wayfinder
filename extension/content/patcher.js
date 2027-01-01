@@ -73,9 +73,14 @@
   function probePage() {
     const issues = [];
     let counter = 1;
-    const candidates = Array.from(
-      document.querySelectorAll("a, button, input, select, textarea, [role], [onclick], [tabindex], .x-btn, .pay-btn, .toggle, .menu-trigger, .menu-item, .day-cell")
-    ).slice(0, 220);
+    const CONTROLS = "a, button, input, select, textarea, [role], [onclick], [tabindex]";
+    // A pointer cursor marks a custom control on any site. Children inherit the cursor, so keep the outermost element.
+    const looksClickable = (el) =>
+      getComputedStyle(el).cursor === "pointer" && (!el.parentElement || getComputedStyle(el.parentElement).cursor !== "pointer");
+    const candidates = Array.from(document.querySelectorAll("body *"))
+      .slice(0, 4000)
+      .filter((el) => el.matches(CONTROLS) || looksClickable(el))
+      .slice(0, 220);
 
     for (const el of candidates) {
       const st = getComputedStyle(el);
