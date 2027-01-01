@@ -258,3 +258,28 @@ async def test_dom_probe_nested_media_hover_and_aria_hidden_focusable():
     assert any("#bad-hidden-btn" in i["selector"] for i in hidden_issues), hidden_issues
     assert not any("#ok-hidden-btn" in i["selector"] for i in hidden_issues), hidden_issues
 
+
+
+@pytest.mark.asyncio
+async def test_color_marks_are_found_on_any_page_but_not_beside_text():
+    """The rule must not depend on a class name, and a mark with text beside it is not a barrier."""
+    html = """<!doctype html><html lang="en"><head><title>Servers</title><style>
+      i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+      .g { background: #16a34a; } .r { background: #dc2626; }
+      .sym::before { content: "✓"; font-size: 9px; }
+    </style></head><body><main><h1>Servers</h1>
+      <table><tr><td>api</td><td><i id="lone-a" class="g"></i></td></tr>
+             <tr><td>web</td><td><i id="lone-b" class="r"></i></td></tr>
+             <tr><td>db</td><td><i id="symbol" class="g sym"></i></td></tr></table>
+      <p><i id="texted" class="g status-dot"></i> Online</p>
+      <div><i id="deco-a" class="r"></i><i id="deco-b" class="g"></i></div>
+    </main></body></html>"""
+    async with async_playwright() as p:
+        b = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await b.new_page(viewport={"width": 1280, "height": 800})
+        await page.set_content(html)
+        probe = await page.evaluate(DOM_PROBE_SCRIPT)
+        await b.close()
+
+    found = {i["selector"] for i in probe["issues"] if i["kind"] == "color_only_indicator"}
+    assert found == {"#lone-a", "#lone-b"}, probe["issues"]

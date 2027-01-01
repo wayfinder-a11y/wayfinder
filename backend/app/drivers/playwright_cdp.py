@@ -6,10 +6,12 @@ import json
 import logging
 import socket
 import time
+from collections.abc import Awaitable
 from typing import Any
 from urllib.parse import urlparse
 
 from playwright.async_api import Browser, BrowserContext, CDPSession, Page, Playwright, async_playwright
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from app.auth_secrets import SecretVault, origin_string, origin_tuple
 from app.config import settings
@@ -24,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 # A script that we run in a page normally ends in less than a second
 PAGE_SCRIPT_LIMIT_S = 8.0
+VOICE_LIMIT_S = 12.0
 
 DEVICE_PROFILES: dict[str, dict[str, Any]] = {
     "desktop": {
@@ -498,13 +501,33 @@ DOM_PROBE_SCRIPT = r"""
       }
     }
   }
-  for (const dot of Array.from(document.querySelectorAll(".legend-dot, .status-dot, [data-status-color]")).slice(0, 40)) {
-    if (!isVisible(dot)) continue;
-    const dt = (dot.innerText || dot.textContent || "").trim();
-    const hasSvg = Boolean(dot.querySelector("svg"));
-    if (!dt && !hasSvg) {
-      addIssue(dot, "color_only_indicator", `Status indicator ${selectorFor(dot)} appears color-only with no text symbol or icon (WCAG 1.4.1).`);
-    }
+  // A dot has a symbol when it holds text, an icon, or generated text such as "✓".
+  function dotHasSymbol(dot) {
+    if ((dot.textContent || "").trim() || dot.querySelector("svg, img")) return true;
+    return ["::before", "::after"].some((part) => /[^\s"']/.test(getComputedStyle(dot, part).content.replace(/^(none|normal)$/, "")));
+  }
+  const colorDots = new Set(
+    Array.from(document.querySelectorAll(".legend-dot, [data-status-color]")).slice(0, 40).filter((dot) => isVisible(dot) && !dotHasSymbol(dot))
+  );
+  // Any page: small round marks in two or more strong colors, each alone in its box. Text beside the mark gives the meaning.
+  // Two or more marks in one box are decoration, for example a picture of window buttons.
+  const loneMarks = [];
+  for (const el of Array.from(document.querySelectorAll("span, i, b, em, div, td")).slice(0, 3000)) {
+    if (el.childElementCount || !el.parentElement || (el.textContent || "").trim()) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 5 || r.width > 24 || Math.abs(r.width - r.height) > 2 || !isVisible(el)) continue;
+    const st = getComputedStyle(el);
+    const bg = parseRGB(st.backgroundColor);
+    if (!bg || bg.a < 0.5 || Math.max(bg.r, bg.g, bg.b) - Math.min(bg.r, bg.g, bg.b) < 60) continue;
+    if (!/%$/.test(st.borderTopLeftRadius) && parseFloat(st.borderTopLeftRadius) < r.width / 3) continue;
+    if (el.parentElement.childElementCount > 1 || (el.parentElement.innerText || "").trim() || dotHasSymbol(el)) continue;
+    loneMarks.push({ el, color: `${bg.r},${bg.g},${bg.b}` });
+  }
+  if (new Set(loneMarks.map((m) => m.color)).size >= 2) {
+    for (const m of loneMarks.slice(0, 40)) colorDots.add(m.el);
+  }
+  for (const dot of colorDots) {
+    addIssue(dot, "color_only_indicator", `Status indicator ${selectorFor(dot)} appears color-only with no text symbol or icon (WCAG 1.4.1).`);
   }
 
   // A track counts only when it can hold real captions. An empty inline file would hide the problem, not solve it.
@@ -992,14 +1015,30 @@ class PlaywrightCDPSession:
         except TimeoutError:
             logger.warning("The page did not answer in %.0f s, stopping its script", PAGE_SCRIPT_LIMIT_S)
         try:
-            await asyncio.wait_for(cdp.send("Runtime.terminateExecution"), 3)
-            await asyncio.wait_for(self._page.evaluate(PATCH_OFF_JS), 3)
-            self._patch_enabled = False
+            await self._stop_page_script(cdp)
             if not retry:
                 raise TimeoutError
             return await asyncio.wait_for(self._page.evaluate(script, arg), PAGE_SCRIPT_LIMIT_S)
         except TimeoutError as exc:
             raise RuntimeError("The page is blocked by a script that does not end.") from exc
+
+    async def _stop_page_script(self, cdp: CDPSession) -> None:
+        """Stop the script that blocks the page, and switch the patch off, because the patch can be the cause."""
+        await asyncio.wait_for(cdp.send("Runtime.terminateExecution"), 3)
+        await asyncio.wait_for(self._page.evaluate(PATCH_OFF_JS), 3)
+        self._patch_enabled = False
+
+    async def _input(self, action: Awaitable[None], *, extra_s: float = 0) -> None:
+        """Send one click or key. Playwright waits without a limit when the page starts a script that never ends."""
+        cdp = await self._connect_cdp()
+        try:
+            await asyncio.wait_for(action, PAGE_SCRIPT_LIMIT_S + extra_s)
+        except TimeoutError:
+            logger.warning("The page did not answer to an input in %.0f s, stopping its script", PAGE_SCRIPT_LIMIT_S + extra_s)
+            try:
+                await self._stop_page_script(cdp)
+            except TimeoutError as exc:
+                raise RuntimeError("The page is blocked by a script that does not end.") from exc
 
     async def navigate(self, url: str) -> None:
         resolved = validate_and_resolve_url(url)
@@ -1125,7 +1164,11 @@ class PlaywrightCDPSession:
                 pass
 
     async def capture_jpeg(self, quality: int = 72) -> bytes:
-        return await self._page.screenshot(type="jpeg", quality=quality)
+        try:
+            return await self._page.screenshot(type="jpeg", quality=quality, timeout=PAGE_SCRIPT_LIMIT_S * 1000)
+        except PlaywrightTimeoutError:
+            await self._stop_page_script(await self._connect_cdp())
+            return await self._page.screenshot(type="jpeg", quality=quality)
 
     async def probe_dom(self) -> DOMProbeFacts:
         raw = await self._evaluate(DOM_PROBE_SCRIPT)
@@ -1319,7 +1362,7 @@ class PlaywrightCDPSession:
         consecutive_same = 0
 
         for _ in range(max_tabs):
-            await self._page.keyboard.press("Tab")
+            await self._input(self._page.keyboard.press("Tab"))
             await asyncio.sleep(0.025)
             info = await self._evaluate(
                 "() => {" + STABLE_SELECTOR_JS + """
@@ -1483,18 +1526,18 @@ class PlaywrightCDPSession:
                                 )
 
                 actual = Point(x=ax, y=ay)
-                await self._page.mouse.move(ax, ay, steps=4)
+                await self._input(self._page.mouse.move(ax, ay, steps=4))
 
             if is_click and actual is not None:
                 if "double" in norm_name:
-                    await self._page.mouse.dblclick(actual.x, actual.y)
+                    await self._input(self._page.mouse.dblclick(actual.x, actual.y))
                 elif self.is_mobile:
                     try:
-                        await self._page.touchscreen.tap(actual.x, actual.y)
+                        await self._input(self._page.touchscreen.tap(actual.x, actual.y))
                     except Exception:
-                        await self._page.mouse.click(actual.x, actual.y)
+                        await self._input(self._page.mouse.click(actual.x, actual.y))
                 else:
-                    await self._page.mouse.click(actual.x, actual.y)
+                    await self._input(self._page.mouse.click(actual.x, actual.y))
                 await asyncio.sleep(0.15)
                 feedback = slip_msg or f"{'Tapped' if self.is_mobile else 'Clicked'} at ({actual.x}, {actual.y})."
                 return feedback, intended, actual, undersized, slip_msg
@@ -1507,23 +1550,23 @@ class PlaywrightCDPSession:
                 if actual is not None:
                     if self.is_mobile:
                         try:
-                            await self._page.touchscreen.tap(actual.x, actual.y)
+                            await self._input(self._page.touchscreen.tap(actual.x, actual.y))
                         except Exception:
-                            await self._page.mouse.click(actual.x, actual.y)
+                            await self._input(self._page.mouse.click(actual.x, actual.y))
                     else:
-                        await self._page.mouse.click(actual.x, actual.y)
+                        await self._input(self._page.mouse.click(actual.x, actual.y))
                     if arguments.get("clear_before_typing", True):
-                        await self._page.keyboard.press("Control+A")
-                        await self._page.keyboard.press("Backspace")
+                        await self._input(self._page.keyboard.press("Control+A"))
+                        await self._input(self._page.keyboard.press("Backspace"))
                 raw_text = str(arguments.get("text", ""))
                 if self._vault is not None:
                     resolved_text, _had_secret, display_text = self._vault.resolve_text(raw_text)
                 else:
                     resolved_text, display_text = raw_text, raw_text
                 if resolved_text:
-                    await self._page.keyboard.type(resolved_text, delay=18)
+                    await self._input(self._page.keyboard.type(resolved_text, delay=18), extra_s=len(resolved_text) * 0.04)
                 if arguments.get("press_enter", False):
-                    await self._page.keyboard.press("Enter")
+                    await self._input(self._page.keyboard.press("Enter"))
                 await asyncio.sleep(0.2)
                 loc_str = f" at ({actual.x}, {actual.y})" if actual else ""
                 feedback = slip_msg or f"Typed '{display_text}'{loc_str}."
@@ -1535,7 +1578,7 @@ class PlaywrightCDPSession:
                 keys = [k.strip() for k in keys.split("+") if k.strip()]
             mapped = [PLAYWRIGHT_KEY_MAP.get(k.lower(), k) for k in keys]
             combo = "+".join(mapped) if mapped else "Enter"
-            await self._page.keyboard.press(combo)
+            await self._input(self._page.keyboard.press(combo))
             await asyncio.sleep(0.2)
             return f"Pressed {combo}.", None, None, None, None
 
@@ -1549,7 +1592,7 @@ class PlaywrightCDPSession:
                 dx, dy = -magnitude, 0
             elif direction == "right":
                 dx, dy = magnitude, 0
-            await self._page.mouse.wheel(dx, dy)
+            await self._input(self._page.mouse.wheel(dx, dy))
             await asyncio.sleep(0.2)
             return f"Scrolled {direction}.", None, None, None, None
 
@@ -1573,24 +1616,25 @@ class PlaywrightCDPSession:
             else:
                 resolved_text, display_text = text, text
             if resolved_text:
-                await self._page.keyboard.type(resolved_text, delay=15)
+                await self._input(self._page.keyboard.type(resolved_text, delay=15), extra_s=len(resolved_text) * 0.04)
             await asyncio.sleep(0.18)
             return f"Typed '{display_text}' via keyboard."
 
         if lower in ("shift+tab", "shift_tab"):
-            await self._page.keyboard.press("Shift+Tab")
+            await self._input(self._page.keyboard.press("Shift+Tab"))
             await asyncio.sleep(0.18)
             return "Pressed Shift+Tab."
 
         key = PLAYWRIGHT_KEY_MAP.get(lower, act)
-        await self._page.keyboard.press(key)
+        await self._input(self._page.keyboard.press(key))
         await asyncio.sleep(0.18)
         return f"Pressed {key}."
 
     async def execute_voice(self, heard: str) -> tuple[str, Rect | None, bool]:
         try:
-            result = await asyncio.wait_for(self._voice.run(heard), 12)
+            result = await asyncio.wait_for(self._voice.run(heard), VOICE_LIMIT_S)
         except TimeoutError:
+            await self._stop_page_script(await self._connect_cdp())
             return "Nothing happened: the page did not react.", None, False
         await asyncio.sleep(0.2)
         return result
@@ -1636,11 +1680,11 @@ class PlaywrightCDPSession:
 
             if self.is_mobile:
                 try:
-                    await self._page.touchscreen.tap(x, y)
+                    await self._input(self._page.touchscreen.tap(x, y))
                 except Exception:
-                    await self._page.mouse.click(x, y)
+                    await self._input(self._page.mouse.click(x, y))
             else:
-                await self._page.mouse.click(x, y)
+                await self._input(self._page.mouse.click(x, y))
             await asyncio.sleep(0.08)
             return telemetry
         elif kind == "key":
@@ -1657,17 +1701,17 @@ class PlaywrightCDPSession:
             mapped = PLAYWRIGHT_KEY_MAP.get(key.lower(), key)
             combo = "+".join([*mods, mapped]) if mods else mapped
             try:
-                await self._page.keyboard.press(combo)
+                await self._input(self._page.keyboard.press(combo))
             except Exception:
                 if len(key) == 1:
-                    await self._page.keyboard.type(key)
+                    await self._input(self._page.keyboard.type(key))
             await asyncio.sleep(0.08)
         elif kind == "voice":
             heard = str(payload.get("text", ""))[:200].strip()
             return command_feedback(await self.execute_voice(heard)) if heard else None
         elif kind == "wheel":
             dy = int(payload.get("deltaY", 0))
-            await self._page.mouse.wheel(0, dy)
+            await self._input(self._page.mouse.wheel(0, dy))
         return None
 
     async def inject_patch(
