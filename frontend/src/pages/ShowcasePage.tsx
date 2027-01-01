@@ -19,6 +19,7 @@ import {
   X,
   ZoomIn,
 } from "lucide-react";
+import { HeroLens } from "../components/HeroLens";
 import { SiteFooter } from "../components/SiteFooter";
 import type { RoutePath } from "../components/StudioHeader";
 import type { PersonaId } from "../types";
@@ -402,13 +403,12 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
                 BUILD THE FUTURE WITH THE GEMINI API
               </span>
               <h1 className="promo-h1">
-                Experience the web in first person. Mend every barrier live.
+                See your site as a disabled visitor does. Then watch Gemini repair it.
               </h1>
               <p className="promo-lead">
-                Static accessibility linters print checklists. Wayfinder lets you physically{" "}
-                <strong>feel 10 disabilities</strong> inside a live Chromium stream, run an instant{" "}
-                <strong>0-AI Quick WCAG 2.2 Scan</strong>, score barriers with Gemini Decision 2, patch the live DOM
-                with Gemini 4 Neon, and prove the fix — or open a real GitHub Pull Request.
+                Use a live web page through <strong>10 disability lenses</strong>. Gemini then tries the same task with
+                the same limits, repairs what blocks it, and does the task again to prove that the repair works. You
+                can send the result to GitHub as a pull request.
               </p>
 
               <div className="promo-cta-row">
@@ -426,20 +426,15 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
                 </a>
               </div>
 
-              <div className="proof-pill-row" aria-label="Verified live metrics">
-                <span className="status-chip amber">10 disability lenses</span>
-                <span className="status-chip success">DOM 9 → 1 verified</span>
-                <span className="status-chip cobalt">4 built-in demos</span>
+              <div className="proof-pill-row" aria-label="Key facts">
+                <span className="status-chip amber">Works on public web pages</span>
+                <span className="status-chip success">Each repair is tested again</span>
+                <span className="status-chip cobalt">No account needed</span>
               </div>
             </div>
 
             <div className="promo-hero-media">
-              <div className="promo-media-frame">
-                <img
-                  src="/brand/hero-empathy.png"
-                  alt="Precision optical aperture illuminating an accessible emerald pathway through blurred interface noise"
-                />
-              </div>
+              <HeroLens />
             </div>
           </div>
         </section>
