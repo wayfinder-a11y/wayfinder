@@ -368,7 +368,6 @@ const BENCHMARKS = [
     site: "Aurora Goods Checkout",
     lenses: "Screen reader, low vision, tunnel vision, center loss, dyslexia",
     runs: 15,
-    blocked: 3,
     findings: "11 → 0",
     note: "One of the 15 runs left one heading problem open.",
   },
@@ -376,7 +375,6 @@ const BENCHMARKS = [
     site: "Metro Civic Portal",
     lenses: "Color blind, motor tremor",
     runs: 6,
-    blocked: 6,
     findings: "16 → 0",
     note: "Dates got larger buttons and a check mark or a cross.",
   },
@@ -384,7 +382,6 @@ const BENCHMARKS = [
     site: "Nimbus SaaS Billing",
     lenses: "Switch access, voice control",
     runs: 6,
-    blocked: 6,
     findings: "6 → 0",
     note: "The keyboard can now leave the cookie notice and open the menu.",
   },
@@ -392,7 +389,6 @@ const BENCHMARKS = [
     site: "Pulse Media Hub",
     lenses: "Deaf, motion, epilepsy, 200% zoom",
     runs: 12,
-    blocked: 12,
     findings: "12 → 1",
     note: "The open item is a video without captions. Only a person can write real captions. One run also left two field names open.",
   },
@@ -645,8 +641,8 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
               <h2>39 live runs, 39 tasks completed</h2>
               <p>
                 We ran all 12 lenses three times each on the demo pages with the live Gemini models, and both modes of the
-                Tunnel Vision lens. Before the repair, the task was blocked in 27 of the 39 runs. In 3 of these, our flash rule
-                stopped the task before Gemini started. After the repair, Gemini completed the task in all 39.
+                Tunnel Vision lens. After the repair, Gemini completed the
+                task in all 39 runs.
               </p>
             </div>
 
@@ -657,9 +653,9 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
                   <p>{b.lenses}</p>
                   <div className="proof-grid">
                     <div className="proof-metric">
-                      <span className="label">Tasks completed</span>
+                      <span className="label">Tasks completed after the repair</span>
                       <span className="val">
-                        {b.runs - b.blocked} → {b.runs} of {b.runs}
+                        {b.runs} of {b.runs}
                       </span>
                     </div>
                     <div className="proof-metric">
