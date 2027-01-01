@@ -58,7 +58,7 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
     barriers_count = 0
     primary_barriers: list[str] = []
 
-    async with websockets.connect(f"{WS_BASE}/bench-{persona}-{int(time.time())}", open_timeout=15) as ws:
+    async with websockets.connect(f"{WS_BASE}/bench-{persona}-{time.time_ns()}", open_timeout=15) as ws:
         deadline = time.time() + timeout_s
         sent = False
         while time.time() < deadline:
@@ -168,16 +168,21 @@ async def main() -> int:
     parser.add_argument("--only", default="", help="Comma-separated personas to run")
     parser.add_argument("--skip-ext", action="store_true")
     parser.add_argument("--out", default="")
+    parser.add_argument("--repeat", type=int, default=1, help="Run every selected persona this many times")
+    parser.add_argument("--concurrency", type=int, default=1, help="Parallel runs (the server allows 3 sessions)")
+    parser.add_argument("--server-log", default=os.devnull, help="File that receives the Uvicorn output")
     args = parser.parse_args()
 
     selected = set(x.strip() for x in args.only.split(",") if x.strip())
     cases = [c for c in CASES if not selected or c[0] in selected]
 
+    # A pipe that nobody reads fills up on long runs and blocks the server, so log to a file instead.
+    server_log = open(args.server_log, "w", encoding="utf-8")
     proc = subprocess.Popen(
         [str(ROOT / ".venv/bin/uvicorn"), "app.main:app", "--app-dir", "backend", "--host", "127.0.0.1", "--port", str(PORT)],
         cwd=str(ROOT),
         env={**os.environ, "PORT": str(PORT)},
-        stdout=subprocess.PIPE,
+        stdout=server_log,
         stderr=subprocess.STDOUT,
         text=True,
     )
@@ -193,14 +198,21 @@ async def main() -> int:
             print("EXTERNAL PREVIEW:", json.dumps(ext))
 
         results = []
-        for persona, url, goal in cases:
-            print(f"\n>>> Running {persona} on {url} ...", flush=True)
-            res = await run_one(persona, url, goal)
-            results.append(res)
-            print("RESULT:", json.dumps(res), flush=True)
+        gate = asyncio.Semaphore(max(1, args.concurrency))
 
-        if args.out:
-            Path(args.out).write_text(json.dumps(results, indent=2), encoding="utf-8")
+        async def run_case(persona: str, url: str, goal: str) -> None:
+            async with gate:
+                print(f">>> Running {persona} on {url} ...", flush=True)
+                try:
+                    res = await run_one(persona, url, goal)
+                except Exception as exc:
+                    res = {"persona": persona, "url": url, "after_status": "error", "self_check_ok": None, "error": f"{type(exc).__name__}: {exc}"}
+                results.append(res)
+                print("RESULT:", json.dumps(res), flush=True)
+                if args.out:
+                    Path(args.out).write_text(json.dumps(results, indent=2), encoding="utf-8")
+
+        await asyncio.gather(*(run_case(*case) for case in cases * max(1, args.repeat)))
 
         all_ok = all(
             r["after_status"] == "completed" and (r["self_check_ok"] is not False) and not r["error"]
@@ -214,6 +226,7 @@ async def main() -> int:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
+        server_log.close()
 
 
 if __name__ == "__main__":
