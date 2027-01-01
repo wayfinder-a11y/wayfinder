@@ -161,3 +161,37 @@ async def test_inject_patch_mutation_observer_is_capped_and_throttled():
         assert 1 <= count <= 5, f"Expected throttled apply count (1..5), got {count}"
         await ctx.close()
         await b.close()
+
+
+@pytest.mark.asyncio
+async def test_tab_heal_sanitizes_unsafe_css_and_on_attr():
+    import json
+    from types import SimpleNamespace
+    from app.engines.direct_gemini import DirectGeminiEngine
+    from app.models import TabHealRequest
+
+    engine = DirectGeminiEngine(api_key="dummy-test-key")
+
+    class _FakeModels:
+        async def generate_content(self, **kwargs):
+            payload = {
+                "summary": "Patched tab",
+                "css_patch": "body { display: none; }",
+                "dom_fixes": [
+                    {"selector": "#btn", "action": "set_attr", "attr": "onclick", "value": "alert(1)"},
+                    {"selector": "#btn", "action": "add_aria_label", "label": "Submit order"},
+                ],
+                "barriers": [],
+            }
+            return SimpleNamespace(text=json.dumps(payload))
+
+    class _FakeClient:
+        aio = SimpleNamespace(models=_FakeModels())
+
+    engine._client = _FakeClient()
+    res = await engine.synthesize_declarative_tab_patch(
+        TabHealRequest(url="https://example.com", title="Test", issues=[], html_excerpt="<button id='btn'></button>")
+    )
+    assert res.css_patch == "", "Unsafe CSS must be stripped"
+    assert "safety guard" in res.summary.lower()
+    assert len(res.dom_fixes) == 1 and res.dom_fixes[0].action == "add_aria_label"

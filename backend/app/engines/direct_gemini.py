@@ -242,7 +242,7 @@ class DirectGeminiEngine:
             "required": ["action", "monologue", "summary"],
         }
 
-        async def _call():
+        async def _call(use_prev: bool = True):
             kwargs: dict[str, Any] = {
                 "model": settings.model_agent,
                 "input": prompt,
@@ -252,12 +252,19 @@ class DirectGeminiEngine:
                 "generation_config": {"thinking_level": "low", "max_output_tokens": 300},
                 "api_version": "v1beta",
             }
-            if previous_interaction_id:
+            if use_prev and previous_interaction_id:
                 kwargs["previous_interaction_id"] = previous_interaction_id
             return await client.aio.interactions.create(**kwargs)
 
         try:
-            interaction = await self._with_retry(_call)
+            try:
+                interaction = await self._with_retry(lambda: _call(use_prev=True))
+            except Exception as exc:
+                low = str(exc).lower()
+                if previous_interaction_id and ("previous_interaction_id" in low or "incomplete or in-progress" in low):
+                    interaction = await self._with_retry(lambda: _call(use_prev=False))
+                else:
+                    raise
         finally:
             ms = int((time.perf_counter() - t0) * 1000)
             await self._emit_activity(on_activity, "helium", "idle", ms)
@@ -364,11 +371,11 @@ class DirectGeminiEngine:
 
         img_b64 = base64.b64encode(visual_jpeg).decode("ascii") if visual_jpeg else ""
 
-        async def _call():
+        async def _call(use_prev: bool = True):
             tools = [{"type": "computer_use", "environment": "browser"}]
             gen_cfg = {"thinking_level": "low", "max_output_tokens": 384}
 
-            if previous_interaction_id and previous_call and previous_call.call_id:
+            if use_prev and previous_interaction_id and previous_call and previous_call.call_id:
                 result_payload = json.dumps(
                     {
                         "url": probe.url or "about:blank",
@@ -402,12 +409,13 @@ class DirectGeminiEngine:
                     api_version="v1beta",
                 )
 
+            extra_fb = f"\nPrevious action result: {action_feedback}" if action_feedback else ""
             initial_input: list[dict[str, Any]] = [
                 {
                     "type": "text",
                     "text": (
                         f"Goal: {goal}\n"
-                        f"Step {step_number}/{max_steps}. Examine the viewport as a {spec.label} user and take the next step."
+                        f"Step {step_number}/{max_steps}. Examine the viewport as a {spec.label} user and take the next step.{extra_fb}"
                     ),
                 }
             ]
@@ -424,7 +432,14 @@ class DirectGeminiEngine:
             )
 
         try:
-            interaction = await self._with_retry(_call)
+            try:
+                interaction = await self._with_retry(lambda: _call(use_prev=True))
+            except Exception as exc:
+                low = str(exc).lower()
+                if previous_interaction_id and ("previous_interaction_id" in low or "incomplete or in-progress" in low):
+                    interaction = await self._with_retry(lambda: _call(use_prev=False))
+                else:
+                    raise
         finally:
             ms = int((time.perf_counter() - t0) * 1000)
             await self._emit_activity(on_activity, "helium", "idle", ms)
@@ -668,7 +683,7 @@ Generate a SURGICAL, IDEMPOTENT live patch (css_patch + js_patch) that fixes ALL
 STRICT ENGINEERING RULES (Modern Web Guidance):
 1. CSS (`css_patch`):
    - Restore crisp `:focus-visible` outlines (`outline: 3px solid #2563eb !important; outline-offset: 3px !important;`).
-   - Raise low-contrast text to ≥4.5:1 (e.g. `#334155` or `#1f2937` on light backgrounds).
+   - Raise EVERY `low_contrast` selector listed in Deterministic DOM Probe Findings (including muted hints, promo fine print, footer notes, placeholders, and badge labels) to ≥4.5:1 (e.g. `#1e293b !important` on light surfaces or `#f1f5f9 !important` on dark surfaces — never stop after fixing just 1 class!).
    - Ensure interactive hit targets (especially tiny buttons, icon buttons, calendar `.day-cell` cells) are at least `32px × 32px` (`min-width: 32px; min-height: 32px;`) with adequate spacing (`gap: 6px; grid-template-columns: repeat(7, minmax(32px, 1fr))` for grids!) so Motor Tremor users never slip.
    - Make `:hover`-only dropdown menus also open on `:focus-within` and `.wf-open` class!
 2. JS (`js_patch`):
@@ -681,10 +696,10 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
    - For custom `<div class="toggle">` switches: add `role="switch"`, `tabindex="0"`, `aria-label`, keep `aria-checked` synced with `.classList.contains("on")`, and bind `Enter`/`Space` to `el.click()`.
    - For hover-only menus (`.menu-trigger`, `.menu-item`): make trigger focusable (`role="button"`, `tabindex="0"`, `aria-haspopup="menu"`, `aria-expanded`), toggle `.wf-open` on click/Enter/Space, and make every `.menu-item` focusable (`role="menuitem"`, `tabindex="0"`) with `Enter`/`Space` calling `item.click()`.
    - For icon-only buttons (`‹`, `›`, `×`): add clear descriptive `aria-label`s.
-   - For COLOR-ONLY statuses or availability (e.g., green vs red `.day-cell`, `.legend-dot`, `.input.bad` red border errors, WCAG 1.4.1): add unmistakable non-color cues! Add diagonal stripes/hatching + `aria-disabled="true"` + visible `×` / strikethrough (`text-decoration: line-through`) on `.day-cell.unavailable`, add `✓` / bold solid border on open `.day-cell`, add explicit text badges inside `.color-legend` (`✓ Open` vs `✕ Full`), and inject a visible `role="alert"` / `aria-live="polite"` error message right beside/above failed fields.
+   - For COLOR-ONLY statuses or availability (e.g., green vs red `.day-cell`, `.legend-dot`, `.input.bad` red border errors, WCAG 1.4.1): add unmistakable non-color cues! Add diagonal stripes/hatching + `aria-disabled="true"` + visible `×` / strikethrough (`text-decoration: line-through`) on `.day-cell.unavailable`, add `✓` / bold solid border on open `.day-cell`, set explicit `aria-label` AND visible symbol (`✓` or `✕`) directly inside EVERY `.legend-dot` / `color_only_indicator` swatch element (via `textContent` / `setAttribute`, guarded by `dataset.wfCueAdded`) plus text badges inside `.color-legend` (`✓ Open` vs `✕ Full`), and inject a visible `role="alert"` / `aria-live="polite"` error message right beside/above failed fields.
    - For COGNITIVE/DYSLEXIA clarity (WCAG 3.3.2 & 1.4.12): inject persistent visible `<label for="...">` elements directly above placeholder-only inputs (guarded with `dataset.wfLabelAdded`) and improve line-height (`1.6`) and contrast on muted helper text.
    - For TUNNEL VISION & SWITCH ACCESS: keep error feedback and dismiss buttons high-contrast and near the main focal content, preserve natural linear `Tab` order with zero positive `tabindex` or traps.
-   - For DEAF / HARD OF HEARING (WCAG 1.2.2 / 1.4.2): pause or mute unmuted `autoplay` `<video>`/`<audio>`, ensure `controls` attribute is present, attach a visible caption/transcript banner directly below media using `document.createElement` + `textContent` (guarded by `dataset.wfTranscriptAdded`), and surface high-contrast visual `role="status"` alerts for sound-only notifications.
+   - For UNCAPTIONED MEDIA / DEAF & HARD OF HEARING (WCAG 1.2.2 / 1.4.2): ALWAYS fix every `uncaptioned_media` `<video>`/`<audio>` regardless of persona! Pause or mute unmuted `autoplay` media, call `media.setAttribute("controls", "")`, attach a real `<track kind="captions" srclang="en" label="English Captions" src="data:text/vtt,WEBVTT">` child using `document.createElement("track")` (guarded by `dataset.wfTrackAdded` and `!media.querySelector("track")`), add a visible transcript banner directly below media using `document.createElement` + `textContent` (guarded by `dataset.wfTranscriptAdded`), and surface high-contrast visual `role="status"` alerts for sound-only notifications.
    - For VESTIBULAR / MOTION SENSITIVITY (WCAG 2.2.2 / 2.3.3): neutralize infinite CSS animations/transitions/smooth-scroll globally under `@media (prefers-reduced-motion: reduce)` AND pause offending infinite tickers/spinners (`animation: none !important; animation-play-state: paused !important; transition: none !important;`), keeping a calm static layout without hiding text/controls.
    - For 200% MAGNIFIER / REFLOW (WCAG 1.4.10 / 1.4.4): enforce `max-width: 100% !important; box-sizing: border-box; flex-wrap: wrap;` on wide containers/tables, wrap fixed-width tables in `overflow-x: auto`, avoid clipping text, and remove `user-scalable=no` / `maximum-scale=1` from `<meta name="viewport">` via safe DOM `setAttribute`.
    - For HEADING HIERARCHY skips (e.g. h1 -> h3, WCAG 1.3.1 / 2.4.6): set `role="heading"` and `aria-level="2"` (or sequential level) via `setAttribute` without replacing DOM nodes.
@@ -893,9 +908,9 @@ HTML Excerpt:
 
 Return JSON matching the schema with:
 - `summary`: 1 crisp sentence explaining what was fixed.
-- `css_patch`: safe CSS restoring `:focus-visible` outlines (`3px solid #2563eb`), raising low-contrast text to ≥4.5:1, expanding tiny interactive controls to ≥32×32px (including calendar grids), and making hover dropdowns open on `:focus-within` / `.wf-ext-open`.
+- `css_patch`: safe CSS restoring `:focus-visible` outlines (`3px solid #2563eb`), raising ALL low-contrast text (hints, footers, badges, muted labels) to ≥4.5:1 (`#1e293b` on light / `#f1f5f9` on dark), expanding tiny interactive controls to ≥32×32px (including calendar grids), pausing infinite animations under `@media (prefers-reduced-motion: reduce)`, enforcing `max-width: 100%` reflow safety, and making hover dropdowns open on `:focus-within` / `.wf-ext-open`.
 - `dom_fixes`: list of declarative operations using only allowed `action` values:
-  - `set_attr` (uses `selector`, `attr`, `value`)
+  - `set_attr` (uses `selector`, `attr`, `value` — e.g. `controls=""`, `role="heading"`, `aria-level="2"`, `alt="..."`, `aria-label="..."` on color-only legend dots)
   - `remove_positive_tabindex` (uses `selector`)
   - `make_button_keyboard` (uses `selector`, optional `label` for `aria-label`)
   - `make_toggle_switch` (uses `selector`, optional `label`)
@@ -919,5 +934,16 @@ Return JSON matching the schema with:
         resp = await self._with_retry(_call)
         data = _extract_json_block(resp.text or "{}")
         result = TabHealResponse.model_validate(data)
+        from app.patch_safety import validate_patch_safety
+
+        safe_ok, safe_violations, _, _ = validate_patch_safety(result.css_patch, "")
+        if not safe_ok:
+            result.css_patch = ""
+            result.summary = f"{result.summary} (CSS dropped by safety guard: {'; '.join(safe_violations)})"
+        # Strip any unsafe inline event-handler attributes from declarative DOM fixes
+        result.dom_fixes = [
+            f for f in result.dom_fixes
+            if not (f.action == "set_attr" and (f.attr or "").lower().startswith("on"))
+        ]
         result.latency_ms = int((time.perf_counter() - t0) * 1000)
         return result
