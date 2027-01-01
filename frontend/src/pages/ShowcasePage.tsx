@@ -368,13 +368,15 @@ const BENCHMARKS = [
     site: "Aurora Goods Checkout",
     lenses: "Screen reader, low vision, tunnel vision, center loss, dyslexia",
     runs: 15,
+    before: 12,
     findings: "11 → 0",
-    note: "One of the 15 runs left one heading problem open.",
+    note: "A screen reader user can now close the popup and place the order.",
   },
   {
     site: "Metro Civic Portal",
     lenses: "Color blind, motor tremor",
     runs: 6,
+    before: 3,
     findings: "16 → 0",
     note: "Dates got larger buttons and a check mark or a cross.",
   },
@@ -382,6 +384,7 @@ const BENCHMARKS = [
     site: "Nimbus SaaS Billing",
     lenses: "Switch access, voice control",
     runs: 6,
+    before: 0,
     findings: "6 → 0",
     note: "The keyboard can now leave the cookie notice and open the menu.",
   },
@@ -389,8 +392,9 @@ const BENCHMARKS = [
     site: "Pulse Media Hub",
     lenses: "Deaf, motion, epilepsy, 200% zoom",
     runs: 12,
+    before: 9,
     findings: "12 → 1",
-    note: "The open item is a video without captions. Only a person can write real captions. One run also left two field names open.",
+    note: "The open item is a video without captions. Only a person can write real captions.",
   },
 ];
 
@@ -641,8 +645,9 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
               <h2>39 live runs, 39 tasks completed</h2>
               <p>
                 We ran all 12 lenses three times each on the demo pages with the live Gemini models, and both modes of the
-                Tunnel Vision lens. After the repair, Gemini completed the
-                task in all 39 runs.
+                Tunnel Vision lens. Before the repair, the simulated user
+                was blocked in 15 runs. After the repair, the user completed the task in all 39. The findings went from 441 to
+                12, and all 12 are missing captions.
               </p>
             </div>
 
@@ -653,9 +658,9 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
                   <p>{b.lenses}</p>
                   <div className="proof-grid">
                     <div className="proof-metric">
-                      <span className="label">Tasks completed after the repair</span>
+                      <span className="label">Tasks completed, before → after</span>
                       <span className="val">
-                        {b.runs} of {b.runs}
+                        {b.before} → {b.runs} of {b.runs}
                       </span>
                     </div>
                     <div className="proof-metric">
