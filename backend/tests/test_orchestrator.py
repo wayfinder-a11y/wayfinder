@@ -26,6 +26,7 @@ from app.models import (
 )
 from app.engines.direct_gemini import describe_action
 from app.orchestrator import WayfinderSessionController
+from app.stop_rules import StopRules
 
 
 class FakeSink:
@@ -539,10 +540,10 @@ async def test_repeated_tab_hears_each_control_and_stops_at_the_end_of_the_page(
 
     ctrl = WayfinderSessionController(session_id="t9", sink=FakeSink(), driver=None, engine=None, semaphore=asyncio.Semaphore(1))  # type: ignore[arg-type]
     action = AgentAction(kind="keyboard", name="Tab", arguments={"presses": 6}, monologue="", summary="")
-    log: list[str] = []
-    heard = await ctrl._press_keys(_Page(), action, log)  # type: ignore[arg-type]
+    rules = StopRules()
+    heard = await ctrl._press_keys(_Page(), action, rules)  # type: ignore[arg-type]
     assert "3 times" in heard and "'Close'" in heard and "'Room 1'" in heard
-    assert log[:2] == ["#Close", "#Room 1"]
+    assert rules._tab_stops[:2] == ["#Close", "#Room 1"]
 
 
 @pytest.mark.asyncio

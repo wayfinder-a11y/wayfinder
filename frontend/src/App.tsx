@@ -33,7 +33,7 @@ const FALLBACK_PRESETS: DemoPreset[] = [
     id: "civic-portal",
     title: "Metro Civic Portal",
     url: "/demo/civic-portal",
-    default_goal: "Pick an available January date (like 14 or 15), enter Alex Rivera and alex@example.com, and confirm booking.",
+    default_goal: "Pick an open January date, enter Alex Rivera and alex@example.com, and confirm booking.",
     recommended_persona: "motor_tremor",
     tagline: "14×14px tiny date cells, red/green color-only availability, hidden focus rings",
     known_barriers_hint: [],

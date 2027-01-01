@@ -130,6 +130,8 @@ export interface RunSummary {
   after_status: "completed" | "blocked" | "skipped" | "error";
   before_steps: number;
   after_steps: number;
+  before_note?: string;
+  after_note?: string;
   barriers_fixed: number;
   wcag_criteria_fixed: string[];
   before_goal_confidence: number;

@@ -22,10 +22,10 @@ WS_BASE = f"ws://127.0.0.1:{PORT}/ws/session"
 CASES = [
     ("screen_reader", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
     ("low_vision", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
-    ("color_blind", "/demo/civic-portal", "Pick an available January date (like 14 or 15), enter Alex Rivera and alex@example.com, and confirm booking."),
+    ("color_blind", "/demo/civic-portal", "Pick an open January date, enter Alex Rivera and alex@example.com, and confirm booking."),
     ("tunnel_vision", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
     ("tunnel_vision:central", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
-    ("motor_tremor", "/demo/civic-portal", "Pick an available January date (like 14 or 15), enter Alex Rivera and alex@example.com, and confirm booking."),
+    ("motor_tremor", "/demo/civic-portal", "Pick an open January date, enter Alex Rivera and alex@example.com, and confirm booking."),
     ("switch_access", "/demo/saas-billing", "Dismiss cookies, open Workspace -> Billing & Plans, enable Auto-Renew, and save changes."),
     ("voice_control", "/demo/saas-billing", "Dismiss cookies, open Workspace -> Billing & Plans, enable Auto-Renew, and save changes."),
     ("cognitive_dyslexia", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
@@ -83,7 +83,7 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
                         "vision_field": persona.partition(":")[2] or "tunnel",
                         "severity": severity,
                         "enable_tts": False,  # keep benchmark fast & focused on navigation/decision/heal accuracy
-                        "max_steps": 6,
+                        "max_steps": 6,  # both passes get max(max_steps + 5, 11)
                         "auto_heal": True,
                     },
                 }))
@@ -122,6 +122,8 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
         "elapsed_s": round(dt, 1),
         "before_status": summary.get("before_status") if summary else "error",
         "before_steps": summary.get("before_steps") if summary else 0,
+        "before_note": summary.get("before_note") if summary else "",
+        "after_note": summary.get("after_note") if summary else "",
         "after_status": summary.get("after_status") if summary else "error",
         "after_steps": summary.get("after_steps") if summary else 0,
         "before_conf": round((summary.get("before_goal_confidence", 0) or 0) * 100, 1) if summary else 0,

@@ -234,6 +234,8 @@ class RunSummary(BaseModel):
     after_status: Literal["completed", "blocked", "skipped", "error"]
     before_steps: int
     after_steps: int
+    before_note: str = ""
+    after_note: str = ""
     barriers_fixed: int
     wcag_criteria_fixed: list[str] = Field(default_factory=list)
     before_goal_confidence: float = 0.0

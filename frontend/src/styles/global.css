@@ -1387,6 +1387,7 @@ button {
 }
 .proof-metric .label { font-size: 11px; color: var(--text-muted); display: block; }
 .proof-metric .val { font-family: var(--font-mono); font-size: 13px; font-weight: 700; }
+.proof-metric .proof-note { display: block; margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--text-secondary); }
 
 .code-preview {
   margin: 0;

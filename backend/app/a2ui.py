@@ -185,6 +185,8 @@ def compile_inspector_surface(
                     "afterStatus": summary.after_status,
                     "beforeSteps": summary.before_steps,
                     "afterSteps": summary.after_steps,
+                    "beforeNote": summary.before_note,
+                    "afterNote": summary.after_note,
                     "barriersFixed": summary.barriers_fixed,
                     "wcagCriteriaFixed": summary.wcag_criteria_fixed,
                     "beforeGoalConfidence": round(summary.before_goal_confidence * 100),

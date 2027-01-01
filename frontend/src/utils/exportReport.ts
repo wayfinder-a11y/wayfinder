@@ -198,8 +198,8 @@ export function buildMarkdownReport({
 
   if (summary) {
     lines.push(
-      `- **Before the repair:** \`${summary.before_status}\` (${summary.before_steps} steps · Decision 2 confidence ${Math.round(summary.before_goal_confidence * 100)}%)`,
-      `- **After the repair:** \`${summary.after_status}\` (${summary.after_steps} steps · Decision 2 confidence ${Math.round(summary.after_goal_confidence * 100)}%)`,
+      `- **Before the repair:** \`${summary.before_status}\` (${summary.before_steps} steps · Decision 2 confidence ${Math.round(summary.before_goal_confidence * 100)}%)${summary.before_note ? ` ${summary.before_note}` : ""}`,
+      `- **After the repair:** \`${summary.after_status}\` (${summary.after_steps} steps · Decision 2 confidence ${Math.round(summary.after_goal_confidence * 100)}%)${summary.after_note ? ` ${summary.after_note}` : ""}`,
       `- **Barriers Fixed:** ${summary.barriers_fixed} (${summary.total_duration_s.toFixed(1)}s total)`,
     );
     if (typeof summary.before_issues_count === "number" && summary.before_issues_count > 0) {
@@ -424,8 +424,8 @@ export function buildHtmlReport(payload: ReportPayload): string {
     <div class="muted">Generated ${escHtml(generatedAt)} · Target: <code>${escHtml(targetUrl)}</code> · Persona: <strong>${escHtml(persona?.label || "Accessibility Persona")}</strong></div>
     <p style="margin:10px 0 0"><strong>User Goal:</strong> ${escHtml(goal)}</p>
     ${summary ? `<div class="meta">
-      <div class="kpi"><div class="lbl">Before the repair</div><div class="val err">${escHtml(summary.before_status.toUpperCase())} (${summary.before_steps} steps · ${Math.round(summary.before_goal_confidence * 100)}%)</div></div>
-      <div class="kpi"><div class="lbl">After the repair</div><div class="val ok-txt">${escHtml(summary.after_status.toUpperCase())} (${summary.after_steps} steps · ${Math.round(summary.after_goal_confidence * 100)}%)</div></div>
+      <div class="kpi"><div class="lbl">Before the repair</div><div class="val err">${escHtml(summary.before_status.toUpperCase())} (${summary.before_steps} steps · ${Math.round(summary.before_goal_confidence * 100)}%)</div>${summary.before_note ? `<div class="lbl">${escHtml(summary.before_note)}</div>` : ""}</div>
+      <div class="kpi"><div class="lbl">After the repair</div><div class="val ok-txt">${escHtml(summary.after_status.toUpperCase())} (${summary.after_steps} steps · ${Math.round(summary.after_goal_confidence * 100)}%)</div>${summary.after_note ? `<div class="lbl">${escHtml(summary.after_note)}</div>` : ""}</div>
       <div class="kpi"><div class="lbl">Barriers Fixed</div><div class="val">${summary.barriers_fixed} WCAG items</div></div>
       ${typeof summary.before_issues_count === "number" && summary.before_issues_count > 0 ? `<div class="kpi"><div class="lbl">DOM Check Delta</div><div class="val mono ok-txt">${summary.before_issues_count} → ${summary.after_issues_count ?? 0} (−${summary.resolved_issues_count ?? 0})</div></div>` : ""}
       <div class="kpi"><div class="lbl">Total Duration</div><div class="val mono">${summary.total_duration_s.toFixed(1)}s</div></div>

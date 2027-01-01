@@ -38,6 +38,7 @@ from app.presets import get_preset_by_url
 from app.protocols.agent import AgentEngine
 from app.protocols.browser import BrowserDriver, BrowserSession
 from app.protocols.channel import RealtimeSink
+from app.stop_rules import StopRules, out_of_steps
 
 
 logger = logging.getLogger(__name__)
@@ -162,6 +163,7 @@ class WayfinderSessionController:
         self._idle_timeout_s: float = 240.0
         self._idle_task: asyncio.Task[None] | None = None
         self._max_progress_pct: int = 0
+        self._stop_notes: dict[str, str] = {}  # why a pass stopped before the goal
 
     def _touch_activity(self) -> None:
         self._last_activity_ts = time.monotonic()
@@ -787,7 +789,7 @@ class WayfinderSessionController:
                 browser=browser,
                 payload=payload,
                 phase_tag="before",
-                max_steps=payload.max_steps,
+                max_steps=max(payload.max_steps + 5, 11),
                 started_at=t_start,
                 before_issues=before_total,
             )
@@ -1090,6 +1092,8 @@ class WayfinderSessionController:
                 after_status=after_status,  # type: ignore[arg-type]
                 before_steps=before_steps,
                 after_steps=after_steps,
+                before_note=self._stop_notes.get("before", ""),
+                after_note=self._stop_notes.get("after", ""),
                 barriers_fixed=len(fixed),
                 wcag_criteria_fixed=sorted({b.wcag_criterion for b in fixed}),
                 before_goal_confidence=before_goal_conf,
@@ -1204,8 +1208,8 @@ class WayfinderSessionController:
         prev_call: AgentAction | None = None
         action_feedback = ""
         history: list[str] = []
-        recent_focus_selectors: list[str] = []
-        consecutive_blockers = 0
+        rules = StopRules()
+        self._stop_notes[phase_tag] = ""
         steps_taken = 0
         best_goal_conf = 0.0
         vw = getattr(browser, "viewport_width", settings.viewport_width)
@@ -1298,14 +1302,15 @@ class WayfinderSessionController:
             undersized_rect = None
             target_slip: str | None = None
             voice_rect: Rect | None = None
+            voice_worked = True
             announcement = ""
 
             # Execute action on live browser
             if action.kind == "keyboard":
-                action_feedback = await self._press_keys(browser, action, recent_focus_selectors)
+                action_feedback = await self._press_keys(browser, action, rules)
             elif action.kind == "voice":
                 heard = str(action.arguments.get("say", ""))
-                action_feedback, voice_rect, _ = await browser.execute_voice(heard)
+                action_feedback, voice_rect, voice_worked = await browser.execute_voice(heard)
                 announcement = f"“{self._safe_redact(heard)}” · {self._safe_redact(action_feedback)}"
             elif action.kind == "computer_use":
                 exec_args = dict(action.arguments)
@@ -1358,8 +1363,9 @@ class WayfinderSessionController:
                 self._focus_trail.append(Point(x=cx, y=cy))
                 self._focus_trail = self._focus_trail[-8:]
 
-            if probe.active_selector:
-                recent_focus_selectors.append(probe.active_selector)
+            if action.kind == "keyboard" and "tab" in action.name.lower():
+                rules.tab_stop(probe.active_selector)
+            rules.try_result(voice_worked and not target_slip)
 
             if payload.persona in (PersonaId.SCREEN_READER, PersonaId.SWITCH_ACCESS):
                 if probe.active_tag == "body":
@@ -1452,27 +1458,15 @@ class WayfinderSessionController:
             if action.kind == "complete" or decision.goal_completed >= 0.85:
                 return "completed", steps_taken, probe, max(best_goal_conf, 0.92 if action.kind == "complete" else best_goal_conf)
 
-            if action.kind == "blocked":
+            reason = self._safe_redact(action.monologue)[:200] if action.kind == "blocked" else rules.reason()
+            if reason is not None:
+                self._stop_notes[phase_tag] = reason
                 return "blocked", steps_taken, probe, best_goal_conf
 
-            if phase_tag == "before":
-                if decision.barrier_severity >= 2.25 or decision.is_focus_trapped >= 0.8 or target_slip:
-                    consecutive_blockers += 1
-                else:
-                    consecutive_blockers = 0
-
-                # Detect tight 2-element focus trap loop (e.g. cookie-prefs <-> cookie-accept)
-                trap_loop = (
-                    len(recent_focus_selectors) >= 4
-                    and len(set(recent_focus_selectors[-4:])) <= 2
-                    and recent_focus_selectors[-1] != "body"
-                )
-                if consecutive_blockers >= 2 or trap_loop:
-                    return "blocked", steps_taken, probe, best_goal_conf
-
+        self._stop_notes[phase_tag] = out_of_steps(max_steps)
         return "blocked", steps_taken, probe, best_goal_conf
 
-    async def _press_keys(self, browser: BrowserSession, action: AgentAction, focus_log: list[str]) -> str:
+    async def _press_keys(self, browser: BrowserSession, action: AgentAction, rules: StopRules) -> str:
         """Run a keyboard action. Repeated Tab presses stop on each control, as they do for a real user."""
         presses = int(action.arguments.get("presses", 1))
         if presses <= 1:
@@ -1482,8 +1476,8 @@ class WayfinderSessionController:
             await browser.execute_keyboard(action.name)
             probe = self._safe_redact_probe(await browser.probe_dom())
             heard.append(f"{probe.active_role} '{probe.active_name or 'UNLABELED'}'")
-            if i < presses - 1:  # the caller logs the last stop
-                focus_log.append(probe.active_selector or "body")
+            if i < presses - 1 and "tab" in action.name.lower():  # the caller logs the last stop
+                rules.tab_stop(probe.active_selector)
             if probe.active_tag == "body":
                 break
         return f"Pressed {action.name} {len(heard)} times. Controls heard in order: {', '.join(heard)}."

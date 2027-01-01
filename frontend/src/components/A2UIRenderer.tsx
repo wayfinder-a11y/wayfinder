@@ -262,14 +262,16 @@ export function A2UIRenderer({
                     <div className="proof-metric">
                       <span className="label">Before the repair</span>
                       <span className="val" style={{ color: p.beforeStatus === "blocked" ? "var(--accent-danger)" : undefined }}>
-                        {p.beforeStatus === "blocked" ? "✕ Blocked" : "✓ Passed"} ({p.beforeSteps} step{p.beforeSteps === 1 ? "" : "s"})
+                        {p.beforeStatus === "blocked" ? "✕ Blocked" : "✓ Completed"} ({p.beforeSteps} step{p.beforeSteps === 1 ? "" : "s"})
                       </span>
+                      {p.beforeNote && <span className="proof-note">{p.beforeNote}</span>}
                     </div>
                     <div className="proof-metric">
                       <span className="label">After the repair</span>
                       <span className="val" style={{ color: p.afterStatus === "completed" ? "var(--accent-emerald)" : "var(--accent-danger)" }}>
                         {p.afterStatus === "completed" ? "✓ Completed" : p.afterStatus} ({p.afterSteps} step{p.afterSteps === 1 ? "" : "s"})
                       </span>
+                      {p.afterNote && <span className="proof-note">{p.afterNote}</span>}
                     </div>
                   </div>
 
