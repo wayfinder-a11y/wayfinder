@@ -856,7 +856,7 @@ export function BrowserTheater({
           <div className="empty-stage">
             <Sparkles size={32} aria-hidden="true" />
             <h2>Connecting to Live Chromium Empathy Lab…</h2>
-            <p>Preparing your instant interactive browser stream across all 7 disabilities.</p>
+            <p>Preparing your instant interactive browser stream.</p>
           </div>
         )}
       </div>

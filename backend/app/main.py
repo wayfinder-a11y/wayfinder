@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import html as html_lib
 import json
 import secrets
 import time
@@ -54,6 +53,7 @@ from app.models import (
 from app.orchestrator import WayfinderSessionController
 from app.personas import PERSONA_SPECS
 from app.presets import DEMO_PRESETS, get_preset_by_id
+from app.route_meta import render_route_meta
 from app.vault_crypto import EnvelopeCrypto
 from app.vcs import get_vcs_provider
 from app.vcs.oauth import (
@@ -856,45 +856,6 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
 
 
 # --- Static Built Frontend Serving + Per-Route OpenGraph Meta Injection ---
-ROUTE_META: dict[str, tuple[str, str, str]] = {
-    "/": (
-        "Wayfinder — Experience the Web in First Person",
-        "Ten real sensory, hearing, motor & cognitive disability simulations, 0-AI Quick WCAG 2.2 Scan, live Chromium CDP streaming, Gemini auto-healing, and verified GitHub PRs.",
-        "/brand/og-card.png",
-    ),
-    "/studio": (
-        "Wayfinder Studio — Live Accessibility Simulator & Auto-Heal",
-        "Experience any site through 10 real disability lenses, scan 20 WCAG 2.2 checks instantly, heal the DOM safely with Gemini 4 Neon, and open a real GitHub PR.",
-        "/brand/og-card.png",
-    ),
-    "/cabinet": (
-        "Private Cabinet | Wayfinder — Saved Sites, Encrypted Auth & VCS Repos",
-        "Save websites with Cloud KMS envelope-encrypted credentials, connect GitHub, GitLab, or Bitbucket, and track verified WCAG 2.2 run history.",
-        "/brand/og-card.png",
-    ),
-    "/impact": (
-        "Why It Matters | Wayfinder — Business Case, Legal Deadlines & Fix Guide",
-        "$13T–$18.3T global spending power, 95.9% WebAIM failure rate, 5,114 US ADA lawsuits, EAA & DOJ Title II deadlines, and how Wayfinder fixes every top barrier.",
-        "/brand/og-card.png",
-    ),
-    "/how-it-works": (
-        "How Wayfinder Works — 4-Model Gemini API Architecture",
-        "Deep dive into Gemini Helium, Decision 2, 4 Neon, and 3.8 Flash TTS orchestrated behind provider-agnostic protocols, A2UI, and Cloud Run Gen2.",
-        "/brand/og-card.png",
-    ),
-    "/extension": (
-        "Wayfinder Accessibility Shield v2.0.0 — Assistive & Dev Chrome Extension",
-        "User-owned assistive aids (Daltonization, tremor guard, focus ruler, reduced motion, switch scan), profile-aware Gemini healing, image descriptions, plain-language helper, and TTS read-aloud.",
-        "/brand/extension-shield.png",
-    ),
-    "/brand": (
-        "Wayfinder Brand & Design Language — Optical Broadcast Studio",
-        "Download the Wayfinder optical reticle mark, WCAG-verified color tokens, typography specimens, and social share kit.",
-        "/brand/og-card.png",
-    ),
-}
-
-
 @app.get("/showcase")
 async def redirect_showcase() -> RedirectResponse:
     return RedirectResponse(url="/", status_code=302)
@@ -915,41 +876,6 @@ if STATIC_DIR.exists():
             route_key = "/" + full_path.strip("/")
             if route_key == "/showcase":
                 return RedirectResponse(url="/", status_code=302)
-            title, desc, og_img = ROUTE_META.get(route_key, ROUTE_META["/"])
-            esc_title = html_lib.escape(title, quote=True)
-            esc_desc = html_lib.escape(desc, quote=True)
-            html = index_html.read_text(encoding="utf-8")
-            html = html.replace(
-                "<title>Wayfinder — Experience the Web in First Person</title>",
-                f"<title>{esc_title}</title>",
-            )
-            html = html.replace(
-                'name="description" content="Seven real sensory &amp; motor disability simulations, live Chromium CDP streaming, ~210ms barrier scoring, live DOM auto-healing, and verified GitHub PRs."',
-                f'name="description" content="{esc_desc}"',
-            )
-            html = html.replace(
-                'property="og:title" content="Wayfinder — Experience the Web in First Person"',
-                f'property="og:title" content="{esc_title}"',
-            )
-            html = html.replace(
-                'name="twitter:title" content="Wayfinder — Experience the Web in First Person"',
-                f'name="twitter:title" content="{esc_title}"',
-            )
-            html = html.replace(
-                'property="og:description" content="Seven real sensory &amp; motor disability simulations, live Chromium CDP streaming, ~210ms barrier scoring, live DOM auto-healing, and verified GitHub PRs."',
-                f'property="og:description" content="{esc_desc}"',
-            )
-            html = html.replace(
-                'name="twitter:description" content="Seven real sensory &amp; motor disability simulations, live Chromium CDP streaming, ~210ms barrier scoring, live DOM auto-healing, and verified GitHub PRs."',
-                f'name="twitter:description" content="{esc_desc}"',
-            )
-            html = html.replace(
-                'property="og:image" content="/brand/og-card.png"',
-                f'property="og:image" content="{og_img}"',
-            )
-            html = html.replace(
-                'name="twitter:image" content="/brand/og-card.png"',
-                f'name="twitter:image" content="{og_img}"',
-            )
+            html = render_route_meta(index_html.read_text(encoding="utf-8"), route_key)
             return HTMLResponse(content=html)
         raise HTTPException(status_code=404, detail="Frontend build not found.")
