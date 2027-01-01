@@ -55,6 +55,8 @@ class BrowserDriver(Protocol):
 
     async def stop(self) -> None: ...
 
+    async def check_html(self, html: str) -> list[Any] | None: ...
+
     async def new_session(
         self,
         *,

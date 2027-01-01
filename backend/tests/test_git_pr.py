@@ -143,3 +143,30 @@ async def test_create_github_pr_validates_token_and_surfaces_403(monkeypatch):
     err = str(exc_info.value)
     assert "contents:write" in err
     assert "ghp_fake_token_value" not in err
+
+
+PAGE = '<!doctype html><html lang="en"><head><title>Shop</title></head><body><main><h1>Shop for shoes today</h1>{}</main></body></html>'
+
+
+@pytest.mark.asyncio
+async def test_changed_file_is_measured_in_a_browser_without_a_network():
+    """Gemini writes the changed file separately, so the live result does not prove it."""
+    from app.drivers.playwright_cdp import PlaywrightCDPDriver
+
+    bad = PAGE.format('<input id="mail"><script>fetch("http://127.0.0.1:1/").catch(() => document.body.dataset.net = "off")</script>')
+    good = PAGE.format('<label for="mail">Email</label><input id="mail" style="min-height:32px">')
+    endless = PAGE.format("<script>for (;;) {}</script>")
+    driver = PlaywrightCDPDriver()
+    try:
+        check = await git_pr.check_changed_file(driver, "index.html", bad, good)
+        assert check is not None and check.before >= 1 and check.after == 0
+        assert await git_pr.check_changed_file(driver, "App.tsx", bad, good) is None
+        assert await git_pr.check_changed_file(driver, "index.html", bad, '<div id="root"></div>') is None
+        assert await git_pr.check_changed_file(driver, "index.html", bad, endless) is None
+        assert await driver.check_html(good) == []  # the driver still works after the endless script
+    finally:
+        await driver.stop()
+
+    body = git_pr._build_pr_body(SourceDiffRequest(patch=PatchProposal(summary="s", expected_impact="e")), check)
+    assert f"{check.before} → 0, measured on the file" in body
+    assert "Not measured" in git_pr._build_pr_body(SourceDiffRequest(patch=PatchProposal(summary="s", expected_impact="e")))

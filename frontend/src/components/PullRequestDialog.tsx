@@ -110,7 +110,6 @@ export function PullRequestDialog({
 
   const rawDiff =
     diffResult?.unified_diff ||
-    patch.unified_diff ||
     `/* CSS Patch */\n${formatReadableCss(patch.css_patch)}\n\n/* JS Patch */\n${patch.js_patch}`;
   const displayedDiff = formatReadableDiff(rawDiff);
 
@@ -440,21 +439,42 @@ export function PullRequestDialog({
             <span>{copied === "diff" ? "Copied!" : "Copy Patch"}</span>
           </button>
 
-          <button type="button" className="btn-secondary" onClick={() => copyText("cmd", "git apply wayfinder-a11y.patch")}>
-            {copied === "cmd" ? <Check size={14} aria-hidden="true" /> : <Terminal size={14} aria-hidden="true" />}
-            <span>{copied === "cmd" ? "Copied!" : "Copy git apply"}</span>
-          </button>
-
-          <button type="button" className="btn-secondary" onClick={handleDownloadPatch}>
-            <Download size={14} aria-hidden="true" />
-            <span>Download .patch</span>
-          </button>
+          {diffResult && (
+            <>
+              <button type="button" className="btn-secondary" onClick={() => copyText("cmd", "git apply wayfinder-a11y.patch")}>
+                {copied === "cmd" ? <Check size={14} aria-hidden="true" /> : <Terminal size={14} aria-hidden="true" />}
+                <span>{copied === "cmd" ? "Copied!" : "Copy git apply"}</span>
+              </button>
+    
+              <button type="button" className="btn-secondary" onClick={handleDownloadPatch}>
+                <Download size={14} aria-hidden="true" />
+                <span>Download .patch</span>
+              </button>
+            </>
+          )}
         </div>
 
         <div>
           <div className="mono" style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>
-            {diffResult ? `UNIFIED GIT DIFF · ${diffResult.file_path}` : "VERIFIED RUNTIME PATCH PREVIEW"}
+            {diffResult ? `UNIFIED GIT DIFF · ${diffResult.file_path}` : "LIVE REPAIR · CSS AND JS"}
           </div>
+          {diffResult && (
+            <p className="card-body" role="status" style={{ marginBottom: 8 }}>
+              {diffResult.file_check ? (
+                <>
+                  <strong>
+                    Changed file checked: {diffResult.file_check.before} → {diffResult.file_check.after} findings.
+                  </strong>{" "}
+                  Wayfinder opened the changed file in a browser and ran all checks again.
+                  {diffResult.file_check.open_findings.length > 0 && (
+                    <> Still open: <code>{diffResult.file_check.open_findings.join(", ")}</code></>
+                  )}
+                </>
+              ) : (
+                "Wayfinder did not measure this changed file. It can only open complete HTML files. Test the change before you merge it."
+              )}
+            </p>
+          )}
           <pre className="diff-box" tabIndex={0} aria-label="Unified source code diff">
             {displayedDiff.split("\n").map((line, i) => {
               let cls = "";

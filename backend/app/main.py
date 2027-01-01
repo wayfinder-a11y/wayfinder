@@ -671,7 +671,7 @@ async def generate_pr_diff(
             raise HTTPException(status_code=401, detail="Sign in to use a connected source code account.")
         _doc, vcs_provider = await _load_vcs_provider(user.uid, req.vcs_connection_id)
     try:
-        return await build_source_diff(req, agent_engine, vcs_provider=vcs_provider)
+        return await build_source_diff(req, agent_engine, vcs_provider=vcs_provider, driver=browser_driver)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:

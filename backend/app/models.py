@@ -261,7 +261,16 @@ class SourceDiffRequest(BaseModel):
     summary: RunSummary | None = None
 
 
+class FileCheck(BaseModel):
+    """The checks on the source file itself, before and after the change, in a browser without a network."""
+
+    before: int
+    after: int
+    open_findings: list[str] = Field(default_factory=list)
+
+
 class SourceDiffResponse(BaseModel):
+    file_check: FileCheck | None = None
     file_path: str
     unified_diff: str
     patched_content: str

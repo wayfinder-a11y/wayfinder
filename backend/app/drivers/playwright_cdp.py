@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ipaddress
 import json
 import logging
@@ -1802,6 +1803,7 @@ class PlaywrightCDPDriver:
         self._pw: Playwright | None = None
         self._browser: Browser | None = None
         self._lock = asyncio.Lock()
+        self._check_slots = asyncio.Semaphore(2)
 
     @property
     def is_ready(self) -> bool:
@@ -1842,6 +1844,34 @@ class PlaywrightCDPDriver:
                 except Exception:
                     pass
                 self._pw = None
+
+    async def check_html(self, html: str) -> list[DOMProbeIssue] | None:
+        """Run the checks on one HTML file in a browser without a network. Return None when the file shows no page."""
+        if not self.is_ready:
+            await self.start()
+        assert self._browser is not None
+        async with self._check_slots:
+            context = await self._browser.new_context(
+                viewport={"width": 1280, "height": 800}, offline=True, service_workers="block", reduced_motion="reduce"
+            )
+            try:
+                await context.route("**/*", lambda route: route.abort())
+                page = await context.new_page()
+
+                async def run() -> dict[str, Any]:
+                    await page.set_content(html, wait_until="domcontentloaded", timeout=6000)
+                    await asyncio.sleep(0.3)
+                    return await page.evaluate(DOM_PROBE_SCRIPT)
+
+                raw = await asyncio.wait_for(run(), PAGE_SCRIPT_LIMIT_S)
+            except (TimeoutError, PlaywrightTimeoutError):
+                raise RuntimeError("The file contains a script that does not end.") from None
+            finally:
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(context.close(), 5)
+        if len(raw.get("visible_text_excerpt", "").strip()) < 20:
+            return None
+        return [DOMProbeIssue(**i) for i in raw.get("issues", [])]
 
     async def new_session(
         self,

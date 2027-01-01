@@ -178,6 +178,7 @@ export interface ProgressUpdate {
 }
 
 export interface SourceDiffResponse {
+  file_check?: { before: number; after: number; open_findings: string[] } | null;
   file_path: string;
   unified_diff: string;
   patched_content: string;
