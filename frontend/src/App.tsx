@@ -10,6 +10,7 @@ import { useWayfinderSession } from "./hooks/useWayfinderSession";
 import { BrandPage } from "./pages/BrandPage";
 import { ExtensionPage } from "./pages/ExtensionPage";
 import { HowItWorksPage } from "./pages/HowItWorksPage";
+import { ImpactPage } from "./pages/ImpactPage";
 import { ShowcasePage } from "./pages/ShowcasePage";
 import type { ColorVisionMode, DemoPreset, PersonaId, PersonaOption } from "./types";
 import { buildMarkdownReport, downloadHtmlReport, downloadJsonReport } from "./utils/exportReport";
@@ -166,14 +167,15 @@ const FALLBACK_PERSONAS: PersonaOption[] = [
   },
 ];
 
-const VALID_ROUTES = new Set<RoutePath>(["/", "/studio", "/how-it-works", "/extension", "/brand"]);
+const VALID_ROUTES = new Set<RoutePath>(["/", "/studio", "/impact", "/how-it-works", "/extension", "/brand"]);
 const VALID_PERSONAS = new Set<PersonaId>(FALLBACK_PERSONAS.map((p) => p.id));
 
 const ROUTE_TITLES: Record<RoutePath, string> = {
   "/": "Wayfinder — Experience the Web in First Person",
   "/studio": "Wayfinder Studio — Live Accessibility Simulator & Auto-Heal",
+  "/impact": "Why It Matters | Wayfinder — Business Case, Legal Deadlines & Fix Guide",
   "/how-it-works": "How It Works | Wayfinder — 4-Model Gemini Architecture",
-  "/extension": "Chrome Extension | Wayfinder Accessibility Shield",
+  "/extension": "Chrome Extension | Wayfinder Accessibility Shield v2.0",
   "/brand": "Brand & Design Language | Wayfinder",
 };
 
@@ -378,6 +380,7 @@ export default function App() {
       />
 
       {route === "/" && <ShowcasePage onNavigate={navigate} />}
+      {route === "/impact" && <ImpactPage onNavigate={navigate} />}
       {route === "/how-it-works" && <HowItWorksPage onNavigate={navigate} />}
       {route === "/extension" && <ExtensionPage onNavigate={navigate} />}
       {route === "/brand" && <BrandPage onNavigate={navigate} />}
@@ -392,6 +395,10 @@ export default function App() {
             goal={goal}
             persona={persona}
             severity={severity}
+            colorMode={colorMode}
+            onChangeColorMode={setColorMode}
+            takeControl={session.takeControl}
+            onToggleControl={(enabled) => session.sendA2UIAction("set_control_mode", { enabled })}
             isRunning={session.isRunning}
             connected={session.connected}
             onSelectPreset={handleSelectPreset}

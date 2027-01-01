@@ -19,6 +19,12 @@ from app.models import (
     A2UIDataModelUpdate,
     A2UISurfaceUpdate,
     A2UIUserAction,
+    AssistDescribeRequest,
+    AssistDescribeResponse,
+    AssistSimplifyRequest,
+    AssistSimplifyResponse,
+    AssistTTSRequest,
+    AssistTTSResponse,
     CreatePRRequest,
     CreatePRResponse,
     PreviewRequestPayload,
@@ -166,6 +172,43 @@ async def heal_live_tab(req: TabHealRequest) -> TabHealResponse:
         raise HTTPException(status_code=500, detail=f"Tab heal failed: {exc}") from exc
 
 
+@app.post("/api/assist/describe", response_model=AssistDescribeResponse)
+async def assist_describe(req: AssistDescribeRequest) -> AssistDescribeResponse:
+    """Describe unlabeled images, charts, and icon buttons in context for blind & low-vision users."""
+    if not agent_engine.is_configured:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not configured on the server.")
+    try:
+        return await agent_engine.assist_describe_elements(req)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Assist describe failed: {exc}") from exc
+
+
+@app.post("/api/assist/simplify", response_model=AssistSimplifyResponse)
+async def assist_simplify(req: AssistSimplifyRequest) -> AssistSimplifyResponse:
+    """Simplify dense text or explain confusing form fields in plain language."""
+    if not agent_engine.is_configured:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not configured on the server.")
+    try:
+        return await agent_engine.assist_simplify_content(req)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Assist simplify failed: {exc}") from exc
+
+
+@app.post("/api/assist/tts", response_model=AssistTTSResponse)
+async def assist_tts(req: AssistTTSRequest) -> AssistTTSResponse:
+    """Generate browser-playable WAV narration via Gemini 3.8 Flash TTS for Extension v2.0 Read Aloud."""
+    if not agent_engine.is_configured:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not configured on the server.")
+    clean = (req.text or "").strip()[:800]
+    if not clean:
+        raise HTTPException(status_code=400, detail="Text must not be empty.")
+    try:
+        audio_b64 = await agent_engine.synthesize_speech(persona=req.persona, text=clean, mood="neutral")
+        return AssistTTSResponse(audio_b64=audio_b64, mime_type="audio/wav")
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Assist TTS failed: {exc}") from exc
+
+
 # --- Built-in Inaccessible Demo Web Apps ---
 @app.get("/demo/{demo_id}", response_class=HTMLResponse)
 async def serve_demo(demo_id: str) -> HTMLResponse:
@@ -273,14 +316,19 @@ ROUTE_META: dict[str, tuple[str, str, str]] = {
         "Experience any site through 10 real disability lenses, scan 20 WCAG 2.2 checks instantly, heal the DOM safely with Gemini 4 Neon, and open a real GitHub PR.",
         "/brand/og-card.png",
     ),
+    "/impact": (
+        "Why It Matters | Wayfinder — Business Case, Legal Deadlines & Fix Guide",
+        "$13T–$18.3T global spending power, 95.9% WebAIM failure rate, 5,114 US ADA lawsuits, EAA & DOJ Title II deadlines, and how Wayfinder fixes every top barrier.",
+        "/brand/og-card.png",
+    ),
     "/how-it-works": (
         "How Wayfinder Works — 4-Model Gemini API Architecture",
         "Deep dive into Gemini Helium, Decision 2, 4 Neon, and 3.8 Flash TTS orchestrated behind provider-agnostic protocols, A2UI, and Cloud Run Gen2.",
         "/brand/og-card.png",
     ),
     "/extension": (
-        "Wayfinder Accessibility Shield v1.1.0 — Companion Chrome Extension",
-        "Audit and live-heal any active Chrome tab (including localhost and logged-in apps) with a 100% CSP-safe MV3 Side Panel and 7 live empathy lenses.",
+        "Wayfinder Accessibility Shield v2.0.0 — Assistive & Dev Chrome Extension",
+        "User-owned assistive aids (Daltonization, tremor guard, focus ruler, reduced motion, switch scan), profile-aware Gemini healing, image descriptions, plain-language helper, and TTS read-aloud.",
         "/brand/extension-shield.png",
     ),
     "/brand": (

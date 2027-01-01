@@ -316,7 +316,7 @@ export function BrowserTheater({
       {/* Single-line crisp Theater Toolbar */}
       <div className="theater-toolbar">
         {studioMode === "feel" ? (
-          <span className="status-chip cobalt">
+          <span className="status-chip cobalt mobile-hide">
             <Eye size={12} aria-hidden="true" />
             EMPATHY LAB
           </span>
@@ -345,7 +345,7 @@ export function BrowserTheater({
         )}
 
         <div className="theater-controls">
-          <div className="segmented-toggle" role="group" aria-label="Visual perspective">
+          <div className="segmented-toggle mobile-perspective-toggle" role="group" aria-label="Visual perspective">
             <button
               type="button"
               aria-pressed={perspective === "user"}
@@ -373,7 +373,7 @@ export function BrowserTheater({
           </div>
 
           {persona === "color_blind" && onChangeColorMode && (
-            <div className="segmented-toggle" role="group" aria-label="Color vision deficiency mode">
+            <div className="segmented-toggle mobile-hide" role="group" aria-label="Color vision deficiency mode">
               <button
                 type="button"
                 aria-pressed={colorMode === "deuteranopia"}
@@ -431,7 +431,7 @@ export function BrowserTheater({
           {frameSrc && (phase === "complete" || studioMode === "feel") && (
             <button
               type="button"
-              className="icon-btn compact-btn"
+              className="icon-btn compact-btn mobile-hide"
               aria-pressed={takeControl}
               onClick={() => {
                 const next = !takeControl;

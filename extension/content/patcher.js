@@ -435,6 +435,527 @@
     }
   }
 
+  // --- v2.0 Personal Assistive Aids (0ms local, zero eval, user-owned & opt-in) ---
+  let aidCleanupFns = [];
+  let toastTimer = null;
+  let switchScanTimer = null;
+  let switchScanPaused = false;
+  let lastClickByEl = new WeakMap();
+
+  function showToast(message) {
+    let toast = document.getElementById("wf-ext-toast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "wf-ext-toast";
+      toast.setAttribute("role", "status");
+      toast.setAttribute("aria-live", "polite");
+      toast.style.cssText =
+        "position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:2147483647;" +
+        "max-width:min(92vw,420px);padding:10px 16px;border-radius:10px;" +
+        "background:#0f172a;color:#f8fafc;border:1.5px solid #34d399;" +
+        "font:600 13px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;" +
+        "box-shadow:0 12px 30px rgba(0,0,0,0.45);pointer-events:none;";
+      (document.body || document.documentElement).appendChild(toast);
+    }
+    toast.textContent = String(message || "");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      if (toast) toast.remove();
+    }, 3200);
+  }
+
+  function clearAssistiveAids() {
+    for (const id of [
+      "wf-ext-aid-style",
+      "wf-ext-aid-svg",
+      "wf-ext-aid-ruler",
+      "wf-ext-aid-loupe",
+      "wf-ext-aid-audio-banner",
+      "wf-ext-aid-switch-bar",
+    ]) {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    }
+    if (switchScanTimer) {
+      clearInterval(switchScanTimer);
+      switchScanTimer = null;
+    }
+    for (const fn of aidCleanupFns) {
+      try {
+        fn();
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+    aidCleanupFns = [];
+    document.documentElement.classList.remove(
+      "wf-aid-daltonize",
+      "wf-aid-low-vision",
+      "wf-aid-motor",
+      "wf-aid-vestibular",
+      "wf-aid-dyslexia",
+      "wf-aid-keyboard",
+      "wf-aid-deaf"
+    );
+  }
+
+  function escapeFocusTrap() {
+    let released = 0;
+    const active = document.activeElement;
+    if (active && active !== document.body && typeof active.blur === "function") {
+      active.blur();
+    }
+    const candidates = Array.from(
+      document.querySelectorAll(
+        "[role='dialog'], [aria-modal='true'], .modal, .cookie-banner, .cookie-modal, .consent-banner, .overlay, [data-focus-trap]"
+      )
+    );
+    for (const el of candidates) {
+      el.removeAttribute("aria-modal");
+      const st = getComputedStyle(el);
+      if (st.position === "fixed" || st.position === "absolute") {
+        el.style.setProperty("pointer-events", "none", "important");
+        el.style.setProperty("opacity", "0.18", "important");
+        released += 1;
+      }
+    }
+    for (const node of Array.from(document.querySelectorAll("[tabindex]")).slice(0, 400)) {
+      const ti = parseInt(node.getAttribute("tabindex") || "0", 10);
+      if (ti > 0) {
+        node.setAttribute("tabindex", "0");
+        released += 1;
+      }
+    }
+    document.body?.style?.removeProperty("overflow");
+    document.documentElement?.style?.removeProperty("overflow");
+    const main = document.querySelector("main, [role='main'], h1, a, button");
+    if (main) {
+      if (!main.hasAttribute("tabindex") && !["A", "BUTTON", "INPUT"].includes(main.tagName)) {
+        main.setAttribute("tabindex", "-1");
+      }
+      if (typeof main.focus === "function") main.focus();
+    }
+    const msg = released > 0 ? `Escaped focus trap (${released} element${released === 1 ? "" : "s"} unlocked).` : "Page unlocked and focus moved to main content.";
+    showToast(msg);
+    return { ok: true, released, message: msg };
+  }
+
+  function mountDaltonizeSvg(mode) {
+    // Error-redistribution (Daltonization) matrices enhance contrast between confused channels instead of simulating loss
+    const matrices = {
+      deuteranopia: "1 0 0 0 0  0.7 1 -0.7 0 0  0.7 0 1 0 0  0 0 0 1 0",
+      protanopia: "1 0 0 0 0  0.35 1 -0.35 0 0  0.75 -0.25 1 0 0  0 0 0 1 0",
+      tritanopia: "1 0 0.7 0 0  0 1 0.7 0 0  0 0 1 0 0  0 0 0 1 0",
+    };
+    const vals = matrices[mode] || matrices.deuteranopia;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.id = "wf-ext-aid-svg";
+    svg.setAttribute("width", "0");
+    svg.setAttribute("height", "0");
+    svg.style.position = "absolute";
+    const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+    const filter = document.createElementNS("http://www.w3.org/2000/svg", "filter");
+    filter.id = "wf-ext-daltonize-filter";
+    const mat = document.createElementNS("http://www.w3.org/2000/svg", "feColorMatrix");
+    mat.setAttribute("type", "matrix");
+    mat.setAttribute("values", vals);
+    filter.appendChild(mat);
+    defs.appendChild(filter);
+    svg.appendChild(defs);
+    document.documentElement.appendChild(svg);
+    return "wf-ext-daltonize-filter";
+  }
+
+  function mountAidRuler() {
+    const ruler = document.createElement("div");
+    ruler.id = "wf-ext-aid-ruler";
+    ruler.setAttribute("aria-hidden", "true");
+    ruler.style.cssText =
+      "position:fixed;left:0;right:0;top:38%;height:60px;pointer-events:none;z-index:2147483645;" +
+      "border-top:2px solid #2563eb;border-bottom:2px solid #2563eb;" +
+      "box-shadow:0 0 0 200vmax rgba(8,11,16,0.34);transition:top 80ms linear;";
+    document.documentElement.appendChild(ruler);
+    const onMove = (e) => {
+      ruler.style.top = `${Math.max(0, e.clientY - 30)}px`;
+    };
+    const onFocus = (e) => {
+      if (e.target && typeof e.target.getBoundingClientRect === "function") {
+        const r = e.target.getBoundingClientRect();
+        if (r.height > 0) ruler.style.top = `${Math.max(0, r.top + r.height / 2 - 30)}px`;
+      }
+    };
+    window.addEventListener("mousemove", onMove, { passive: true });
+    document.addEventListener("focusin", onFocus, { passive: true });
+    aidCleanupFns.push(() => {
+      window.removeEventListener("mousemove", onMove);
+      document.removeEventListener("focusin", onFocus);
+    });
+  }
+
+  function mountCleanMagnifier() {
+    const loupe = document.createElement("div");
+    loupe.id = "wf-ext-aid-loupe";
+    loupe.setAttribute("aria-hidden", "true");
+    loupe.style.cssText =
+      "position:fixed;left:16px;bottom:16px;max-width:min(86vw,520px);padding:10px 14px;" +
+      "border-radius:10px;background:#0f172a;color:#f8fafc;border:2px solid #60a5fa;" +
+      "font:700 22px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;" +
+      "z-index:2147483646;pointer-events:none;box-shadow:0 12px 32px rgba(0,0,0,0.45);display:none;";
+    document.documentElement.appendChild(loupe);
+    const onOver = (e) => {
+      const el = e.target;
+      if (!el || el === loupe || el === document.body || el === document.documentElement) return;
+      const txt = (el.getAttribute?.("aria-label") || el.innerText || el.value || el.placeholder || "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 140);
+      if (!txt) {
+        loupe.style.display = "none";
+        return;
+      }
+      loupe.textContent = txt;
+      loupe.style.display = "block";
+    };
+    document.addEventListener("mouseover", onOver, { passive: true });
+    document.addEventListener("focusin", onOver, { passive: true });
+    aidCleanupFns.push(() => {
+      document.removeEventListener("mouseover", onOver);
+      document.removeEventListener("focusin", onOver);
+    });
+  }
+
+  function mountTremorClickGuard() {
+    const onClickCapture = (e) => {
+      const el = e.target?.closest?.("a, button, input, select, textarea, [role='button']");
+      if (!el) return;
+      const now = Date.now();
+      const prev = lastClickByEl.get(el) || 0;
+      if (now - prev < 350) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      lastClickByEl.set(el, now);
+    };
+    document.addEventListener("click", onClickCapture, true);
+    aidCleanupFns.push(() => document.removeEventListener("click", onClickCapture, true));
+  }
+
+  function mountDeafMediaAids() {
+    const ensureBanner = (media) => {
+      if (media.muted) return;
+      let banner = document.getElementById("wf-ext-aid-audio-banner");
+      if (!banner) {
+        banner = document.createElement("div");
+        banner.id = "wf-ext-aid-audio-banner";
+        banner.setAttribute("role", "status");
+        banner.style.cssText =
+          "position:fixed;top:14px;right:14px;z-index:2147483646;display:flex;align-items:center;gap:10px;" +
+          "padding:8px 12px;border-radius:10px;background:#0f172a;color:#f8fafc;border:2px solid #fbbf24;" +
+          "font:700 12.5px/1.3 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;" +
+          "box-shadow:0 10px 26px rgba(0,0,0,0.45);";
+        const span = document.createElement("span");
+        span.textContent = "🔊 Audio playing on this page";
+        const muteBtn = document.createElement("button");
+        muteBtn.type = "button";
+        muteBtn.textContent = "Mute";
+        muteBtn.style.cssText =
+          "padding:4px 10px;border-radius:6px;border:1px solid #fbbf24;background:#1e293b;color:#f8fafc;font-weight:700;cursor:pointer;";
+        muteBtn.addEventListener("click", () => {
+          document.querySelectorAll("video, audio").forEach((m) => {
+            m.muted = true;
+            m.pause?.();
+          });
+          banner.remove();
+        });
+        banner.appendChild(span);
+        banner.appendChild(muteBtn);
+        (document.body || document.documentElement).appendChild(banner);
+      }
+    };
+    const mediaEls = Array.from(document.querySelectorAll("video, audio"));
+    for (const m of mediaEls) {
+      if (!m.hasAttribute("controls")) m.setAttribute("controls", "");
+      if (m.textTracks && m.textTracks.length > 0) {
+        for (const t of Array.from(m.textTracks)) {
+          if (t.kind === "captions" || t.kind === "subtitles") t.mode = "showing";
+        }
+      }
+      const onPlay = () => ensureBanner(m);
+      m.addEventListener("play", onPlay);
+      aidCleanupFns.push(() => m.removeEventListener("play", onPlay));
+      if (!m.paused && !m.muted) ensureBanner(m);
+    }
+  }
+
+  function mountSwitchAutoScanner() {
+    switchScanPaused = false;
+    const bar = document.createElement("div");
+    bar.id = "wf-ext-aid-switch-bar";
+    bar.setAttribute("role", "region");
+    bar.setAttribute("aria-label", "Single-switch auto scanner");
+    bar.style.cssText =
+      "position:fixed;bottom:14px;right:14px;z-index:2147483646;display:flex;align-items:center;gap:8px;" +
+      "padding:8px 12px;border-radius:10px;background:#0f172a;color:#f8fafc;border:2px solid #34d399;" +
+      "font:700 12px/1.3 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;box-shadow:0 10px 26px rgba(0,0,0,0.45);";
+    const status = document.createElement("span");
+    status.textContent = "Switch Scan: ON";
+    const pauseBtn = document.createElement("button");
+    pauseBtn.type = "button";
+    pauseBtn.textContent = "Pause";
+    pauseBtn.style.cssText =
+      "padding:4px 10px;border-radius:6px;border:1px solid #60a5fa;background:#1e293b;color:#f8fafc;font-weight:700;cursor:pointer;";
+    pauseBtn.addEventListener("click", () => {
+      switchScanPaused = !switchScanPaused;
+      pauseBtn.textContent = switchScanPaused ? "Resume" : "Pause";
+      status.textContent = switchScanPaused ? "Switch Scan: PAUSED" : "Switch Scan: ON";
+    });
+    const activateBtn = document.createElement("button");
+    activateBtn.type = "button";
+    activateBtn.textContent = "Activate (Space)";
+    activateBtn.style.cssText =
+      "padding:4px 10px;border-radius:6px;border:none;background:#047857;color:#ffffff;font-weight:700;cursor:pointer;";
+    activateBtn.addEventListener("click", () => {
+      if (document.activeElement && !bar.contains(document.activeElement)) {
+        document.activeElement.click?.();
+      }
+    });
+    bar.appendChild(status);
+    bar.appendChild(pauseBtn);
+    bar.appendChild(activateBtn);
+    (document.body || document.documentElement).appendChild(bar);
+
+    let idx = 0;
+    const getStops = () =>
+      Array.from(
+        document.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex='0']")
+      ).filter((el) => {
+        if (bar.contains(el)) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+      });
+
+    switchScanTimer = setInterval(() => {
+      if (switchScanPaused) return;
+      const stops = getStops();
+      if (!stops.length) return;
+      const target = stops[idx % stops.length];
+      idx += 1;
+      target.focus?.();
+    }, 1600);
+
+    const onKey = (e) => {
+      if (e.code === "Space" && document.activeElement && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName) && !bar.contains(document.activeElement)) {
+        e.preventDefault();
+        document.activeElement.click?.();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    aidCleanupFns.push(() => document.removeEventListener("keydown", onKey));
+  }
+
+  function applyAssistiveAids(config) {
+    clearAssistiveAids();
+    if (!config || !Array.isArray(config.profiles) || !config.profiles.length) {
+      return { ok: true, activeProfiles: [] };
+    }
+    const profiles = new Set(config.profiles);
+    const rules = [];
+
+    if (profiles.has("color_blind")) {
+      const fid = mountDaltonizeSvg(config.colorVisionMode || "deuteranopia");
+      document.documentElement.classList.add("wf-aid-daltonize");
+      rules.push(`html.wf-aid-daltonize { filter: url(#${fid}) !important; }`);
+      rules.push(
+        "html.wf-aid-daltonize .error, html.wf-aid-daltonize [aria-invalid='true'] { outline: 2px dashed #1d4ed8 !important; outline-offset: 2px !important; }"
+      );
+      rules.push(
+        "html.wf-aid-daltonize .status-error::before, html.wf-aid-daltonize .is-error::before { content: '✕ '; font-weight: 800; }"
+      );
+      rules.push(
+        "html.wf-aid-daltonize .status-ok::before, html.wf-aid-daltonize .is-ok::before { content: '✓ '; font-weight: 800; }"
+      );
+    }
+
+    if (profiles.has("low_vision")) {
+      document.documentElement.classList.add("wf-aid-low-vision");
+      rules.push("html.wf-aid-low-vision body { font-size: max(16px, 1rem) !important; line-height: 1.6 !important; }");
+      rules.push(
+        "html.wf-aid-low-vision :focus-visible { outline: 3px solid #2563eb !important; outline-offset: 3px !important; }"
+      );
+      rules.push(
+        "html.wf-aid-low-vision p, html.wf-aid-low-vision li, html.wf-aid-low-vision span, html.wf-aid-low-vision label { text-shadow: none !important; }"
+      );
+    }
+
+    if (profiles.has("motor_tremor")) {
+      document.documentElement.classList.add("wf-aid-motor");
+      rules.push(
+        "html.wf-aid-motor button, html.wf-aid-motor a[role='button'], html.wf-aid-motor input[type='checkbox'], html.wf-aid-motor input[type='radio'], html.wf-aid-motor [role='button'] { min-width: 36px !important; min-height: 36px !important; margin: 2px !important; }"
+      );
+    }
+
+    if (profiles.has("vestibular_motion")) {
+      document.documentElement.classList.add("wf-aid-vestibular");
+      rules.push(
+        "html.wf-aid-vestibular *, html.wf-aid-vestibular *::before, html.wf-aid-vestibular *::after { animation: none !important; animation-play-state: paused !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }"
+      );
+      for (const v of Array.from(document.querySelectorAll("video[autoplay]"))) {
+        v.pause?.();
+        v.setAttribute("controls", "");
+      }
+    }
+
+    if (profiles.has("cognitive_dyslexia")) {
+      document.documentElement.classList.add("wf-aid-dyslexia");
+      rules.push(
+        "html.wf-aid-dyslexia p, html.wf-aid-dyslexia li, html.wf-aid-dyslexia label, html.wf-aid-dyslexia td { line-height: 1.75 !important; letter-spacing: 0.04em !important; word-spacing: 0.12em !important; max-width: 72ch; }"
+      );
+    }
+
+    if (profiles.has("switch_access") || profiles.has("screen_reader")) {
+      document.documentElement.classList.add("wf-aid-keyboard");
+      rules.push(
+        "html.wf-aid-keyboard :focus-visible, html.wf-aid-keyboard :focus { outline: 3px solid #2563eb !important; outline-offset: 3px !important; }"
+      );
+      for (const node of Array.from(document.querySelectorAll("[tabindex]")).slice(0, 400)) {
+        if (parseInt(node.getAttribute("tabindex") || "0", 10) > 0) {
+          node.setAttribute("tabindex", "0");
+        }
+      }
+      const onHotkey = (e) => {
+        if (e.altKey && e.key === "1") {
+          e.preventDefault();
+          const main = document.querySelector("main, [role='main'], h1");
+          if (main) {
+            if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+            main.focus();
+            showToast("Skipped to main content.");
+          }
+        } else if (e.altKey && e.shiftKey && e.key.toLowerCase() === "e") {
+          e.preventDefault();
+          escapeFocusTrap();
+        }
+      };
+      document.addEventListener("keydown", onHotkey);
+      aidCleanupFns.push(() => document.removeEventListener("keydown", onHotkey));
+    }
+
+    if (profiles.has("deaf_hard_of_hearing")) {
+      document.documentElement.classList.add("wf-aid-deaf");
+      mountDeafMediaAids();
+    }
+
+    if (rules.length) {
+      const styleEl = document.createElement("style");
+      styleEl.id = "wf-ext-aid-style";
+      styleEl.textContent = rules.join("\n");
+      (document.head || document.documentElement).appendChild(styleEl);
+    }
+
+    if (config.focusRuler) mountAidRuler();
+    if (config.cleanMagnifier) mountCleanMagnifier();
+    if (config.tremorGuard) mountTremorClickGuard();
+    if (config.switchAutoScan) mountSwitchAutoScanner();
+
+    return { ok: true, activeProfiles: Array.from(profiles) };
+  }
+
+  function collectDescribeTargets() {
+    let counter = 1;
+    const items = [];
+    for (const img of Array.from(document.querySelectorAll("img")).slice(0, 60)) {
+      const r = img.getBoundingClientRect();
+      if (r.width < 12 || r.height < 12) continue;
+      const alt = (img.getAttribute("alt") || "").trim();
+      if (alt) continue;
+      if (!img.id && !img.getAttribute("data-wf-ext-id")) img.setAttribute("data-wf-ext-id", `wfd-${counter++}`);
+      const near = (img.closest("figure, article, a, div")?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 140);
+      items.push({
+        selector: selectorFor(img),
+        tag: "img",
+        src: (img.currentSrc || img.getAttribute("src") || "").slice(0, 180),
+        nearby_text: near,
+        role: img.getAttribute("role") || "img",
+        current_label: "",
+      });
+      if (items.length >= 15) break;
+    }
+    if (items.length < 15) {
+      for (const el of Array.from(document.querySelectorAll("button, a[href], [role='button']")).slice(0, 120)) {
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        const label = (el.getAttribute("aria-label") || el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+        if (label && !/^[×xX›‹<>+−\-•·]+$/.test(label)) continue;
+        if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfd-${counter++}`);
+        const near = (el.closest("header, nav, form, dialog, section, div")?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 140);
+        items.push({
+          selector: selectorFor(el),
+          tag: el.tagName.toLowerCase(),
+          src: "",
+          nearby_text: near,
+          role: el.getAttribute("role") || el.tagName.toLowerCase(),
+          current_label: label,
+        });
+        if (items.length >= 15) break;
+      }
+    }
+    return { url: location.href, title: document.title || "", items };
+  }
+
+  function applyDescriptions(descriptions) {
+    let applied = 0;
+    for (const d of descriptions || []) {
+      if (!d || !d.selector || !d.label) continue;
+      try {
+        const el = document.querySelector(d.selector);
+        if (!el) continue;
+        if (d.kind === "alt" && el.tagName.toLowerCase() === "img") {
+          el.setAttribute("alt", d.label);
+        } else {
+          el.setAttribute("aria-label", d.label);
+        }
+        el.setAttribute("data-wf-described", "1");
+        applied += 1;
+      } catch {
+        // Ignore invalid selectors
+      }
+    }
+    if (applied > 0) showToast(`Added ${applied} screen-reader description${applied === 1 ? "" : "s"}.`);
+    return { ok: true, applied };
+  }
+
+  function collectSimplifyContext(fallbackSelection) {
+    const liveSel = (window.getSelection?.()?.toString?.() || "").trim();
+    const sel = String(liveSel || fallbackSelection || "").trim().slice(0, 4000);
+    const formFields = [];
+    for (const f of Array.from(document.querySelectorAll("input, select, textarea")).slice(0, 20)) {
+      const r = f.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      const type = (f.getAttribute("type") || f.tagName).toLowerCase();
+      if (type === "hidden" || type === "password") continue;
+      const lbl =
+        (f.id && document.querySelector(`label[for="${CSS.escape(f.id)}"]`)?.innerText) ||
+        f.getAttribute("aria-label") ||
+        f.getAttribute("placeholder") ||
+        f.getAttribute("name") ||
+        "";
+      formFields.push({
+        type,
+        label: String(lbl).replace(/\s+/g, " ").trim().slice(0, 80),
+        required: f.hasAttribute("required") || f.getAttribute("aria-required") === "true",
+      });
+    }
+    const pageExcerpt = (document.body?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 3500);
+    return {
+      url: location.href,
+      title: document.title || "",
+      selected_text: sel,
+      form_fields: formFields,
+      page_excerpt: pageExcerpt,
+    };
+  }
+
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     (async () => {
       if (message.type === "wf_probe") {
@@ -465,6 +986,22 @@
         sendResponse({ ok: true });
       } else if (message.type === "wf_set_lens") {
         applyEmpathyLens(message.lens || "off");
+        sendResponse({ ok: true });
+      } else if (message.type === "wf_apply_aids") {
+        sendResponse(applyAssistiveAids(message.config || null));
+      } else if (message.type === "wf_clear_aids") {
+        clearAssistiveAids();
+        sendResponse({ ok: true });
+      } else if (message.type === "wf_escape_focus_trap") {
+        sendResponse(escapeFocusTrap());
+      } else if (message.type === "wf_collect_describe_targets") {
+        sendResponse(collectDescribeTargets());
+      } else if (message.type === "wf_apply_descriptions") {
+        sendResponse(applyDescriptions(message.descriptions || []));
+      } else if (message.type === "wf_collect_simplify_context") {
+        sendResponse(collectSimplifyContext(message.selectionText || ""));
+      } else if (message.type === "wf_show_toast") {
+        showToast(message.message || "");
         sendResponse({ ok: true });
       }
     })();

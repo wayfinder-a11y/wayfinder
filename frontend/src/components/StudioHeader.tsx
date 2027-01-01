@@ -1,8 +1,9 @@
-import { Moon, Sun, Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Menu, Moon, Sun, Volume2, VolumeX, Wifi, WifiOff, X } from "lucide-react";
 import type { ModelActivityState } from "../types";
 import { WayfinderLogo } from "./WayfinderLogo";
 
-export type RoutePath = "/" | "/studio" | "/how-it-works" | "/extension" | "/brand";
+export type RoutePath = "/" | "/studio" | "/impact" | "/how-it-works" | "/extension" | "/brand";
 
 interface StudioHeaderProps {
   route: RoutePath;
@@ -18,6 +19,7 @@ interface StudioHeaderProps {
 const NAV_ITEMS: { path: RoutePath; label: string }[] = [
   { path: "/", label: "Showcase" },
   { path: "/studio", label: "Studio" },
+  { path: "/impact", label: "Impact" },
   { path: "/how-it-works", label: "How It Works" },
   { path: "/extension", label: "Extension" },
   { path: "/brand", label: "Brand" },
@@ -34,10 +36,43 @@ export function StudioHeader({
   onToggleTheme,
 }: StudioHeaderProps) {
   const isStudio = route === "/studio";
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuDialogRef = useRef<HTMLDialogElement | null>(null);
+  const menuTitleId = useId();
+
+  useEffect(() => {
+    const dlg = menuDialogRef.current;
+    if (!dlg) return;
+    if (menuOpen && !dlg.open) dlg.showModal();
+    else if (!menuOpen && dlg.open) dlg.close();
+  }, [menuOpen]);
+
+  useEffect(() => {
+    const dlg = menuDialogRef.current;
+    if (!dlg || "closedBy" in HTMLDialogElement.prototype) return;
+    const outside = (e: PointerEvent) => {
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    const onDown = (e: PointerEvent) => {
+      pressedOutside = outside(e);
+    };
+    const onUp = (e: PointerEvent) => {
+      if (pressedOutside && outside(e)) dlg.close();
+    };
+    dlg.addEventListener("pointerdown", onDown);
+    dlg.addEventListener("pointerup", onUp);
+    return () => {
+      dlg.removeEventListener("pointerdown", onDown);
+      dlg.removeEventListener("pointerup", onUp);
+    };
+  }, []);
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, path: RoutePath) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
+    setMenuOpen(false);
     onNavigate(path);
   };
 
@@ -135,14 +170,70 @@ export function StudioHeader({
 
         <button
           type="button"
-          className="icon-btn"
+          className="icon-btn header-theme-btn"
           aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} theme`}
           onClick={onToggleTheme}
         >
           {resolvedTheme === "dark" ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
           <span className="btn-text">{resolvedTheme === "dark" ? "Light" : "Dark"}</span>
         </button>
+
+        <button
+          type="button"
+          className="icon-btn mobile-menu-btn"
+          aria-haspopup="dialog"
+          aria-label="Open navigation menu"
+          onClick={() => setMenuOpen(true)}
+        >
+          <Menu size={17} aria-hidden="true" />
+        </button>
       </div>
+
+      <dialog
+        ref={menuDialogRef}
+        className="pr-dialog mobile-sheet-dialog"
+        aria-labelledby={menuTitleId}
+        {...({ closedby: "any" } as Record<string, string>)}
+        onClose={(e) => {
+          e.currentTarget.returnValue = "";
+          setMenuOpen(false);
+        }}
+      >
+        <div className="dialog-head">
+          <h2 id={menuTitleId}>Wayfinder Menu</h2>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Close navigation menu"
+            onClick={() => menuDialogRef.current?.close()}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="dialog-body">
+          <nav className="mobile-sheet-nav" aria-label="Mobile navigation">
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={item.path}
+                href={item.path}
+                className={`mobile-sheet-link ${route === item.path ? "active" : ""}`}
+                aria-current={route === item.path ? "page" : undefined}
+                onClick={(e) => handleNavClick(e, item.path)}
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
+          <button
+            type="button"
+            className="btn-secondary mobile-sheet-action"
+            onClick={onToggleTheme}
+          >
+            {resolvedTheme === "dark" ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+            <span>Switch to {resolvedTheme === "dark" ? "Light" : "Dark"} Theme</span>
+          </button>
+        </div>
+      </dialog>
     </header>
   );
 }

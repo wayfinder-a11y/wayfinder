@@ -26,9 +26,10 @@ def _strip_js_comments(src: str) -> str:
 def test_extension_manifest_mv3_and_csp_safety():
     manifest = json.loads((EXT_DIR / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["manifest_version"] == 3
-    assert manifest["version"] == "1.1.0"
+    assert manifest["version"] == "2.0.0"
     assert "sidePanel" in manifest["permissions"]
     assert "tabs" in manifest["permissions"]
+    assert "contextMenus" in manifest["permissions"]
     assert "action" in manifest and "side_panel" in manifest
     assert "background" in manifest and manifest["background"]["service_worker"] == "service-worker.js"
 
@@ -55,7 +56,8 @@ def test_extension_manifest_mv3_and_csp_safety():
     assert not re.search(r"\son[a-z]+\s*=", html, re.I), "Inline event handler forbidden in MV3"
     for need_opt in ("protanopia", "tritanopia", "reduced_motion"):
         assert f'value="{need_opt}"' in html, f"Missing lens option {need_opt}"
-    assert 'id="chk-watch-dom"' in html
+    for need_id in ("chk-watch-dom", "tab-assist", "tab-dev", "btn-describe", "btn-simplify", "btn-escape", "btn-read-aloud", "chk-global-aids"):
+        assert f'id="{need_id}"' in html, f"Missing v2.0 control {need_id}"
 
 
 @pytest.mark.asyncio
@@ -127,4 +129,131 @@ async def test_extension_content_script_probes_parity_checks_and_lenses():
         label = await page.locator(".dyn-btn").get_attribute("aria-label")
         assert label == "Dynamic Action", f"MutationObserver did not re-apply fix: {label}"
 
+        # --- v2.0 Assistive Aids, Focus-Trap Escape, Describe & Simplify context tests ---
+        aid_res = await page.evaluate(
+            """() => new Promise((res) => window.__wfHandler({
+              type: 'wf_apply_aids',
+              config: {
+                profiles: ['color_blind', 'low_vision', 'motor_tremor', 'vestibular_motion', 'cognitive_dyslexia', 'switch_access', 'deaf_hard_of_hearing'],
+                colorVisionMode: 'deuteranopia',
+                focusRuler: true,
+                cleanMagnifier: true,
+                tremorGuard: true,
+                switchAutoScan: false
+              }
+            }, null, res))"""
+        )
+        assert aid_res["ok"] and len(aid_res["activeProfiles"]) == 7
+        aid_state = await page.evaluate(
+            """() => ({
+              daltonize: document.documentElement.classList.contains('wf-aid-daltonize'),
+              svgFilter: Boolean(document.getElementById('wf-ext-daltonize-filter')),
+              ruler: Boolean(document.getElementById('wf-ext-aid-ruler')),
+              loupe: Boolean(document.getElementById('wf-ext-aid-loupe')),
+              videoControls: document.querySelector('video')?.hasAttribute('controls'),
+              vestibular: document.documentElement.classList.contains('wf-aid-vestibular'),
+              dyslexia: document.documentElement.classList.contains('wf-aid-dyslexia'),
+            })"""
+        )
+        assert all(aid_state.values()), f"Assistive aids missing: {aid_state}"
+
+        # Focus trap escape hatch + toast feedback
+        await page.evaluate(
+            """() => {
+              const m = document.createElement('div');
+              m.setAttribute('role', 'dialog');
+              m.setAttribute('aria-modal', 'true');
+              m.style.position = 'fixed';
+              m.tabIndex = 5;
+              document.body.appendChild(m);
+            }"""
+        )
+        esc_res = await page.evaluate(
+            "() => new Promise((res) => window.__wfHandler({ type: 'wf_escape_focus_trap' }, null, res))"
+        )
+        assert esc_res["ok"] and esc_res["released"] >= 1
+        assert await page.evaluate("() => Boolean(document.getElementById('wf-ext-toast'))")
+
+        # Collect describe targets + apply live alt/aria-label
+        desc_targets = await page.evaluate(
+            "() => new Promise((res) => window.__wfHandler({ type: 'wf_collect_describe_targets' }, null, res))"
+        )
+        assert len(desc_targets["items"]) >= 1
+        img_sel = desc_targets["items"][0]["selector"]
+        applied = await page.evaluate(
+            """(sel) => new Promise((res) => window.__wfHandler({
+              type: 'wf_apply_descriptions',
+              descriptions: [{ selector: sel, kind: 'alt', label: 'Quarterly sales chart icon' }]
+            }, null, res))""",
+            img_sel,
+        )
+        assert applied["applied"] == 1
+        assert await page.locator("img").first.get_attribute("alt") == "Quarterly sales chart icon"
+
+        # Simplify context collector
+        simp_ctx = await page.evaluate(
+            "() => new Promise((res) => window.__wfHandler({ type: 'wf_collect_simplify_context', selectionText: 'Sample clause' }, null, res))"
+        )
+        assert simp_ctx["selected_text"] == "Sample clause"
+
         await b.close()
+
+
+def test_assist_api_endpoints_with_mocked_engine(monkeypatch):
+    import sys
+    from unittest.mock import AsyncMock
+    from fastapi.testclient import TestClient
+    if str(ROOT / "backend") not in sys.path:
+        sys.path.insert(0, str(ROOT / "backend"))
+    import app.main as main_mod
+    from app.models import (
+        AssistDescribeResponse,
+        AssistDescribedElement,
+        AssistFormFieldGuide,
+        AssistSimplifyResponse,
+        TabHealResponse,
+    )
+
+    monkeypatch.setattr(
+        main_mod.agent_engine,
+        "synthesize_declarative_tab_patch",
+        AsyncMock(return_value=TabHealResponse(summary="Profile-aware fix", css_patch="button{min-height:36px}", dom_fixes=[], barriers=[], latency_ms=120)),
+    )
+    monkeypatch.setattr(
+        main_mod.agent_engine,
+        "assist_describe_elements",
+        AsyncMock(return_value=AssistDescribeResponse(
+            summary="Labeled 1 image.",
+            descriptions=[AssistDescribedElement(selector="img", kind="alt", label="Checkout shield icon", detail="Security icon")],
+            latency_ms=210,
+        )),
+    )
+    monkeypatch.setattr(
+        main_mod.agent_engine,
+        "assist_simplify_content",
+        AsyncMock(return_value=AssistSimplifyResponse(
+            headline="Permit Form Summary",
+            plain_summary="Enter your name and email to book an appointment.",
+            bullet_points=["Pick an open date", "Enter contact details"],
+            form_guide=[AssistFormFieldGuide(field="Email", explanation="Confirmation receipt address", example="alex@example.com")],
+            latency_ms=180,
+        )),
+    )
+    monkeypatch.setattr(
+        main_mod.agent_engine,
+        "synthesize_speech",
+        AsyncMock(return_value="UklGRg=="),
+    )
+
+    client = TestClient(main_mod.app)
+    r_heal = client.post("/api/heal/tab", json={"url": "https://example.com", "profiles": ["motor_tremor", "color_blind"], "color_vision_mode": "protanopia"})
+    assert r_heal.status_code == 200 and r_heal.json()["summary"] == "Profile-aware fix"
+
+    r_desc = client.post("/api/assist/describe", json={"url": "https://example.com", "items": [{"selector": "img", "tag": "img"}]})
+    assert r_desc.status_code == 200 and r_desc.json()["descriptions"][0]["label"] == "Checkout shield icon"
+
+    r_simp = client.post("/api/assist/simplify", json={"url": "https://example.com", "selected_text": "Dense legal terms"})
+    assert r_simp.status_code == 200 and r_simp.json()["headline"] == "Permit Form Summary"
+
+    r_tts = client.post("/api/assist/tts", json={"text": "Hello world"})
+    assert r_tts.status_code == 200 and r_tts.json()["audio_b64"] == "UklGRg=="

@@ -17,6 +17,10 @@ from google.genai import types
 from app.config import settings
 from app.models import (
     AgentAction,
+    AssistDescribeRequest,
+    AssistDescribeResponse,
+    AssistSimplifyRequest,
+    AssistSimplifyResponse,
     BarrierItem,
     DOMProbeFacts,
     DecisionMetrics,
@@ -892,11 +896,21 @@ Return JSON with keys:
         client = self._get_client()
         t0 = time.perf_counter()
 
+        profile_section = ""
+        if req.profiles:
+            joined = ", ".join(req.profiles)
+            profile_section = (
+                f"\nUser's active assistive profile(s): {joined}\n"
+                f"Color vision correction mode: {req.color_vision_mode}\n"
+                "Prioritize and tailor CSS + declarative DOM fixes strictly to barriers that block this user's "
+                "profile(s) first, without breaking unrelated page design.\n"
+            )
+
         prompt = f"""You are a WCAG 2.2 accessibility engineer powering the Wayfinder Chrome Extension.
 Analyze this live browser tab and return ONLY safe, declarative fixes (NO arbitrary JavaScript strings).
 
 URL: {req.url}
-Title: {req.title}
+Title: {req.title}{profile_section}
 
 Detected DOM probe issues:
 {json.dumps(req.issues[:25], indent=2)}
@@ -945,5 +959,104 @@ Return JSON matching the schema with:
             f for f in result.dom_fixes
             if not (f.action == "set_attr" and (f.attr or "").lower().startswith("on"))
         ]
+        result.latency_ms = int((time.perf_counter() - t0) * 1000)
+        return result
+
+    async def assist_describe_elements(self, req: AssistDescribeRequest) -> AssistDescribeResponse:
+        """Describe unlabeled images, charts, or icon buttons in context for blind & low-vision users."""
+        client = self._get_client()
+        t0 = time.perf_counter()
+        profiles_txt = ", ".join(req.profiles) if req.profiles else "screen_reader, low_vision"
+
+        prompt = f"""You are a concise, accurate screen-reader assistant helping a user with profile(s): {profiles_txt}.
+Page URL: {req.url}
+Page Title: {req.title}
+
+Unlabeled or cryptic elements detected on this page:
+{json.dumps([item.model_dump() for item in req.items[:15]], indent=2)}
+
+Return JSON matching the schema with:
+- `summary`: 1 brief sentence summarizing how many items were labeled.
+- `descriptions`: array with one entry per element that can be meaningfully described:
+  - `selector`: exact selector from the input list
+  - `kind`: `"alt"` for `<img>` elements, `"aria_label"` for buttons/links/controls
+  - `label`: concise screen-reader-safe text (max 110 characters, no quotes, no "image of" prefix)
+  - `detail`: 1 short sentence of helpful extra context for the user
+Use the attached screenshot (if provided) together with `nearby_text`, `src`, `role`, and page title.
+"""
+        contents: list[Any] = [prompt]
+        if req.screenshot_b64:
+            raw_b64 = req.screenshot_b64.split(",", 1)[-1].strip()
+            try:
+                img_bytes = base64.b64decode(raw_b64)
+                mime = "image/png" if img_bytes[:4] == b"\x89PNG" else "image/jpeg"
+                contents.append(types.Part.from_bytes(data=img_bytes, mime_type=mime))
+            except Exception:
+                pass
+
+        async def _call():
+            return await client.aio.models.generate_content(
+                model=settings.model_healer,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=AssistDescribeResponse,
+                    thinking_config=types.ThinkingConfig(thinking_level="low"),
+                ),
+            )
+
+        resp = await self._with_retry(_call)
+        data = _extract_json_block(resp.text or "{}")
+        result = AssistDescribeResponse.model_validate(data)
+        for item in result.descriptions:
+            item.label = (item.label or "").strip()[:125]
+        result.latency_ms = int((time.perf_counter() - t0) * 1000)
+        return result
+
+    async def assist_simplify_content(self, req: AssistSimplifyRequest) -> AssistSimplifyResponse:
+        """Translate dense legal/civic/medical text or confusing forms into plain English."""
+        client = self._get_client()
+        t0 = time.perf_counter()
+        target_level = (
+            "very simple everyday English (6th-grade reading level, short active sentences)"
+            if req.reading_level == "simple"
+            else "clear, concise plain English"
+        )
+        prompt = f"""You are a cognitive accessibility reading & form assistant.
+Rewrite the content below in {target_level}. Preserve every important date, fee, warning, or deadline accurately.
+
+Page URL: {req.url}
+Page Title: {req.title}
+
+Selected text (prioritize this if non-empty):
+{req.selected_text[:4000]}
+
+Form fields detected on this page:
+{json.dumps(req.form_fields[:20], indent=2)}
+
+Fallback page excerpt:
+{req.page_excerpt[:3500]}
+
+Return JSON matching the schema with:
+- `headline`: short clear title (max 8 words)
+- `plain_summary`: 2–3 calm, easy-to-scan sentences explaining what this text or page is asking for
+- `bullet_points`: 3–5 short key takeaways or steps
+- `form_guide`: if form fields are present, briefly explain what each confusing field expects (with a safe fictional example if helpful).
+"""
+
+        async def _call():
+            return await client.aio.models.generate_content(
+                model=settings.model_healer,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=AssistSimplifyResponse,
+                    thinking_config=types.ThinkingConfig(thinking_level="low"),
+                ),
+            )
+
+        resp = await self._with_retry(_call)
+        data = _extract_json_block(resp.text or "{}")
+        result = AssistSimplifyResponse.model_validate(data)
         result.latency_ms = int((time.perf_counter() - t0) * 1000)
         return result

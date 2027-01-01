@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Wayfinder — Live Accessibility Shield",
-  "version": "1.1.0",
-  "description": "Audit and live-heal WCAG 2.2 accessibility barriers on any active tab with Gemini 4 Neon, and keep fixes active across visits.",
+  "version": "2.0.0",
+  "description": "User-owned assistive aids for people with disabilities plus profile-aware Gemini 4 Neon live tab healing, image descriptions, plain-language helper, and dev empathy simulators.",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
@@ -21,7 +21,8 @@
     "sidePanel",
     "tabs",
     "scripting",
-    "storage"
+    "storage",
+    "contextMenus"
   ],
   "host_permissions": [
     "http://*/*",

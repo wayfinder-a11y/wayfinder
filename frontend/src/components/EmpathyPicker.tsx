@@ -22,7 +22,7 @@ interface EmpathyPickerProps {
   onChangeSeverity: (val: number) => void;
 }
 
-function DisabilityIcon({ id }: { id: PersonaId }) {
+export function DisabilityIcon({ id }: { id: PersonaId }) {
   switch (id) {
     case "screen_reader":
       return <Keyboard size={13} aria-hidden="true" />;

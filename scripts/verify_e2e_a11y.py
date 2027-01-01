@@ -17,7 +17,7 @@ AXE_JS = ROOT / "frontend" / "node_modules" / "axe-core" / "axe.min.js"
 PORT = 18090
 BASE = f"http://127.0.0.1:{PORT}"
 
-ROUTES = ["/", "/studio", "/how-it-works", "/extension", "/brand"]
+ROUTES = ["/", "/studio", "/impact", "/how-it-works", "/extension", "/brand"]
 THEMES = ["dark", "light"]
 VIEWPORTS = [
     ("desktop", 1440, 900),
@@ -292,7 +292,49 @@ async def main() -> int:
                 interactive_checks.append(f"lenses_{count}@{theme}")
                 await ctx.close()
 
-            # 4. Direct /demo/media-hub check
+            # 4. Mobile 390x844 /studio 2-bar + bottom-sheet audit
+            for theme in THEMES:
+                ctx_mob = await browser.new_context(viewport={"width": 390, "height": 844}, color_scheme=theme)
+                pmob = await ctx_mob.new_page()
+                await pmob.goto(f"{BASE}/studio", wait_until="networkidle")
+                try:
+                    await pmob.wait_for_function(
+                        "() => { const img = document.querySelector('img[src^=\"data:image/jpeg\"]'); return img && img.complete && img.naturalWidth > 0; }",
+                        timeout=10000,
+                    )
+                except Exception:
+                    pass
+                stage_top = await pmob.evaluate("() => Math.round(document.querySelector('.browser-bezel')?.getBoundingClientRect().top || 999)")
+                assert stage_top < 260, f"Mobile /studio browser stage pushed too low ({theme}): top={stage_top}px"
+                ovf_m = await pmob.evaluate("() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth)")
+                if ovf_m > 2:
+                    total_overflows += 1
+                    print(f"ISSUE mobile_studio@{theme}: overflow={ovf_m}px")
+
+                # Open Menu, Site, and Lens bottom sheets & run axe-core on Lens sheet
+                await pmob.get_by_role("button", name="Open navigation menu").click()
+                await pmob.locator("dialog.mobile-sheet-dialog[open]").wait_for(state="visible", timeout=4000)
+                await pmob.keyboard.press("Escape")
+                await pmob.wait_for_function("() => document.querySelectorAll('dialog.mobile-sheet-dialog[open]').length === 0", timeout=4000)
+
+                await pmob.locator("button.mobile-lens-trigger").click()
+                await pmob.locator("dialog.mobile-sheet-dialog[open]").wait_for(state="visible", timeout=4000)
+                await pmob.add_script_tag(content=axe_source)
+                m_viol = await pmob.evaluate("""async () => {
+                    const res = await axe.run(document, {
+                        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
+                    });
+                    return res.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, target: v.nodes[0]?.target }));
+                }""")
+                if m_viol:
+                    total_violations += len(m_viol)
+                    print(f"ISSUE mobile_lens_sheet@{theme}: {m_viol}")
+                await pmob.keyboard.press("Escape")
+                await pmob.wait_for_function("() => document.querySelectorAll('dialog.mobile-sheet-dialog[open]').length === 0", timeout=4000)
+                interactive_checks.append(f"mobile_sheets@{theme} (top={stage_top}px viol={len(m_viol)})")
+                await ctx_mob.close()
+
+            # 5. Direct /demo/media-hub check
             ctx_m = await browser.new_context(viewport={"width": 1280, "height": 800})
             pm = await ctx_m.new_page()
             resp_m = await pm.goto(f"{BASE}/demo/media-hub", wait_until="domcontentloaded")

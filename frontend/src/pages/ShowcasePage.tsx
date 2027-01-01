@@ -542,8 +542,56 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
           </div>
         </section>
 
-        {/* Verified Cloud Run Benchmarks */}
+        {/* Compact Business & Legal Case Band */}
         <section className="promo-section">
+          <div className="promo-container">
+            <div className="promo-section-head">
+              <h2>Why accessibility is good business — not just good ethics</h2>
+              <p>
+                Inaccessible apps quietly turn away a $13T+ market while creating urgent legal exposure in both the
+                U.S. and EU.
+              </p>
+            </div>
+
+            <div className="impact-kpi-grid">
+              <article className="promo-card impact-kpi-card">
+                <span className="impact-kpi-value mono">$13T–$18.3T</span>
+                <h3>Global Spending Power</h3>
+                <p>1.3B disabled consumers (1 in 6, WHO) &amp; households — ~75% abandon broken sites.</p>
+              </article>
+              <article className="promo-card impact-kpi-card">
+                <span className="impact-kpi-value mono">95.9%</span>
+                <h3>Top 1M Sites Still Fail</h3>
+                <p>WebAIM Million 2026: 56.1 avg WCAG errors/page — mostly 6 fixable patterns.</p>
+              </article>
+              <article className="promo-card impact-kpi-card">
+                <span className="impact-kpi-value mono">5,114</span>
+                <h3>US ADA Lawsuits (2025)</h3>
+                <p>$25K–$75K+ SMB cost; 22–28% already had overlay widgets (UsableNet · FTC $1M order).</p>
+              </article>
+              <article className="promo-card impact-kpi-card">
+                <span className="impact-kpi-value mono">Now / Apr 2027</span>
+                <h3>Mandatory Deadlines</h3>
+                <p>EU Accessibility Act enforced June 2025; US DOJ Title II hits April 26, 2027.</p>
+              </article>
+            </div>
+
+            <div style={{ marginTop: 18 }}>
+              <a
+                href="/impact"
+                className="btn-secondary promo-btn-lg"
+                style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 8 }}
+                onClick={(e) => go(e, "/impact")}
+              >
+                <span>Read the full Business Case, Sources &amp; Fix Guide</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </section>
+
+        {/* Verified Cloud Run Benchmarks */}
+        <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
               <h2>Measured live on real Gemini 2026 models</h2>

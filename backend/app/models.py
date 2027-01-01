@@ -282,6 +282,8 @@ class TabHealRequest(BaseModel):
     title: str = ""
     issues: list[dict[str, Any]] = Field(default_factory=list)
     html_excerpt: str = ""
+    profiles: list[str] = Field(default_factory=list)
+    color_vision_mode: ColorVisionMode = "deuteranopia"
 
 
 class TabHealResponse(BaseModel):
@@ -290,3 +292,67 @@ class TabHealResponse(BaseModel):
     dom_fixes: list[TabDomFix] = Field(default_factory=list)
     barriers: list[BarrierItem] = Field(default_factory=list)
     latency_ms: int = 0
+
+
+# --- Extension v2.0 Assistive Aid Endpoints (for people with disabilities) ---
+class AssistDescribeItem(BaseModel):
+    selector: str
+    tag: str = ""
+    src: str = ""
+    nearby_text: str = ""
+    role: str = ""
+    current_label: str = ""
+
+
+class AssistDescribeRequest(BaseModel):
+    url: str
+    title: str = ""
+    items: list[AssistDescribeItem] = Field(default_factory=list)
+    screenshot_b64: str | None = None
+    profiles: list[str] = Field(default_factory=list)
+
+
+class AssistDescribedElement(BaseModel):
+    selector: str
+    label: str
+    detail: str = ""
+    kind: Literal["alt", "aria_label"] = "aria_label"
+
+
+class AssistDescribeResponse(BaseModel):
+    summary: str
+    descriptions: list[AssistDescribedElement] = Field(default_factory=list)
+    latency_ms: int = 0
+
+
+class AssistSimplifyRequest(BaseModel):
+    url: str
+    title: str = ""
+    selected_text: str = ""
+    form_fields: list[dict[str, Any]] = Field(default_factory=list)
+    page_excerpt: str = ""
+    reading_level: Literal["simple", "standard"] = "simple"
+
+
+class AssistFormFieldGuide(BaseModel):
+    field: str
+    explanation: str
+    example: str = ""
+
+
+class AssistSimplifyResponse(BaseModel):
+    headline: str
+    plain_summary: str
+    bullet_points: list[str] = Field(default_factory=list)
+    form_guide: list[AssistFormFieldGuide] = Field(default_factory=list)
+    latency_ms: int = 0
+
+
+class AssistTTSRequest(BaseModel):
+    text: str
+    persona: PersonaId = PersonaId.COGNITIVE_DYSLEXIA
+
+
+class AssistTTSResponse(BaseModel):
+    audio_b64: str | None = None
+    mime_type: str = "audio/wav"

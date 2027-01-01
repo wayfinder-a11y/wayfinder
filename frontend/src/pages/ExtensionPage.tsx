@@ -1,4 +1,4 @@
-import { Download, Lock, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
+import { Download, Eye, HeartHandshake, Lock, RefreshCw, ShieldCheck, Sparkles, Volume2 } from "lucide-react";
 import { SiteFooter } from "../components/SiteFooter";
 import type { RoutePath } from "../components/StudioHeader";
 
@@ -14,15 +14,16 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
           <div className="promo-hero-inner">
             <div className="promo-hero-copy">
               <span className="status-chip success promo-eyebrow">
-                MANIFEST V3 COMPANION · v1.1.0
+                MANIFEST V3 · v2.0.0 · ASSIST ME + DEV MODE
               </span>
               <h1 className="promo-h1">
-                Carry Wayfinder onto every tab you visit.
+                Immediate relief for disabled users. Live QA for builders.
               </h1>
               <p className="promo-lead">
-                Need to audit a logged-in dashboard, an internal staging app, or <code>localhost</code>? The
-                Wayfinder Side Panel heals your active Chrome tab directly via Gemini 4 Neon — and remembers your
-                accessibility patch across future visits.
+                Because <strong>95.9% of home pages still fail WCAG 2</strong>, Wayfinder Shield v2.0 is a{" "}
+                <strong>user-owned, opt-in assistive aid</strong> for everyday browsing — with instant offline
+                accommodations, profile-aware Gemini 4 Neon healing, image descriptions, plain-language form help,
+                and Gemini 3.8 Flash TTS read-aloud.
               </p>
 
               <div className="promo-cta-row">
@@ -33,7 +34,7 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
                   style={{ textDecoration: "none" }}
                 >
                   <Download size={16} aria-hidden="true" />
-                  <span>Download MV3 Extension (.zip)</span>
+                  <span>Download Extension v2.0 (.zip)</span>
                 </a>
                 <a
                   href="/studio"
@@ -59,8 +60,62 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
           </div>
         </section>
 
-        {/* Guarantees */}
+        {/* Two Modes: Assist Me (End Users) vs Dev Simulator */}
         <section className="promo-section promo-section-alt">
+          <div className="promo-container">
+            <div className="promo-section-head">
+              <h2>Two modes in one privacy-first Side Panel</h2>
+              <p>Built for real people today — without the legal trap of third-party site-owner overlays.</p>
+            </div>
+            <div className="two-col-grid">
+              <article className="promo-card">
+                <div className="card-top-row">
+                  <span className="status-chip success">
+                    <HeartHandshake size={12} aria-hidden="true" />
+                    Default Tab · End Users
+                  </span>
+                </div>
+                <h3>Assist Me Mode (Personal Profile Aids)</h3>
+                <p>
+                  Choose your profile once and auto-apply instant, 0ms local aids across every website you visit —
+                  no AI wait required:
+                </p>
+                <ul className="promo-list">
+                  <li><strong>Color Blindness:</strong> Inverse <strong>Daltonization</strong> SVG filters (Deut / Prot / Trit) + <code>✓</code>/<code>✕</code> cues.</li>
+                  <li><strong>Low Vision:</strong> 16px readable floor, bold focus rings &amp; clean <strong>Magnifier Loupe</strong> (zero blur).</li>
+                  <li><strong>Motor Tremor:</strong> ≥36px target expansion + 350ms <strong>Tremor Click Guard</strong> debounce.</li>
+                  <li><strong>Cognitive &amp; Dyslexia:</strong> WCAG 1.4.12 text spacing + keyboard-aware <strong>Reading Focus Ruler</strong>.</li>
+                  <li><strong>Vestibular &amp; Deaf/HoH:</strong> Auto-freeze animations/autoplay + reveal media controls &amp; visual audio alert banner.</li>
+                  <li><strong>Switch / Keyboard:</strong> <code>Alt+1</code> Skip-to-Main, <code>Alt+Shift+E</code> <strong>Escape Focus Trap</strong> &amp; optional Single-Switch Auto-Scanner.</li>
+                </ul>
+              </article>
+
+              <article className="promo-card">
+                <div className="card-top-row">
+                  <span className="status-chip cobalt">
+                    <Eye size={12} aria-hidden="true" />
+                    On-Demand AI + Dev Mode
+                  </span>
+                </div>
+                <h3>Profile-Aware Gemini Tools &amp; Empathy Simulators</h3>
+                <p>
+                  When a website is genuinely broken, trigger Gemini 4 Neon &amp; 3.8 Flash TTS directly from the
+                  Side Panel or right-click menu:
+                </p>
+                <ul className="promo-list">
+                  <li><strong>Heal This Page with Gemini:</strong> Sends your active profile(s) so patches fix what blocks <em>you</em>, synced across SPA updates.</li>
+                  <li><strong>Describe Images &amp; Icons:</strong> Right-click or tap once to label missing <code>alt</code> text and cryptic icon buttons live.</li>
+                  <li><strong>Simplify Selection / Form:</strong> Turns dense legal/civic copy and confusing forms into calm plain English.</li>
+                  <li><strong>Read Aloud (3.8 Flash TTS):</strong> Natural spoken audio for any simplified summary or description (with browser fallback).</li>
+                  <li><strong>Dev Simulator Tab:</strong> Preview Deuteranopia, Protanopia, Tritanopia, Low Vision, Tunnel Vision, Reduced Motion &amp; Focus Ruler on any tab.</li>
+                </ul>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        {/* Guarantees */}
+        <section className="promo-section">
           <div className="promo-container">
             <h2 className="visually-hidden">Security and extension guarantees</h2>
             <div className="three-col-grid">
@@ -68,25 +123,24 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
                 <ShieldCheck size={22} className="emerald-icon" aria-hidden="true" />
                 <h3>100% CSP-Safe (Zero eval)</h3>
                 <p>
-                  Instead of executing arbitrary JS strings, our <code>/api/heal/tab</code> endpoint returns strict
-                  CSS + declarative DOM operations applied cleanly in batches via <code>requestAnimationFrame</code>.
+                  Returns strict CSS + declarative DOM operations batched cleanly via <code>requestAnimationFrame</code>{" "}
+                  — never executes arbitrary JS strings.
                 </p>
               </article>
               <article className="promo-card">
                 <RefreshCw size={22} className="cobalt-icon" aria-hidden="true" />
-                <h3>Live Empathy Lenses + SPA Sync</h3>
+                <h3>Remembers Your Sites</h3>
                 <p>
-                  Preview <strong>Deuteranopia</strong>, <strong>Protanopia</strong>, <strong>Tritanopia</strong>,{" "}
-                  <strong>Reduced Motion</strong>, <strong>Low Vision</strong>, <strong>Tunnel Vision</strong>, or a{" "}
-                  <strong>Focus Ruler</strong> on any live tab, run 6 mirrored WCAG 2.2 checks, and keep fixes synced on dynamic SPA updates via a throttled observer.
+                  Save personal profile aids globally across all tabs and keep verified per-site Gemini patches
+                  synced through dynamic SPA updates.
                 </p>
               </article>
               <article className="promo-card">
                 <Lock size={22} className="amber-icon" aria-hidden="true" />
                 <h3>Keys Stay Server-Side</h3>
                 <p>
-                  Your Gemini API key never enters the extension bundle. The Side Panel connects securely to our
-                  Cloud Run backend (~7.8s typical live tab heal).
+                  Your Gemini API key never enters the extension bundle. Server URL settings stay neatly tucked
+                  inside Advanced Settings.
                 </p>
               </article>
             </div>
@@ -94,7 +148,7 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
         </section>
 
         {/* 3-Step Install */}
-        <section className="promo-section">
+        <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
               <h2>Install in under 30 seconds</h2>
@@ -105,7 +159,7 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
               <article className="promo-card">
                 <span className="promo-step-num mono">STEP 1</span>
                 <h3>Download &amp; Unzip</h3>
-                <p>Click <strong>Download MV3 Extension (.zip)</strong> above and extract the folder on your computer.</p>
+                <p>Click <strong>Download Extension v2.0 (.zip)</strong> above and extract the folder on your computer.</p>
               </article>
               <article className="promo-card">
                 <span className="promo-step-num mono">STEP 2</span>
@@ -114,16 +168,17 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
               </article>
               <article className="promo-card">
                 <span className="promo-step-num mono">STEP 3</span>
-                <h3>Click Icon &amp; Heal</h3>
-                <p>Click the Wayfinder reticle icon in your toolbar to open the Side Panel and tap <strong>Audit &amp; Live-Heal This Tab</strong>.</p>
+                <h3>Pick Your Profile &amp; Browse</h3>
+                <p>Click the Wayfinder icon to open <strong>Assist Me</strong> mode, select your accommodations, and enable auto-apply on every site.</p>
               </article>
             </div>
 
             <div className="promo-card" style={{ marginTop: 20, flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+              <Volume2 size={20} className="emerald-icon" aria-hidden="true" />
               <Sparkles size={20} className="cobalt-icon" aria-hidden="true" />
               <p style={{ margin: 0, flex: 1 }}>
-                <strong>Permissions used:</strong> <code>sidePanel</code>, <code>tabs</code>, <code>scripting</code>,
-                and <code>storage</code> — zero analytics trackers, zero telemetry sent to third parties.
+                <strong>Permissions used:</strong> <code>sidePanel</code>, <code>tabs</code>, <code>scripting</code>,{" "}
+                <code>storage</code>, and <code>contextMenus</code> — zero analytics trackers, zero telemetry sold.
               </p>
             </div>
           </div>
