@@ -50,6 +50,22 @@ async def test_contrast_probe_reads_every_text_element_and_avoids_false_positive
 
 
 @pytest.mark.asyncio
+async def test_each_finding_gives_a_text_color_that_passes():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await browser.new_page(viewport={"width": 1280, "height": 800})
+        dark = '<p class="dark" style="color:#334155;background:#0f172a">Faint text on a dark card.</p></main>'
+        await page.set_content(PAGE.replace("</main>", dark))
+        faint = [i for i in (await page.evaluate(DOM_PROBE_SCRIPT))["issues"] if i["kind"] == "low_contrast"]
+        css = "\n".join(f"{i['selector']} {{ color: {i['readable_color']} !important; }}" for i in faint if i["readable_color"])
+        await page.add_style_tag(content=css)
+        left = [i["selector"] for i in (await page.evaluate(DOM_PROBE_SCRIPT))["issues"] if i["kind"] == "low_contrast"]
+        await browser.close()
+    assert {i["selector"] for i in faint} == {".faint", ".nearly", ".seethrough", ".dark"}
+    assert left == []
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("demo", ["checkout", "civic_portal", "media_hub", "saas_billing"])
 async def test_contrast_probe_agrees_with_axe_on_the_demos(demo: str):
     if not AXE_JS.exists():

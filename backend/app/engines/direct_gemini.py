@@ -754,7 +754,7 @@ class DirectGeminiEngine:
             slip = f" [SLIP: {s.target_slip}]" if s.target_slip else ""
             trace_lines.append(f"Step {s.step_number} ({s.action_summary}): {s.monologue}{slip}{dec}")
 
-        issues_json = json.dumps([i.model_dump(exclude={"wf_id", "rect"}) for i in probe.issues], indent=1)
+        issues_json = json.dumps([i.model_dump(exclude={"wf_id", "rect"}, exclude_defaults=True) for i in probe.issues], indent=1)
         kb_block = ""
         if probe.keyboard_audit:
             ka = probe.keyboard_audit
@@ -790,7 +790,7 @@ Generate a SURGICAL, IDEMPOTENT live patch (css_patch + js_patch) that fixes ALL
 STRICT ENGINEERING RULES (Modern Web Guidance):
 1. CSS (`css_patch`):
    - Restore crisp `:focus-visible` outlines (`outline: 3px solid #2563eb !important; outline-offset: 3px !important;`).
-   - Raise EVERY `low_contrast` selector listed in Deterministic DOM Probe Findings (including hints, fine print, notes, placeholders, and badges) to ≥4.5:1 (e.g. `#1e293b !important` on light surfaces or `#f1f5f9 !important` on dark surfaces — never stop after fixing just 1 class!).
+   - Raise EVERY `low_contrast` selector listed in Deterministic DOM Probe Findings (including hints, fine print, notes, placeholders, and badges) to ≥4.5:1. Use the `readable_color` of the finding with `!important`: it is the nearest color that passes, so the design stays the same. When you change a background, choose the text color again. Every symbol or text that you add also needs ≥4.5:1.
    - Ensure interactive hit targets (especially tiny buttons, icon buttons, and grid or calendar cells) are at least `32px × 32px` (`min-width: 32px; min-height: 32px;`) with a gap of 6px or more (widen the columns of a grid, and keep its column count) so Motor Tremor users never slip.
    - Make `:hover`-only dropdown menus also open on `:focus-within` and `.wf-open` class!
 2. JS (`js_patch`):

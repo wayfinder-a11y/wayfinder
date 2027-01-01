@@ -198,16 +198,33 @@ DOM_PROBE_SCRIPT = r"""
     const fg = parseRGB(st.color);
     const bg = effectiveBg(el);
     if (!fg || !bg) return null;
+    let opacity = 1;
     for (let cur = el; cur; cur = cur.parentElement) {
       const cs = getComputedStyle(cur);
       // A fading animation changes the value on each frame, so measure animated elements at full opacity
-      if (cs.animationName === "none") fg.a *= parseFloat(cs.opacity);
+      if (cs.animationName === "none") opacity *= parseFloat(cs.opacity);
     }
+    const solid = blend(fg, bg);
+    fg.a *= opacity;
     const px = parseFloat(st.fontSize);
     const isLarge = px >= 24 || (px >= 18.66 && parseInt(st.fontWeight, 10) >= 700);
     const required = isLarge ? 3 : 4.5;
     const ratio = contrastRatio(blend(fg, bg), bg);
-    return ratio < required ? { ratio, required } : null;
+    return ratio < required ? { ratio, required, readable: readableColor(solid, opacity, bg, required) } : null;
+  }
+
+  // The nearest color of the same hue that passes, or "" when a color change alone cannot fix the text
+  function readableColor(start, opacity, bg, required) {
+    for (const end of luminance(bg) > 0.18 ? [0, 255] : [255, 0]) {
+      for (let step = 1; step <= 20; step++) {
+        const mix = (k) => Math.round(start[k] + ((end - start[k]) * step) / 20);
+        const c = { r: mix("r"), g: mix("g"), b: mix("b"), a: opacity };
+        if (contrastRatio(blend(c, bg), bg) >= required + 0.1) {
+          return "#" + [c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, "0")).join("");
+        }
+      }
+    }
+    return "";
   }
 
   function isVisible(el) {
@@ -259,7 +276,7 @@ DOM_PROBE_SCRIPT = r"""
   const MAX_ISSUES = 45;
   const MAX_PER_KIND = 8;
 
-  function addIssue(el, kind, detail) {
+  function addIssue(el, kind, detail, extra = {}) {
     const target = el && el.nodeType === 1 ? el : document.body;
     if (!target.getAttribute("data-wf-id")) {
       target.setAttribute("data-wf-id", `wf-${counter++}`);
@@ -278,6 +295,7 @@ DOM_PROBE_SCRIPT = r"""
       rect: toRect(r),
       text: (target.innerText || target.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 60),
       look: `${kind}|${target.tagName}|${target.getAttribute("class") || target.id}`,
+      ...extra,
     });
   }
 
@@ -363,7 +381,7 @@ DOM_PROBE_SCRIPT = r"""
     if (/^(script|style|noscript|template|option)$/i.test(el.tagName) || !isVisible(el)) continue;
     const fail = contrastFailure(el);
     if (fail) {
-      addIssue(el, "low_contrast", `Text in ${selectorFor(el)} has contrast ${fail.ratio.toFixed(2)}:1 (needs ${fail.required}:1, WCAG 1.4.3).`);
+      addIssue(el, "low_contrast", `Text in ${selectorFor(el)} has contrast ${fail.ratio.toFixed(2)}:1 (needs ${fail.required}:1, WCAG 1.4.3).`, { readable_color: fail.readable });
     }
   }
 

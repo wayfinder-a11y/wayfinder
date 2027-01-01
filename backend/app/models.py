@@ -95,6 +95,7 @@ class DOMProbeIssue(BaseModel):
     detail: str
     rect: Rect | None = None
     text: str = ""
+    readable_color: str = ""  # low_contrast only: the nearest text color that passes WCAG 1.4.3
 
 
 class KeyboardAuditSummary(BaseModel):

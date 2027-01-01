@@ -236,6 +236,36 @@ async def test_orchestrator_full_loop_computes_deterministic_delta_and_retries_r
 
 
 @pytest.mark.asyncio
+async def test_text_that_the_patch_left_faint_gets_the_measured_color():
+    class FaintHint(FakeBrowserSession):
+        css = ""
+
+        async def inject_patch(self, css_patch: str, js_patch: str):
+            self.css = css_patch
+            return await super().inject_patch(css_patch, js_patch)
+
+        async def probe_dom(self) -> DOMProbeFacts:
+            facts = await super().probe_dom()
+            if ".hint { color: #64748b !important; }" in self.css:
+                facts.issues = []
+            for issue in facts.issues:
+                if issue.kind == "low_contrast":
+                    issue.readable_color = "#64748b"
+            return facts
+
+    sink = FakeSink()
+    ctrl = WayfinderSessionController(
+        session_id="t9", sink=sink, driver=FakeBrowserDriver(FaintHint()), engine=FakeAgentEngine(), semaphore=asyncio.Semaphore(1)
+    )
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Place order", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    await ctrl._run_task
+    await ctrl.close()
+    done = next(e for e in sink.events if e.get("type") == "run_complete")
+    assert done["summary"]["after_issues_count"] == 0
+    assert ".hint { color: #64748b !important; }" in done["patch"]["css_patch"]
+
+
+@pytest.mark.asyncio
 async def test_orchestrator_blocks_bot_challenge_and_rejects_bad_preview_without_slot():
     sink = FakeSink()
     browser = FakeBrowserSession(bot_challenge=True)

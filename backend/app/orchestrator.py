@@ -905,9 +905,7 @@ class WayfinderSessionController:
                 await self._set_phase(PhaseId.VERIFY, "Reloading fresh page with patch injected and re-running persona…")
                 self._focus_trail = []
                 await browser.navigate(payload.target_url)
-                p3_ok, _, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
-                self._patch_enabled = p3_ok
-                after_initial_probe = await browser.probe_dom()
+                self._patch_enabled, after_initial_probe = await self._apply_and_probe(browser, patch)
                 await self._emit_progress(
                     stage="verify",
                     substep=f"Re-checking patched page ({before_total} → {len(after_initial_probe.issues)} DOM flags)…",
@@ -995,9 +993,7 @@ class WayfinderSessionController:
                         await self._set_phase(PhaseId.VERIFY, "Re-verifying clean page with Repair Pass 2 patch…")
                         self._focus_trail = []
                         await browser.navigate(payload.target_url)
-                        p3_ok2, _, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
-                        self._patch_enabled = p3_ok2
-                        after_initial_probe = await browser.probe_dom()
+                        self._patch_enabled, after_initial_probe = await self._apply_and_probe(browser, patch)
                         after_status, r2_steps, _, r2_conf = await self._execute_agent_pass(
                             browser=browser,
                             payload=payload,
@@ -1085,6 +1081,21 @@ class WayfinderSessionController:
                 }
             )
             await self._set_phase(PhaseId.IDLE, "Error occurred.")
+
+    async def _apply_and_probe(self, browser: BrowserSession, patch: PatchProposal) -> tuple[bool, DOMProbeFacts]:
+        """Apply the patch to the fresh page and measure it. Set a readable color on each text that the patch left faint."""
+        ok, _, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
+        probe = await browser.probe_dom()
+        colors = {i.selector: i.readable_color for i in probe.issues if i.kind == "low_contrast" and i.readable_color}
+        if ok and colors:
+            rules = "\n".join(f"{selector} {{ color: {color} !important; }}" for selector, color in colors.items())
+            css = f"{patch.css_patch}\n\n/* Measured after the repair: nearest readable text colors (WCAG 1.4.3) */\n{rules}"
+            if (await browser.inject_patch(css, patch.js_patch))[0]:
+                patch.css_patch = css
+                probe = await browser.probe_dom()
+            else:
+                ok, _, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
+        return ok, probe
 
     async def _execute_agent_pass(
         self,
