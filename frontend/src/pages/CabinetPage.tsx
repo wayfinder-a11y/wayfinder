@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
+  ExternalLink,
   GitBranch,
   Globe,
   History,
@@ -28,6 +29,7 @@ import type {
   SavedRunDTO,
   SavedSiteDTO,
   VCSConnectionDTO,
+  VCSOAuthProvidersStatus,
   VCSProviderType,
   VCSRepoItem,
 } from "../types";
@@ -96,6 +98,8 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
 
   const [sites, setSites] = useState<SavedSiteDTO[]>([]);
   const [vcsList, setVcsList] = useState<VCSConnectionDTO[]>([]);
+  const [oauthProviders, setOauthProviders] = useState<VCSOAuthProvidersStatus | null>(null);
+  const [oauthBusy, setOauthBusy] = useState<"github" | "gitlab" | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -165,6 +169,57 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
       setBusy(false);
     }
   }, [authFetch, user]);
+
+  useEffect(() => {
+    fetch("/api/cabinet/vcs/providers")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && d.github_app) setOauthProviders(d as VCSOAuthProvidersStatus);
+      })
+      .catch(() => {});
+
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get("vcs_connected");
+    const vcsErr = params.get("vcs_error");
+    if (connected) {
+      setNotice(
+        connected === "github"
+          ? "GitHub App connected! Only the repositories you selected are shared with Wayfinder."
+          : `Connected ${connected.toUpperCase()} via OAuth.`,
+      );
+      params.delete("vcs_connected");
+      const next = params.toString();
+      window.history.replaceState({}, "", `${window.location.pathname}${next ? `?${next}` : ""}`);
+    } else if (vcsErr) {
+      setError(vcsErr);
+      params.delete("vcs_error");
+      const next = params.toString();
+      window.history.replaceState({}, "", `${window.location.pathname}${next ? `?${next}` : ""}`);
+    }
+  }, []);
+
+  const startOAuthConnect = async (provider: "github" | "gitlab") => {
+    setError(null);
+    setNotice(null);
+    setOauthBusy(provider);
+    try {
+      const payload =
+        provider === "gitlab"
+          ? { label: vcsLabel.trim(), base_url: vcsBaseUrl.trim() || "https://gitlab.com" }
+          : { label: vcsLabel.trim() };
+      const data = await authFetch(`/api/cabinet/vcs/${provider}/start`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      if (!data?.authorize_url) {
+        throw new Error(`Could not start ${provider} OAuth flow.`);
+      }
+      window.location.assign(String(data.authorize_url));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Could not start ${provider} OAuth.`);
+      setOauthBusy(null);
+    }
+  };
 
   useEffect(() => {
     if (user) void refreshAll();
@@ -582,39 +637,61 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
                 {vcsList.length === 0 ? (
                   <article className="promo-card" style={{ alignItems: "flex-start" }}>
                     <h3>No repositories connected yet</h3>
-                    <p>Link a Fine-Grained GitHub PAT, GitLab token, or Bitbucket App Password (encrypted via Cloud KMS).</p>
+                    <p>Connect via <strong>GitHub App (select only specific repos)</strong>, GitLab OAuth, or paste a Fine-Grained PAT / App Password (encrypted via Cloud KMS).</p>
                   </article>
                 ) : (
                   <div className="three-col-grid">
-                    {vcsList.map((conn) => (
-                      <article key={conn.id} className="promo-card">
-                        <div className="card-top-row">
-                          <span className="status-chip cobalt">{conn.provider.toUpperCase()}</span>
-                          <span className="status-chip success">
-                            <Lock size={11} aria-hidden="true" />
-                            KMS Encrypted
-                          </span>
-                        </div>
-                        <h3>{conn.label}</h3>
-                        <p className="mono" style={{ fontSize: 12 }}>
-                          @{conn.account_handle || "verified"}
-                          {conn.base_url ? ` · ${conn.base_url}` : ""}
-                        </p>
-                        <div className="cabinet-card-actions">
-                          <button type="button" className="btn-secondary" onClick={() => void testVcs(conn)}>
-                            <span>Test Connection</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            aria-label={`Disconnect ${conn.label}`}
-                            onClick={() => void deleteVcs(conn)}
-                          >
-                            <Trash2 size={14} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </article>
-                    ))}
+                    {vcsList.map((conn) => {
+                      const modeLabel =
+                        conn.auth_mode === "github_app"
+                          ? conn.repo_selection === "selected"
+                            ? "GitHub App · Selected Repos"
+                            : "GitHub App"
+                          : conn.auth_mode === "oauth"
+                            ? "OAuth (KMS Encrypted)"
+                            : "KMS Encrypted";
+                      return (
+                        <article key={conn.id} className="promo-card">
+                          <div className="card-top-row">
+                            <span className="status-chip cobalt">{conn.provider.toUpperCase()}</span>
+                            <span className="status-chip success">
+                              <Lock size={11} aria-hidden="true" />
+                              {modeLabel}
+                            </span>
+                          </div>
+                          <h3>{conn.label}</h3>
+                          <p className="mono" style={{ fontSize: 12 }}>
+                            @{conn.account_handle || "verified"}
+                            {conn.base_url ? ` · ${conn.base_url}` : ""}
+                          </p>
+                          <div className="cabinet-card-actions">
+                            <button type="button" className="btn-secondary" onClick={() => void testVcs(conn)}>
+                              <span>Test Connection</span>
+                            </button>
+                            {conn.manage_url && (
+                              <a
+                                href={conn.manage_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="btn-secondary"
+                                style={{ textDecoration: "none" }}
+                              >
+                                <ExternalLink size={13} aria-hidden="true" />
+                                <span>Select Repos</span>
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              aria-label={`Disconnect ${conn.label}`}
+                              onClick={() => void deleteVcs(conn)}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -742,6 +819,55 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
           </button>
         </div>
         <form className="dialog-body" onSubmit={(e) => void connectVcs(e)}>
+          <div className="vcs-oauth-box">
+            <div className="vcs-oauth-head">
+              <strong>1-Click OAuth (Recommended)</strong>
+              <span className="status-chip success">Per-Repo Selection</span>
+            </div>
+            <p className="card-body">
+              Install our GitHub App to pick <strong>only specific repositories</strong> with short-lived 1-hour tokens — no personal access token needed.
+            </p>
+            <div className="vcs-oauth-actions">
+              <button
+                type="button"
+                className="btn-emerald"
+                disabled={!oauthProviders?.github_app.enabled || oauthBusy !== null}
+                onClick={() => void startOAuthConnect("github")}
+              >
+                <GitBranch size={14} aria-hidden="true" />
+                <span>{oauthBusy === "github" ? "Redirecting to GitHub…" : "Connect GitHub (Select Repos)"}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={!oauthProviders?.gitlab_oauth.enabled || oauthBusy !== null}
+                onClick={() => void startOAuthConnect("gitlab")}
+              >
+                <ExternalLink size={14} aria-hidden="true" />
+                <span>{oauthBusy === "gitlab" ? "Redirecting to GitLab…" : "Connect GitLab (OAuth)"}</span>
+              </button>
+            </div>
+            {(!oauthProviders?.github_app.enabled || !oauthProviders?.gitlab_oauth.enabled) && (
+              <details className="vcs-setup-details">
+                <summary>Admin setup: enable 1-click OAuth on this server</summary>
+                <p className="card-body" style={{ marginTop: 6 }}>
+                  GitHub App Callback &amp; Setup URL:{" "}
+                  <code className="mono">{oauthProviders?.github_app.callback_url || `${window.location.origin}/api/cabinet/vcs/github/callback`}</code>
+                </p>
+                <p className="card-body" style={{ marginTop: 4 }}>
+                  Set <code className="mono">GITHUB_APP_ID</code>, <code className="mono">GITHUB_APP_SLUG</code>,{" "}
+                  <code className="mono">GITHUB_APP_CLIENT_ID</code>, <code className="mono">GITHUB_APP_CLIENT_SECRET</code>, and{" "}
+                  <code className="mono">GITHUB_APP_PRIVATE_KEY</code> (or <code className="mono">GITLAB_OAUTH_CLIENT_ID</code> /{" "}
+                  <code className="mono">GITLAB_OAUTH_CLIENT_SECRET</code>) on the server.
+                </p>
+              </details>
+            )}
+          </div>
+
+          <div className="vcs-divider" role="separator">
+            <span>Or connect with Access Token / Self-Hosted</span>
+          </div>
+
           <div className="auth-sec-banner">
             <ShieldCheck size={16} aria-hidden="true" style={{ color: "var(--accent-emerald)", flexShrink: 0 }} />
             <span>Your token is verified once, encrypted with <strong>Cloud KMS AES-256-GCM</strong> (AAD-bound to your UID), and never returned to the browser.</span>

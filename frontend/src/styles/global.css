@@ -2848,3 +2848,71 @@ dialog.auth-modal {
   font-size: 11px;
   color: var(--text-secondary);
 }
+
+/* 1-Click OAuth / GitHub App box inside Cabinet Connect Provider dialog */
+.vcs-oauth-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+}
+
+.vcs-oauth-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vcs-oauth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vcs-oauth-actions button {
+  min-height: 44px;
+  flex: 1 1 200px;
+  justify-content: center;
+}
+
+.vcs-setup-details {
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-top: 1px dashed var(--border-subtle);
+  padding-top: 8px;
+}
+
+.vcs-setup-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.vcs-setup-details code {
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+
+.vcs-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.vcs-divider::before,
+.vcs-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}

@@ -12,9 +12,18 @@ GITHUB_API = "https://api.github.com"
 
 
 class GitHubProvider:
-    def __init__(self, token: str, base_url: str = "") -> None:
+    def __init__(
+        self,
+        token: str,
+        base_url: str = "",
+        *,
+        installation_mode: bool = False,
+        account_handle_hint: str = "",
+    ) -> None:
         self._token = (token or "").strip()
         self._api = (base_url.strip().rstrip("/") or GITHUB_API)
+        self._installation_mode = installation_mode
+        self._account_handle_hint = (account_handle_hint or "").strip()
 
     def _headers(self) -> dict[str, str]:
         h = {
@@ -53,6 +62,11 @@ class GitHubProvider:
         if not self._token:
             raise ValueError("GitHub token is required.")
         async with httpx.AsyncClient(timeout=12.0, headers=self._headers()) as client:
+            if self._installation_mode:
+                r = await client.get(f"{self._api}/installation/repositories", params={"per_page": 1})
+                if r.status_code != 200:
+                    raise ValueError(self._err("verify GitHub App installation", r))
+                return self._account_handle_hint or "github-app"
             r = await client.get(f"{self._api}/user")
             if r.status_code != 200:
                 raise ValueError(self._err("verify account", r))
@@ -60,12 +74,22 @@ class GitHubProvider:
 
     async def list_repos(self, limit: int = 30) -> list[VCSRepoItem]:
         async with httpx.AsyncClient(timeout=15.0, headers=self._headers()) as client:
-            r = await client.get(
-                f"{self._api}/user/repos",
-                params={"sort": "updated", "per_page": min(50, limit), "affiliation": "owner,collaborator,organization_member"},
-            )
-            if r.status_code != 200:
-                raise ValueError(self._err("list repositories", r))
+            if self._installation_mode:
+                r = await client.get(
+                    f"{self._api}/installation/repositories",
+                    params={"per_page": min(100, max(1, limit))},
+                )
+                if r.status_code != 200:
+                    raise ValueError(self._err("list installed repositories", r))
+                items = (r.json() or {}).get("repositories") or []
+            else:
+                r = await client.get(
+                    f"{self._api}/user/repos",
+                    params={"sort": "updated", "per_page": min(50, limit), "affiliation": "owner,collaborator,organization_member"},
+                )
+                if r.status_code != 200:
+                    raise ValueError(self._err("list repositories", r))
+                items = r.json() or []
             return [
                 VCSRepoItem(
                     full_name=str(item["full_name"]),
@@ -73,7 +97,7 @@ class GitHubProvider:
                     private=bool(item.get("private", False)),
                     url=str(item.get("html_url") or ""),
                 )
-                for item in (r.json() or [])
+                for item in items
                 if isinstance(item, dict) and item.get("full_name")
             ]
 

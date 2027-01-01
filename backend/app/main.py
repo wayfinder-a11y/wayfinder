@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import html as html_lib
 import json
+import secrets
+import time
+import uuid
 from contextlib import asynccontextmanager
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -51,6 +56,16 @@ from app.personas import PERSONA_SPECS
 from app.presets import DEMO_PRESETS, get_preset_by_id
 from app.vault_crypto import EnvelopeCrypto
 from app.vcs import get_vcs_provider
+from app.vcs.oauth import (
+    build_gitlab_authorize_url,
+    exchange_gitlab_code,
+    issue_oauth_state,
+    mint_github_installation_token,
+    verify_github_user_owns_installation,
+    verify_oauth_state,
+)
+
+_EPHEMERAL_OAUTH_SECRET = secrets.token_urlsafe(32)
 
 
 browser_driver = PlaywrightCDPDriver()
@@ -85,8 +100,30 @@ def _site_to_dto(doc: dict[str, Any]) -> SavedSiteDTO:
     )
 
 
+def _resolve_public_origin(request: Request) -> str:
+    if settings.public_base_url.strip():
+        return settings.public_base_url.strip().rstrip("/")
+    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc).split(",")[0].strip()
+    return f"{proto}://{host}".rstrip("/")
+
+
+def _oauth_state_key() -> str:
+    if settings.oauth_state_secret.strip():
+        return settings.oauth_state_secret.strip()
+    seed = settings.github_app_client_secret or settings.gitlab_oauth_client_secret or settings.gemini_api_key
+    if seed:
+        return hashlib.sha256(f"wayfinder-oauth-state:{seed}".encode("utf-8")).hexdigest()
+    return _EPHEMERAL_OAUTH_SECRET
+
+
 def _vcs_to_dto(doc: dict[str, Any]) -> VCSConnectionDTO:
     """Project Firestore VCS record to a safe DTO — NEVER includes encrypted_token."""
+    auth_mode = doc.get("auth_mode") or "pat"
+    inst_id = int(doc["installation_id"]) if doc.get("installation_id") else None
+    manage_url = str(doc.get("manage_url") or "")
+    if not manage_url and auth_mode == "github_app" and inst_id:
+        manage_url = f"https://github.com/settings/installations/{inst_id}"
     return VCSConnectionDTO(
         id=str(doc.get("id", "")),
         provider=doc["provider"],
@@ -94,6 +131,10 @@ def _vcs_to_dto(doc: dict[str, Any]) -> VCSConnectionDTO:
         account_handle=str(doc.get("account_handle", "")),
         base_url=str(doc.get("base_url", "")),
         username=str(doc.get("username", "")),
+        auth_mode=auth_mode,
+        installation_id=inst_id,
+        repo_selection=str(doc.get("repo_selection", "")),
+        manage_url=manage_url,
         last_verified_at=doc.get("last_verified_at"),
         created_at=int(doc.get("created_at") or 0),
     )
@@ -101,7 +142,28 @@ def _vcs_to_dto(doc: dict[str, Any]) -> VCSConnectionDTO:
 
 async def _load_vcs_provider(uid: str, conn_id: str) -> tuple[dict[str, Any], Any]:
     doc = await cabinet_store.get_vcs(uid, conn_id)
-    if not doc or not doc.get("encrypted_token"):
+    if not doc:
+        raise HTTPException(status_code=404, detail="Connected source code account not found.")
+    if doc.get("auth_mode") == "github_app" and doc.get("installation_id"):
+        if not settings.github_app_configured:
+            raise HTTPException(status_code=503, detail="GitHub App is not configured on this server.")
+        try:
+            inst_token, _expires_at = await mint_github_installation_token(
+                settings.github_app_id,
+                settings.github_app_private_key,
+                int(doc["installation_id"]),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        provider = get_vcs_provider(
+            "github",
+            token=inst_token,
+            installation_mode=True,
+            account_handle_hint=str(doc.get("account_handle") or ""),
+        )
+        return doc, provider
+
+    if not doc.get("encrypted_token"):
         raise HTTPException(status_code=404, detail="Connected source code account not found.")
     aad = f"{uid}:vcs:{conn_id}"
     payload = await vault_crypto.decrypt_dict(doc["encrypted_token"], aad=aad)
@@ -319,6 +381,182 @@ async def list_site_runs(site_id: str, user: FirebaseUser = Depends(get_current_
         raise HTTPException(status_code=404, detail="Saved website not found.")
     docs = await cabinet_store.list_runs(user.uid, site_id)
     return [SavedRunDTO(**d) for d in docs]
+
+
+@app.get("/api/cabinet/vcs/providers")
+async def get_vcs_oauth_providers(request: Request) -> dict[str, Any]:
+    origin = _resolve_public_origin(request)
+    return {
+        "github_app": {
+            "enabled": settings.github_app_configured,
+            "slug": settings.github_app_slug.strip(),
+            "callback_url": f"{origin}/api/cabinet/vcs/github/callback",
+        },
+        "gitlab_oauth": {
+            "enabled": settings.gitlab_oauth_configured,
+            "callback_url": f"{origin}/api/cabinet/vcs/gitlab/callback",
+        },
+    }
+
+
+@app.post("/api/cabinet/vcs/github/start")
+async def start_github_app_connect(
+    body: dict[str, Any] | None = None,
+    user: FirebaseUser = Depends(get_current_user),
+) -> dict[str, str]:
+    if not settings.github_app_configured:
+        raise HTTPException(
+            status_code=503,
+            detail="GitHub App OAuth is not configured yet on this server.",
+        )
+    label = str((body or {}).get("label") or "").strip()[:80]
+    state = issue_oauth_state(user.uid, "github", label=label, secret=_oauth_state_key())
+    slug = quote(settings.github_app_slug.strip(), safe="-_")
+    authorize_url = f"https://github.com/apps/{slug}/installations/new?state={quote(state, safe='')}"
+    return {"authorize_url": authorize_url}
+
+
+@app.get("/api/cabinet/vcs/github/callback")
+async def github_app_callback(
+    code: str = Query(default=""),
+    state: str = Query(default=""),
+    installation_id: int | None = Query(default=None),
+    setup_action: str = Query(default=""),
+) -> RedirectResponse:
+    if not settings.github_app_configured:
+        return RedirectResponse("/cabinet?vcs_error=GitHub+App+is+not+configured+on+this+server.", status_code=302)
+    try:
+        state_data = verify_oauth_state(state, "github", secret=_oauth_state_key())
+        uid = str(state_data["uid"])
+        label_override = str(state_data.get("label") or "").strip()
+        if not installation_id or not code:
+            raise ValueError("GitHub did not return an installation_id or authorization code.")
+        account_handle, meta = await verify_github_user_owns_installation(
+            code=code,
+            installation_id=int(installation_id),
+            client_id=settings.github_app_client_id,
+            client_secret=settings.github_app_client_secret,
+        )
+        # Validate we can immediately mint a short-lived installation token
+        await mint_github_installation_token(
+            settings.github_app_id,
+            settings.github_app_private_key,
+            int(installation_id),
+        )
+        now_ms = int(time.time() * 1000)
+        label = label_override or f"GitHub ({account_handle})"
+        existing_list = await cabinet_store.list_vcs(uid)
+        existing = next(
+            (
+                d
+                for d in existing_list
+                if d.get("provider") == "github"
+                and d.get("auth_mode") == "github_app"
+                and int(d.get("installation_id") or 0) == int(installation_id)
+            ),
+            None,
+        )
+        patch_data = {
+            "provider": "github",
+            "auth_mode": "github_app",
+            "label": label,
+            "account_handle": account_handle,
+            "installation_id": int(installation_id),
+            "repo_selection": meta.get("repository_selection", "selected"),
+            "manage_url": meta.get("html_url", f"https://github.com/settings/installations/{int(installation_id)}"),
+            "base_url": "",
+            "username": "",
+            "last_verified_at": now_ms,
+        }
+        if existing:
+            await cabinet_store.update_vcs(uid, str(existing["id"]), patch_data)
+        else:
+            await cabinet_store.create_vcs(uid, {"id": f"vcs_{uuid.uuid4().hex[:12]}", **patch_data})
+        return RedirectResponse("/cabinet?vcs_connected=github", status_code=302)
+    except Exception as exc:
+        msg = str(exc).strip()[:180] or "GitHub App connection failed."
+        return RedirectResponse(f"/cabinet?vcs_error={quote(msg, safe='')}", status_code=302)
+
+
+@app.post("/api/cabinet/vcs/gitlab/start")
+async def start_gitlab_oauth_connect(
+    request: Request,
+    body: dict[str, Any] | None = None,
+    user: FirebaseUser = Depends(get_current_user),
+) -> dict[str, str]:
+    if not settings.gitlab_oauth_configured:
+        raise HTTPException(
+            status_code=503,
+            detail="GitLab OAuth is not configured yet on this server.",
+        )
+    label = str((body or {}).get("label") or "").strip()[:80]
+    base_url = str((body or {}).get("base_url") or "https://gitlab.com").strip().rstrip("/")
+    if not base_url.startswith("https://"):
+        base_url = "https://gitlab.com"
+    origin = _resolve_public_origin(request)
+    redirect_uri = f"{origin}/api/cabinet/vcs/gitlab/callback"
+    state = issue_oauth_state(user.uid, "gitlab", label=label, base_url=base_url, secret=_oauth_state_key())
+    authorize_url = build_gitlab_authorize_url(
+        settings.gitlab_oauth_client_id,
+        redirect_uri,
+        state,
+        base_url=base_url,
+    )
+    return {"authorize_url": authorize_url}
+
+
+@app.get("/api/cabinet/vcs/gitlab/callback")
+async def gitlab_oauth_callback(
+    request: Request,
+    code: str = Query(default=""),
+    state: str = Query(default=""),
+) -> RedirectResponse:
+    if not settings.gitlab_oauth_configured:
+        return RedirectResponse("/cabinet?vcs_error=GitLab+OAuth+is+not+configured+on+this+server.", status_code=302)
+    try:
+        state_data = verify_oauth_state(state, "gitlab", secret=_oauth_state_key())
+        uid = str(state_data["uid"])
+        label_override = str(state_data.get("label") or "").strip()
+        base_url = str(state_data.get("base_url") or "https://gitlab.com").strip().rstrip("/") or "https://gitlab.com"
+        if not code:
+            raise ValueError("GitLab did not return an authorization code.")
+        origin = _resolve_public_origin(request)
+        redirect_uri = f"{origin}/api/cabinet/vcs/gitlab/callback"
+        tok_data = await exchange_gitlab_code(
+            code=code,
+            client_id=settings.gitlab_oauth_client_id,
+            client_secret=settings.gitlab_oauth_client_secret,
+            redirect_uri=redirect_uri,
+            base_url=base_url,
+        )
+        access_token = str(tok_data["access_token"])
+        refresh_token = str(tok_data.get("refresh_token") or "")
+        provider = get_vcs_provider("gitlab", token=access_token, base_url=base_url)
+        account_handle = await provider.verify_token()
+        conn_id = f"vcs_{uuid.uuid4().hex[:12]}"
+        aad = f"{uid}:vcs:{conn_id}"
+        envelope = await vault_crypto.encrypt_dict(
+            {"token": access_token, "refresh_token": refresh_token},
+            aad=aad,
+        )
+        await cabinet_store.create_vcs(
+            uid,
+            {
+                "id": conn_id,
+                "provider": "gitlab",
+                "auth_mode": "oauth",
+                "label": label_override or f"GitLab ({account_handle})",
+                "account_handle": account_handle,
+                "base_url": "" if base_url == "https://gitlab.com" else base_url,
+                "username": "",
+                "encrypted_token": envelope,
+                "last_verified_at": int(time.time() * 1000),
+            },
+        )
+        return RedirectResponse("/cabinet?vcs_connected=gitlab", status_code=302)
+    except Exception as exc:
+        msg = str(exc).strip()[:180] or "GitLab OAuth connection failed."
+        return RedirectResponse(f"/cabinet?vcs_error={quote(msg, safe='')}", status_code=302)
 
 
 @app.get("/api/cabinet/vcs", response_model=list[VCSConnectionDTO])

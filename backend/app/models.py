@@ -445,6 +445,9 @@ class SavedRunDTO(BaseModel):
     created_at: int = 0
 
 
+VCSAuthMode = Literal["pat", "github_app", "oauth"]
+
+
 class VCSConnectionCreate(BaseModel):
     provider: VCSProviderType
     label: str = Field(min_length=1, max_length=80)
@@ -460,6 +463,10 @@ class VCSConnectionDTO(BaseModel):
     account_handle: str = ""
     base_url: str = ""
     username: str = ""
+    auth_mode: VCSAuthMode = "pat"
+    installation_id: int | None = None
+    repo_selection: str = ""
+    manage_url: str = ""
     last_verified_at: int | None = None
     created_at: int = 0
 

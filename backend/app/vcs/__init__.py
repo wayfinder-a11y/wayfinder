@@ -13,9 +13,16 @@ def get_vcs_provider(
     token: str,
     base_url: str = "",
     username: str = "",
+    installation_mode: bool = False,
+    account_handle_hint: str = "",
 ) -> VCSProvider:
     if provider == "github":
-        return GitHubProvider(token=token, base_url=base_url)
+        return GitHubProvider(
+            token=token,
+            base_url=base_url,
+            installation_mode=installation_mode,
+            account_handle_hint=account_handle_hint,
+        )
     if provider == "gitlab":
         return GitLabProvider(token=token, base_url=base_url)
     if provider == "bitbucket":

@@ -32,6 +32,17 @@ class Settings(BaseSettings):
     firebase_app_id: str = ""
     cabinet_local_fallback_key: str = ""
 
+    # Optional OAuth / GitHub App VCS integration (per-repo selection + short-lived tokens)
+    public_base_url: str = ""
+    github_app_id: str = ""
+    github_app_slug: str = ""
+    github_app_client_id: str = ""
+    github_app_client_secret: str = ""
+    github_app_private_key: str = ""
+    gitlab_oauth_client_id: str = ""
+    gitlab_oauth_client_secret: str = ""
+    oauth_state_secret: str = ""
+
     # Current 2026 Gemini API models (no deprecated models)
     model_agent: str = "gemini-helium"
     model_decision: str = "gemini-decision-2"
@@ -49,6 +60,23 @@ class Settings(BaseSettings):
     @property
     def local_demo_base(self) -> str:
         return f"http://127.0.0.1:{self.port}"
+
+    @property
+    def github_app_configured(self) -> bool:
+        return bool(
+            self.github_app_id.strip()
+            and self.github_app_slug.strip()
+            and self.github_app_client_id.strip()
+            and self.github_app_client_secret.strip()
+            and self.github_app_private_key.strip()
+        )
+
+    @property
+    def gitlab_oauth_configured(self) -> bool:
+        return bool(
+            self.gitlab_oauth_client_id.strip()
+            and self.gitlab_oauth_client_secret.strip()
+        )
 
     def resolved_chromium_path(self) -> str | None:
         if self.chromium_path and os.path.exists(self.chromium_path):

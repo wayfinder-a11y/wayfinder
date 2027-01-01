@@ -233,8 +233,24 @@ export interface VCSConnectionDTO {
   account_handle: string;
   base_url: string;
   username: string;
+  auth_mode?: "pat" | "github_app" | "oauth";
+  installation_id?: number | null;
+  repo_selection?: string;
+  manage_url?: string;
   last_verified_at: number | null;
   created_at: number;
+}
+
+export interface VCSOAuthProvidersStatus {
+  github_app: {
+    enabled: boolean;
+    slug: string;
+    callback_url: string;
+  };
+  gitlab_oauth: {
+    enabled: boolean;
+    callback_url: string;
+  };
 }
 
 export interface VCSRepoItem {
