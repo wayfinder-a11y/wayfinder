@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import random
+import re
 import time
 import wave
 from typing import Any, Callable, Coroutine, TypeVar
@@ -47,6 +48,33 @@ def _pcm_to_wav_b64(pcm_bytes: bytes, channels: int = 1, rate: int = 24000, samp
         wf.setframerate(rate)
         wf.writeframes(pcm_bytes)
     return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _normalize_unified_diff(diff: str) -> str:
+    """Restore line breaks when a model returns a unified diff collapsed onto a single line."""
+    s = (diff or "").strip()
+    if not s or "\n" in s:
+        return diff or ""
+    if "+++ " not in s and "@@ " not in s:
+        return diff
+
+    out = re.sub(r"\s+(\+\+\+\s+)", r"\n\1", s)
+    out = re.sub(r"\s+(@@\s+-\d+(?:,\d+)?\s+\+\d+(?:,\d+)?\s+@@)\s*", r"\n\1\n", out)
+
+    result: list[str] = []
+    in_hunk = False
+    for line in out.split("\n"):
+        if re.match(r"^@@\s+-\d+(?:,\d+)?\s+\+\d+(?:,\d+)?\s+@@", line):
+            in_hunk = True
+            result.append(line)
+        elif line.startswith("--- ") or line.startswith("+++ "):
+            in_hunk = False
+            result.append(line)
+        elif in_hunk:
+            result.append(re.sub(r"([};>\"'*/)])\s+(?=[+-](?=[^\s]))", r"\1\n", line))
+        else:
+            result.append(line)
+    return "\n".join(result).strip()
 
 
 def _extract_json_block(text: str) -> dict[str, Any]:
@@ -768,6 +796,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
         raw = resp.text or "{}"
         data = _extract_json_block(raw)
         proposal = PatchProposal.model_validate(data)
+        proposal.unified_diff = _normalize_unified_diff(proposal.unified_diff)
         if not proposal.barriers:
             proposal.barriers = [
                 BarrierItem(

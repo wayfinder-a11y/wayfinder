@@ -16,6 +16,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { A2UIComponent, PersonaOption } from "../types";
+import { formatReadableCss } from "../utils/exportReport";
 
 interface A2UIRendererProps {
   components: A2UIComponent[];
@@ -338,8 +339,8 @@ export function A2UIRenderer({
                   <h3 className="card-title">{p.summary}</h3>
                   <p className="card-body">{p.expectedImpact}</p>
 
-                  <pre className="code-preview" aria-label="Injected CSS and JS preview">
-                    {(p.cssPatch || "").slice(0, 320)}
+                  <pre className="code-preview" tabIndex={0} aria-label="Injected CSS and JS preview">
+                    {formatReadableCss(p.cssPatch || "").slice(0, 320)}
                     {(p.cssPatch || "").length > 320 ? "\n/* … */" : ""}
                   </pre>
 

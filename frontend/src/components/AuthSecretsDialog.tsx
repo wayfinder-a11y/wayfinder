@@ -453,11 +453,11 @@ export function AuthSecretsDialog({
           </div>
         )}
 
-        <div className="wcag-dialog-footer">
+        <div className="wcag-dialog-footer" style={{ flexWrap: "wrap", gap: 8 }}>
           <button type="button" className="btn-secondary" onClick={handleClear}>
             Clear All
           </button>
-          <div className="wcag-dialog-actions">
+          <div className="wcag-dialog-actions" style={{ flexWrap: "wrap", gap: 8 }}>
             <button type="button" className="btn-secondary" onClick={() => dialogRef.current?.close()}>
               Cancel
             </button>

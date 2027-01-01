@@ -8,6 +8,95 @@ function escHtml(val: unknown): string {
     .replaceAll('"', "&quot;");
 }
 
+/** Split collapsed single-line unified diffs back into readable multi-line output. */
+export function formatReadableDiff(raw: string): string {
+  const s = (raw ?? "").trim();
+  if (!s || s.includes("\n")) return raw ?? "";
+  if (!s.includes("+++ ") && !s.includes("@@ ")) return raw;
+
+  let out = s
+    .replace(/\s+(\+\+\+\s+)/g, "\n$1")
+    .replace(/\s+(@@\s+-\d+(?:,\d+)?\s+\+\d+(?:,\d+)?\s+@@)\s*/g, "\n$1\n");
+
+  const lines = out.split("\n");
+  const result: string[] = [];
+  let inHunk = false;
+  for (const line of lines) {
+    if (/^@@\s+-\d+(?:,\d+)?\s+\+\d+(?:,\d+)?\s+@@/.test(line)) {
+      inHunk = true;
+      result.push(line);
+      continue;
+    }
+    if (line.startsWith("--- ") || line.startsWith("+++ ")) {
+      inHunk = false;
+      result.push(line);
+      continue;
+    }
+    if (inHunk) {
+      // Split single-line hunk bodies before + / - diff lines following rule/statement endings
+      const split = line.replace(/([};>"'*/)])\s+(?=[+-](?=[^\s]))/g, "$1\n");
+      result.push(split);
+    } else {
+      result.push(line);
+    }
+  }
+  return result.join("\n").trim();
+}
+
+/** Insert line breaks after closing braces in minified single-line CSS patches. */
+export function formatReadableCss(raw: string): string {
+  const s = (raw ?? "").trim();
+  if (!s || s.includes("\n") || !s.includes("}")) return raw ?? "";
+
+  let out = "";
+  let quote: string | null = null;
+  let escaped = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    out += ch;
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (quote) {
+      if (ch === "\\") escaped = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === "}" && i < s.length - 1) {
+      let j = i + 1;
+      while (j < s.length && s[j] === " ") j++;
+      if (j < s.length && s[j] !== "\n") {
+        out += "\n";
+        i = j - 1;
+      }
+    }
+  }
+  return out;
+}
+
+/** Strip verbose intent=... from actionSummary when the monologue quote sits right below. */
+function formatCompactAction(summary: string): string {
+  const raw = (summary || "").trim();
+  const match = raw.match(/^([a-z_]+)\((.*)\)$/s);
+  if (!match || !match[2].includes("intent=")) return raw;
+  const fn = match[1];
+  const args = match[2];
+  // Extract non-intent key=value pairs like key=Tab, url=..., selector=...
+  const kept: string[] = [];
+  const kvRegex = /(?:^|,\s*)([a-z_]+)=([^,)]+)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = kvRegex.exec(args)) !== null) {
+    if (m[1].toLowerCase() !== "intent") {
+      kept.push(`${m[1]}=${m[2].trim()}`);
+    }
+  }
+  if (kept.length === 0) return fn;
+  return `${fn}(${kept.join(", ")})`;
+}
+
 interface ReportPayload {
   targetUrl: string;
   goal: string;
@@ -182,9 +271,9 @@ export function buildMarkdownReport({
   if (patch && (patch.css_patch || patch.js_patch || patch.unified_diff)) {
     lines.push("", "## Verified Patch", "");
     if (patch.unified_diff) {
-      lines.push("```diff", patch.unified_diff.trim(), "```");
+      lines.push("```diff", formatReadableDiff(patch.unified_diff), "```");
     } else {
-      if (patch.css_patch) lines.push("```css", patch.css_patch.trim(), "```");
+      if (patch.css_patch) lines.push("```css", formatReadableCss(patch.css_patch), "```");
       if (patch.js_patch) lines.push("```js", patch.js_patch.trim(), "```");
     }
   }
@@ -193,7 +282,7 @@ export function buildMarkdownReport({
   return lines.join("\n");
 }
 
-export function downloadHtmlReport(payload: ReportPayload): void {
+export function buildHtmlReport(payload: ReportPayload): string {
   const { targetUrl, goal, persona, summary, patch, components, beforeWipeSrc, afterWipeSrc } = payload;
   const generatedAt = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
   const steps = components
@@ -203,11 +292,11 @@ export function downloadHtmlReport(payload: ReportPayload): void {
   const barriersRows = (patch?.barriers || [])
     .map(
       (b) => `<tr>
-        <td><span class="badge">${escHtml(b.wcag_criterion)}</span></td>
+        <th scope="row"><span class="badge">${escHtml(b.wcag_criterion)}</span></th>
         <td><span class="badge amber">Level ${escHtml(inferWcagLevel(b.wcag_criterion))}</span></td>
         <td>${escHtml(b.severity)}</td>
         <td><code>${escHtml(b.selector)}</code></td>
-        <td><strong>${escHtml(b.title)}</strong><div class="muted">${escHtml(b.explanation)}</div></td>
+        <td class="cell-issue"><strong>${escHtml(b.title)}</strong><div class="muted">${escHtml(b.explanation)}</div></td>
         <td><span class="badge ok">${escHtml(b.fix_label)}</span></td>
       </tr>`,
     )
@@ -217,7 +306,7 @@ export function downloadHtmlReport(payload: ReportPayload): void {
     .map((r) => {
       const d = r.delta === 0 ? "0" : r.delta > 0 ? `+${r.delta}` : `−${Math.abs(r.delta)}`;
       const cls = r.delta < 0 ? "ok-txt" : r.delta > 0 ? "err" : "muted";
-      return `<tr><td><code>${escHtml(r.kind)}</code></td><td>${r.before}</td><td>${r.after}</td><td class="mono ${cls}">${d}</td></tr>`;
+      return `<tr><th scope="row"><code>${escHtml(r.kind)}</code></th><td class="num">${r.before}</td><td class="num">${r.after}</td><td class="num mono ${cls}">${d}</td></tr>`;
     })
     .join("");
 
@@ -225,10 +314,11 @@ export function downloadHtmlReport(payload: ReportPayload): void {
     .map((s) => {
       const p = s.props;
       const d = p.decision;
+      const compactAction = formatCompactAction(p.actionSummary);
       return `<li class="step ${p.phase === "after" ? "after" : "before"}">
         <div class="step-head">
           <span class="badge ${p.phase === "after" ? "ok" : ""}">${escHtml(String(p.phase).toUpperCase())} · STEP ${escHtml(p.stepNumber)}</span>
-          <span class="mono muted">${escHtml(p.actionSummary)}</span>
+          <span class="mono muted action-pill">${escHtml(compactAction)}</span>
           ${d ? `<span class="badge amber">Decision 2 · ${escHtml(d.latency_ms)}ms · Goal ${Math.round(d.goal_completed * 100)}%</span>` : ""}
         </div>
         <p>“${escHtml(p.monologue)}”</p>
@@ -248,46 +338,96 @@ export function downloadHtmlReport(payload: ReportPayload): void {
         </section>`
       : "";
 
-  const patchCode = patch?.unified_diff || [patch?.css_patch ? `/* CSS */\n${patch.css_patch}` : "", patch?.js_patch ? `/* JS */\n${patch.js_patch}` : ""].filter(Boolean).join("\n\n");
+  const patchCode = patch?.unified_diff
+    ? formatReadableDiff(patch.unified_diff)
+    : [
+        patch?.css_patch ? `/* CSS */\n${formatReadableCss(patch.css_patch)}` : "",
+        patch?.js_patch ? `/* JS */\n${patch.js_patch.trim()}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
 
-  const html = `<!doctype html>
+  return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Wayfinder WCAG 2.2 Report — ${escHtml(targetUrl)}</title>
 <style>
-  :root { color-scheme: light dark; --bg:#f8f7f4; --card:#ffffff; --ink:#14171c; --muted:#4b5563; --line:#d1d5db; --cobalt:#1d4ed8; --ok:#047857; --err:#b91c1c; --amber:#b45309; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0e1116; --card:#161b22; --ink:#f4f6f8; --muted:#9ca3af; --line:#2d3542; --cobalt:#60a5fa; --ok:#34d399; --err:#f87171; --amber:#fbbf24; } }
+  :root { color-scheme: light dark; --bg:#f8f7f4; --card:#ffffff; --surface:#f1f3f5; --ink:#14171c; --muted:#4b5563; --line:#d1d5db; --cobalt:#1d4ed8; --ok:#047857; --err:#b91c1c; --amber:#b45309; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0e1116; --card:#161b22; --surface:#1f2631; --ink:#f4f6f8; --muted:#9ca3af; --line:#2d3542; --cobalt:#60a5fa; --ok:#34d399; --err:#f87171; --amber:#fbbf24; } }
   * { box-sizing: border-box; }
-  body { margin:0; padding:32px 20px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); line-height:1.5; }
-  .wrap { max-width: 1020px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
-  h1 { margin: 0 0 8px; font-size: 24px; }
-  h2 { margin: 0 0 12px; font-size: 17px; }
+  html, body { max-width: 100%; overflow-wrap: break-word; }
+  body { margin:0; padding:28px 18px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); line-height:1.5; }
+  .wrap { max-width: 1020px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .card { min-width: 0; max-width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  h1 { margin: 8px 0 8px; font-size: 24px; line-height: 1.25; text-wrap: balance; }
+  h2 { margin: 0 0 12px; font-size: 17px; line-height: 1.3; text-wrap: balance; }
+  p, li { text-wrap: pretty; }
   .muted { color: var(--muted); font-size: 13px; }
   .mono, code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .meta { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
-  .kpi { padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+  :where(a, code, .mono) { overflow-wrap: anywhere; word-break: break-word; }
+  .meta { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 10px; margin-top: 14px; }
+  .kpi { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
   .kpi .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; }
-  .kpi .val { font-size: 18px; font-weight: 800; margin-top: 2px; }
+  .kpi .val { font-size: 17px; font-weight: 800; margin-top: 2px; }
   .ok-txt { color: var(--ok); }
   .err { color: var(--err); }
-  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; border:1px solid var(--cobalt); color:var(--cobalt); }
+  .badge { display:inline-block; max-width:100%; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; border:1px solid var(--cobalt); color:var(--cobalt); white-space:normal; overflow-wrap:break-word; }
   .badge.ok { border-color:var(--ok); color:var(--ok); }
   .badge.amber { border-color:var(--amber); color:var(--amber); }
-  table { width:100%; border-collapse: collapse; font-size: 13px; }
+  .table-wrapper { overflow-x: auto; max-inline-size: 100%; container-type: inline-size; }
+  .table-wrapper:focus-visible, pre:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+  table { width:100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
   th, td { text-align:left; padding:10px; border-bottom:1px solid var(--line); vertical-align:top; }
-  .shots { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
-  figure { margin:0; }
+  thead th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--surface); }
+  tbody th { font-weight: 600; }
+  .num { text-align: right; white-space: nowrap; }
+  .delta-table th:first-child, .delta-table td:first-child { overflow-wrap: anywhere; }
+  .barriers-table {
+    --label-2: "Level";
+    --label-3: "Severity";
+    --label-4: "Selector";
+    --label-5: "Issue";
+    --label-6: "Fix";
+  }
+  @container (width < 600px) {
+    .barriers-table, .barriers-table thead, .barriers-table tbody, .barriers-table tr, .barriers-table th, .barriers-table td { display: block; width: 100%; }
+    .barriers-table thead { display: none; }
+    .barriers-table tr { margin-block-end: 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+    .barriers-table tr:last-child { margin-block-end: 0; }
+    .barriers-table tbody th { background: var(--surface); padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    .barriers-table td { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+    .barriers-table td:last-child { border-bottom: none; }
+    .barriers-table td::before { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+    .barriers-table td:nth-child(2)::before { content: var(--label-2); }
+    .barriers-table td:nth-child(3)::before { content: var(--label-3); }
+    .barriers-table td:nth-child(4)::before { content: var(--label-4); }
+    .barriers-table td:nth-child(5)::before { content: var(--label-5); }
+    .barriers-table td:nth-child(6)::before { content: var(--label-6); }
+    .barriers-table td.cell-issue { display: block; }
+    .barriers-table td.cell-issue::before { display: block; margin-bottom: 4px; }
+  }
+  .shots { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+  figure { margin:0; min-width: 0; }
   figcaption { font-weight:700; font-size:12px; margin-bottom:6px; text-transform:uppercase; }
+  img { max-inline-size: 100%; height: auto; display: block; }
   figure img { width:100%; border-radius:8px; border:1px solid var(--line); }
   ul.timeline { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:10px; }
-  li.step { padding:12px; border-radius:8px; border:1px solid var(--line); border-left:4px solid var(--cobalt); }
+  li.step { min-width: 0; padding:12px; border-radius:8px; border:1px solid var(--line); border-left:4px solid var(--cobalt); }
   li.step.after { border-left-color: var(--ok); }
-  .step-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:4px; }
+  .step-head { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px; }
+  .step-head > * { min-width: 0; max-width: 100%; }
+  .action-pill { font-size: 12px; }
   li.step p { margin: 4px 0 0; }
-  pre { overflow-x:auto; padding:14px; border-radius:8px; border:1px solid var(--line); font-size:12px; background:rgba(0,0,0,0.06); }
+  pre { margin: 0; max-inline-size: 100%; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding:12px; border-radius:8px; border:1px solid var(--line); font-size:12px; line-height:1.5; background:rgba(127,127,127,0.08); }
+  @media (max-width: 640px) {
+    body { padding: 14px 10px; }
+    .card { padding: 14px; border-radius: 10px; }
+    h1 { font-size: 20px; }
+    .kpi .val { font-size: 15px; }
+    .delta-table th, .delta-table td { padding: 8px 6px; font-size: 12px; }
+  }
   @media print { body { padding: 0; } .card { break-inside: avoid; } }
 </style>
 </head>
@@ -307,15 +447,18 @@ export function downloadHtmlReport(payload: ReportPayload): void {
     </div>` : ""}
   </section>
   ${screenshotsHtml}
-  ${deltaTableRows ? `<section class="card"><h2>Deterministic Before → After Breakdown</h2><table><thead><tr><th>Probe Check</th><th>Before</th><th>After</th><th>Delta</th></tr></thead><tbody>${deltaTableRows}</tbody></table></section>` : ""}
-  ${barriersRows ? `<section class="card"><h2>Diagnosed WCAG 2.2 Barriers</h2><table><thead><tr><th>Criterion</th><th>Level</th><th>Severity</th><th>Selector</th><th>Issue</th><th>Fix</th></tr></thead><tbody>${barriersRows}</tbody></table></section>` : ""}
+  ${deltaTableRows ? `<section class="card"><h2 id="delta-heading">Deterministic Before → After Breakdown</h2><div class="table-wrapper" tabindex="0" role="region" aria-labelledby="delta-heading"><table class="delta-table"><thead><tr><th scope="col">Probe Check</th><th scope="col" class="num">Before</th><th scope="col" class="num">After</th><th scope="col" class="num">Delta</th></tr></thead><tbody>${deltaTableRows}</tbody></table></div></section>` : ""}
+  ${barriersRows ? `<section class="card"><h2 id="barriers-heading">Diagnosed WCAG 2.2 Barriers</h2><div class="table-wrapper" tabindex="0" role="region" aria-labelledby="barriers-heading"><table class="barriers-table"><thead><tr><th scope="col">Criterion</th><th scope="col">Level</th><th scope="col">Severity</th><th scope="col">Selector</th><th scope="col">Issue</th><th scope="col">Fix</th></tr></thead><tbody>${barriersRows}</tbody></table></div></section>` : ""}
   ${stepItems ? `<section class="card"><h2>First-Person Journey Timeline</h2><ul class="timeline">${stepItems}</ul></section>` : ""}
-  ${patchCode ? `<section class="card"><h2>Verified Runtime Patch</h2><pre>${escHtml(patchCode)}</pre></section>` : ""}
+  ${patchCode ? `<section class="card"><h2>Verified Runtime Patch</h2><pre tabindex="0">${escHtml(patchCode)}</pre></section>` : ""}
   <footer class="muted" style="text-align:center">Generated by Wayfinder — powered by the Gemini API (gemini-helium, gemini-decision-2, gemini-4-neon, gemini-3.8-flash-tts).</footer>
 </main>
 </body>
 </html>`;
+}
 
+export function downloadHtmlReport(payload: ReportPayload): void {
+  const html = buildHtmlReport(payload);
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

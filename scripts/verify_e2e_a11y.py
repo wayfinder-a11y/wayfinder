@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -355,8 +357,155 @@ async def main() -> int:
                     print(f"ISSUE mobile_lens_sheet@{theme}: {m_viol}")
                 await pmob.keyboard.press("Escape")
                 await pmob.wait_for_function("() => document.querySelectorAll('dialog.mobile-sheet-dialog[open]').length === 0", timeout=4000)
-                interactive_checks.append(f"mobile_sheets@{theme} (top={stage_top}px viol={len(m_viol)})")
+
+                # Check A: Open Auth & Secrets dialog on 390x844 mobile via Site sheet
+                await pmob.locator("button.mobile-sheet-trigger").first.click()
+                await pmob.locator("dialog.mobile-sheet-dialog[open]").wait_for(state="visible", timeout=4000)
+                await pmob.get_by_role("button", name="Auth & Secrets (Optional)").click()
+                await pmob.locator("dialog.auth-dialog[open]").wait_for(state="visible", timeout=4000)
+                await pmob.locator("dialog.auth-dialog[open] .auth-kv-row .icon-btn").first.wait_for(state="visible", timeout=4000)
+                auth_metrics = await pmob.evaluate("""() => {
+                    const dlg = document.querySelector('dialog.auth-dialog[open]');
+                    const dlgR = dlg.getBoundingClientRect();
+                    const tabs = dlg.querySelector('.auth-tabs');
+                    const tabsR = tabs.getBoundingClientRect();
+                    const tabBtns = Array.from(tabs.querySelectorAll('[role="tab"]')).map(b => {
+                        const r = b.getBoundingClientRect();
+                        return { text: b.textContent.trim(), h: r.height, rightOk: r.right <= dlgR.right + 1 };
+                    });
+                    const iconBtn = dlg.querySelector('.auth-kv-row .icon-btn');
+                    const iconW = iconBtn ? iconBtn.getBoundingClientRect().width : 0;
+                    return {
+                        tabsH: tabsR.height,
+                        tabBtns,
+                        iconW,
+                        overflow: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+                    };
+                }""")
+                assert auth_metrics["tabsH"] >= 44, f"Mobile .auth-tabs squished ({theme}): {auth_metrics}"
+                assert all(t["h"] >= 36 and t["rightOk"] for t in auth_metrics["tabBtns"]), f"Bad tab sizing ({theme}): {auth_metrics}"
+                assert 0 < auth_metrics["iconW"] <= 56, f"Trash icon stretched ({theme}): {auth_metrics}"
+                if auth_metrics["overflow"] > 2:
+                    total_overflows += 1
+                    print(f"ISSUE mobile_auth_dialog@{theme}: overflow={auth_metrics['overflow']}px")
+                m_auth_viol = await pmob.evaluate("""async () => {
+                    const res = await axe.run(document, {
+                        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
+                    });
+                    return res.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, target: v.nodes[0]?.target }));
+                }""")
+                if m_auth_viol:
+                    total_violations += len(m_auth_viol)
+                    print(f"ISSUE mobile_auth_dialog@{theme}: {m_auth_viol}")
+                await pmob.keyboard.press("Escape")
+                await pmob.wait_for_function("() => document.querySelectorAll('dialog.auth-dialog[open]').length === 0", timeout=4000)
+
+                # Check B: Heal & PR long unbroken 1500-char CSS patch inside .inspector-scroll on 390x844
+                blowout_metrics = await pmob.evaluate("""() => {
+                    const scroller = document.querySelector('.inspector-scroll');
+                    const card = document.createElement('article');
+                    card.className = 'a2ui-card patch-card';
+                    card.id = 'wf-blowout-test';
+                    const pre = document.createElement('pre');
+                    pre.className = 'code-preview';
+                    pre.textContent = ':focus-visible{' + 'outline:3px_solid_blue;'.repeat(65) + '}';
+                    card.appendChild(pre);
+                    scroller.appendChild(card);
+                    const hdrW = document.querySelector('.studio-header')?.getBoundingClientRect().width || 0;
+                    const cardR = card.getBoundingClientRect().right;
+                    const preR = pre.getBoundingClientRect().right;
+                    const ovf = Math.max(0, document.documentElement.scrollWidth - window.innerWidth);
+                    card.remove();
+                    return { ovf, hdrW, preFits: preR <= cardR + 2 };
+                }""")
+                assert blowout_metrics["hdrW"] <= 391, f"Mobile header blew out ({theme}): {blowout_metrics}"
+                assert blowout_metrics["preFits"], f"Code preview escaped card ({theme}): {blowout_metrics}"
+                if blowout_metrics["ovf"] > 2:
+                    total_overflows += 1
+                    print(f"ISSUE mobile_heal_blowout@{theme}: overflow={blowout_metrics['ovf']}px")
+
+                interactive_checks.append(f"mobile_sheets+auth+heal@{theme} (top={stage_top}px tabsH={int(auth_metrics['tabsH'])}px iconW={int(auth_metrics['iconW'])}px viol={len(m_viol)+len(m_auth_viol)})")
                 await ctx_mob.close()
+
+            # 4b. Check C: Generated HTML report responsive rendering at 390x844, 320x568, and 1280x800 (light & dark)
+            esbuild_bin = ROOT / "frontend" / "node_modules" / ".bin" / "esbuild"
+            if esbuild_bin.exists():
+                with tempfile.TemporaryDirectory() as td:
+                    mjs_path = Path(td) / "report_mod.mjs"
+                    subprocess.check_call(
+                        [str(esbuild_bin), str(ROOT / "frontend/src/utils/exportReport.ts"), "--bundle", "--format=esm", "--platform=node", f"--outfile={mjs_path}"],
+                        stdout=subprocess.DEVNULL,
+                    )
+                    html_path = Path(td) / "report.html"
+                    node_script = f"""
+import {{ buildHtmlReport }} from {json.dumps(mjs_path.as_uri())};
+import fs from 'node:fs';
+const svg = "data:image/svg+xml;base64," + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><rect width="800" height="500" fill="#1d4ed8"/></svg>').toString('base64');
+const html = buildHtmlReport({{
+  targetUrl: "https://serhiichuk.dev",
+  goal: "On Yurii Serhiichuk | Cloud Architecture, DevOps and FinOps, tab through the primary navigation and activate the main link or button while checking focus and readability.",
+  persona: {{ id: "color_blind", category: "vision", label: "Color Blindness (Deuteranopia)", short_label: "Color Blind", description: "", who_it_helps: "", try_it_prompt: "", wcag_focus: [], simulation_badge: "" }},
+  summary: {{
+    before_status: "completed", after_status: "completed", before_steps: 5, after_steps: 9,
+    before_goal_confidence: 0.92, after_goal_confidence: 0.92, barriers_fixed: 2, total_duration_s: 86.4,
+    before_issues_count: 16, after_issues_count: 4, resolved_issues_count: 12,
+    before_issues_by_kind: {{ color_only_indicator: 8, very_long_unbroken_probe_identifier_example: 8 }},
+    after_issues_by_kind: {{ color_only_indicator: 0, very_long_unbroken_probe_identifier_example: 4 }},
+    wcag_criteria_fixed: ["1.4.1 Use of Color", "2.4.7 Focus Visible"]
+  }},
+  patch: {{
+    summary: "Fix focus rings and breadcrumb link cues",
+    expected_impact: "Clearer navigation",
+    css_patch: "", js_patch: "",
+    unified_diff: '--- a/src/styles/global.css +++ b/src/styles/global.css @@ -1,3 +1,11 @@ +:focus-visible {{ outline: 3px solid #2563eb; outline-offset: 3px; }} +nav[aria-label="Breadcrumb"] a {{ text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }} +header nav a[aria-current="page"] {{ font-weight: 700; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }}',
+    self_check_passed: true, pr_title: "Fix a11y", pr_body: "",
+    barriers: [
+      {{ id: "1", title: "Breadcrumb link relies on color alone", wcag_criterion: "1.4.1 Use of Color", severity: "serious", selector: '[data-wf-id="wf-16-very-long-selector-attribute-value"]', explanation: "The inline breadcrumb link has no underline.", fix_label: "Add persistent underline" }},
+      {{ id: "2", title: "Strengthen keyboard focus visibility", wcag_criterion: "2.4.7 Focus Visible", severity: "moderate", selector: "header nav a, button[data-theme-toggle]", explanation: "High-contrast 3px outline prevents ambiguity.", fix_label: "3px focus-visible ring" }}
+    ]
+  }},
+  components: [
+    {{ id: "s1", component: "PersonaMonologueCard", props: {{ stepId: "1", phase: "before", stepNumber: 1, actionSummary: "press_key(intent=Pressing Tab to move focus into primary navigation links., key=Tab)", monologue: "Pressing Tab to move focus into primary navigation links.", decision: {{ latency_ms: 573, primary_barrier_type: "none", barrier_severity: 0, is_focus_trapped: 0, goal_completed: 0.01 }} }} }},
+    {{ id: "s2", component: "PersonaMonologueCard", props: {{ stepId: "2", phase: "after", stepNumber: 2, actionSummary: "press_key(intent=Activating Contact with Enter., key=Enter)", monologue: "Activating Contact with Enter.", decision: {{ latency_ms: 363, primary_barrier_type: "none", barrier_severity: 0, is_focus_trapped: 0, goal_completed: 0.92 }} }} }}
+  ],
+  beforeWipeSrc: svg, afterWipeSrc: svg
+}});
+fs.writeFileSync({json.dumps(str(html_path))}, html);
+"""
+                    subprocess.check_call(["node", "--input-type=module", "-e", node_script])
+                    rep_url = html_path.as_uri()
+                    for vp_name, vp in [("mobile390", {"width": 390, "height": 844}), ("mobile320", {"width": 320, "height": 568}), ("desktop", {"width": 1280, "height": 800})]:
+                        for theme in THEMES:
+                            ctx_r = await browser.new_context(viewport=vp, color_scheme=theme)
+                            pr = await ctx_r.new_page()
+                            await pr.goto(rep_url, wait_until="load")
+                            await pr.add_script_tag(content=axe_source)
+                            rm = await pr.evaluate("""async () => {
+                                const res = await axe.run(document, {
+                                    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
+                                });
+                                const thead = document.querySelector('.barriers-table thead');
+                                const pre = document.querySelector('pre');
+                                return {
+                                    ovf: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+                                    theadDisplay: thead ? getComputedStyle(thead).display : 'missing',
+                                    preLines: pre ? pre.textContent.split('\\n').length : 0,
+                                    viol: res.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, target: v.nodes[0]?.target })),
+                                };
+                            }""")
+                            assert rm["preLines"] >= 4, f"Expected multi-line unified diff in report: {rm}"
+                            if vp_name in ("mobile390", "mobile320"):
+                                assert rm["theadDisplay"] == "none", f"Expected stacked barriers card on {vp_name}: {rm}"
+                            else:
+                                assert rm["theadDisplay"] == "table-header-group", f"Expected table header on desktop: {rm}"
+                            if rm["ovf"] > 2:
+                                total_overflows += 1
+                                print(f"ISSUE html_report@{vp_name}/{theme}: overflow={rm['ovf']}px")
+                            if rm["viol"]:
+                                total_violations += len(rm["viol"])
+                                print(f"ISSUE html_report@{vp_name}/{theme}: {rm['viol']}")
+                            interactive_checks.append(f"html_report@{vp_name}/{theme} (ovf={rm['ovf']} viol={len(rm['viol'])} lines={rm['preLines']})")
+                            await ctx_r.close()
 
             # 5. Direct /demo/media-hub check
             ctx_m = await browser.new_context(viewport={"width": 1280, "height": 800})

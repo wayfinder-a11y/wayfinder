@@ -2,6 +2,7 @@ import { useEffect, useId, useState, useRef } from "react";
 import { Check, Code2, Copy, Download, ExternalLink, FileCode2, GitBranch, GitPullRequest, Loader2, Terminal, X } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import type { CreatePRResponse, PatchProposal, RunSummary, SourceDiffResponse, VCSConnectionDTO, VCSRepoItem } from "../types";
+import { formatReadableCss, formatReadableDiff } from "../utils/exportReport";
 
 interface PullRequestDialogProps {
   open: boolean;
@@ -107,10 +108,11 @@ export function PullRequestDialog({
 
   if (!patch) return null;
 
-  const displayedDiff =
+  const rawDiff =
     diffResult?.unified_diff ||
     patch.unified_diff ||
-    `/* CSS Patch */\n${patch.css_patch}\n\n/* JS Patch */\n${patch.js_patch}`;
+    `/* CSS Patch */\n${formatReadableCss(patch.css_patch)}\n\n/* JS Patch */\n${patch.js_patch}`;
+  const displayedDiff = formatReadableDiff(rawDiff);
 
   const handleGenerateSourceDiff = async () => {
     setError(null);
@@ -276,7 +278,7 @@ export function PullRequestDialog({
           </div>
         )}
 
-        <div className="segmented-toggle" role="group" aria-label="Patch target source" style={{ alignSelf: "flex-start" }}>
+        <div className="segmented-toggle pr-mode-tabs" role="group" aria-label="Patch target source">
           <button
             type="button"
             aria-pressed={mode === "demo"}
@@ -453,7 +455,7 @@ export function PullRequestDialog({
           <div className="mono" style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>
             {diffResult ? `UNIFIED GIT DIFF · ${diffResult.file_path}` : "VERIFIED RUNTIME PATCH PREVIEW"}
           </div>
-          <pre className="diff-box" aria-label="Unified source code diff">
+          <pre className="diff-box" tabIndex={0} aria-label="Unified source code diff">
             {displayedDiff.split("\n").map((line, i) => {
               let cls = "";
               if (line.startsWith("+") && !line.startsWith("+++")) cls = "diff-line-add";

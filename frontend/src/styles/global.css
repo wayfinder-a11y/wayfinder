@@ -831,6 +831,8 @@ button {
 
 .segmented-toggle {
   display: inline-flex;
+  flex-shrink: 0;
+  max-width: 100%;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -1195,6 +1197,8 @@ button {
   background: var(--bg-surface);
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
   min-height: 0;
 }
 
@@ -1254,6 +1258,8 @@ button {
 
 .inspector-scroll {
   flex: 1;
+  min-width: 0;
+  max-width: 100%;
   overflow-y: auto;
   padding: 10px 12px;
   display: flex;
@@ -1262,6 +1268,8 @@ button {
 }
 
 .a2ui-card {
+  min-width: 0;
+  max-width: 100%;
   background: var(--bg-canvas);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -1340,12 +1348,15 @@ button {
 .status-chip.amber { background: var(--accent-amber-tint); color: var(--accent-amber); }
 .status-chip.cobalt { background: var(--accent-cobalt-tint); color: var(--accent-cobalt); }
 
-.card-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--text-primary); }
-.card-body { margin: 0; font-size: 12.5px; color: var(--text-secondary); }
+.card-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--text-primary); min-width: 0; overflow-wrap: break-word; }
+.card-body { margin: 0; font-size: 12.5px; color: var(--text-secondary); min-width: 0; overflow-wrap: break-word; }
+.card-top-row .mono { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .decision-row { display: flex; flex-wrap: wrap; gap: 5px; }
 
-.proof-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.proof-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .proof-metric {
+  min-width: 0;
+  overflow-wrap: break-word;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -1356,6 +1367,8 @@ button {
 
 .code-preview {
   margin: 0;
+  min-width: 0;
+  max-width: 100%;
   padding: 10px;
   border-radius: var(--radius-sm);
   background: var(--bg-inset);
@@ -1365,6 +1378,8 @@ button {
   line-height: 1.45;
   color: var(--text-primary);
   overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   max-height: 160px;
 }
 
@@ -1450,11 +1465,17 @@ dialog.pr-dialog::backdrop { background: rgba(8, 11, 16, 0.72); backdrop-filter:
   flex-direction: column;
   gap: 12px;
 }
+.dialog-body > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
 .dialog-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .form-field { display: flex; flex-direction: column; gap: 5px; }
 .form-field label { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
 .diff-box {
   margin: 0;
+  min-width: 0;
+  max-width: 100%;
   padding: 12px;
   border-radius: var(--radius-sm);
   background: var(--bg-inset);
@@ -1621,6 +1642,12 @@ dialog.auth-dialog {
 
 .auth-tabs {
   width: 100%;
+  min-height: 36px;
+}
+
+.pr-mode-tabs {
+  align-self: flex-start;
+  min-height: 36px;
 }
 
 .auth-tabs button {
@@ -1658,9 +1685,55 @@ dialog.auth-dialog {
 }
 
 @media (max-width: 639px) {
-  .auth-kv-row,
+  .auth-tabs,
+  .pr-mode-tabs {
+    align-self: stretch;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 1px;
+    background: var(--border-subtle);
+    overflow: hidden;
+  }
+  .auth-tabs button,
+  .pr-mode-tabs button {
+    min-height: 44px;
+    padding: 6px 8px;
+    background: var(--bg-surface);
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+    line-height: 1.25;
+  }
+  .auth-tabs button.active-tab,
+  .auth-tabs button[aria-selected="true"],
+  .pr-mode-tabs button[aria-pressed="true"] {
+    background: var(--accent-cobalt-tint);
+    color: var(--text-primary);
+  }
+  .auth-kv-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed var(--border-subtle);
+  }
+  .auth-kv-row > input:first-of-type {
+    grid-column: 1 / -1;
+  }
   .auth-secret-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .auth-secret-row > input:first-of-type {
+    grid-column: 1 / -1;
+  }
+  .auth-kv-row .icon-btn {
+    width: 44px;
+    min-width: 44px;
+    justify-self: end;
+  }
+  .diff-box {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -1705,7 +1778,7 @@ dialog.auth-dialog {
   }
 
   .workspace-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .inspector-column {
@@ -1834,6 +1907,12 @@ dialog.auth-dialog {
   .inspector-scroll {
     display: flex;
     flex-direction: column;
+  }
+
+  .a2ui-card .status-chip {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.3;
   }
 
   .switch-dock {
