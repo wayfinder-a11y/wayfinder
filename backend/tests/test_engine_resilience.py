@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.engines.direct_gemini import DirectGeminiEngine
+from app.engines.direct_gemini import DirectGeminiEngine, _extract_json_block
 from app.orchestrator import describe_run_error
 
 
@@ -67,3 +67,47 @@ def test_run_errors_are_plain_and_hide_api_details(exc: Exception, expected: str
     assert expected in message
     assert "{" not in message and "RESOURCE_EXHAUSTED" not in message and "net::" not in message
     assert "Quick Scan" in message
+
+
+@pytest.mark.asyncio
+async def test_cut_off_json_is_retried():
+    answers = iter(['{"action": "Tab", "monolo', '{"action": "Tab"}'])
+
+    async def call():
+        return _extract_json_block(next(answers))
+
+    assert await DirectGeminiEngine(api_key="test_key")._with_retry(call, timeout=1) == {"action": "Tab"}
+
+
+@pytest.mark.asyncio
+async def test_slow_call_gets_a_backup_and_the_first_answer_wins():
+    calls = 0
+
+    async def call():
+        nonlocal calls
+        calls += 1
+        mine = calls
+        await asyncio.sleep(5 if mine == 1 else 0.01)
+        return mine
+
+    engine = DirectGeminiEngine(api_key="test_key")
+    assert await asyncio.wait_for(engine._first_answer(call, backup_after=0.05), timeout=2) == 2
+    assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_fast_call_or_fast_error_starts_no_backup():
+    calls = 0
+
+    async def call():
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            raise ValueError("400")
+        return "ok"
+
+    engine = DirectGeminiEngine(api_key="test_key")
+    assert await engine._first_answer(call, backup_after=1) == "ok"
+    with pytest.raises(ValueError):
+        await engine._first_answer(call, backup_after=1)
+    assert calls == 2

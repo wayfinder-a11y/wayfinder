@@ -57,6 +57,7 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
     patch_self_check = None
     barriers_count = 0
     primary_barriers: list[str] = []
+    trace: list[str] = []
 
     async with websockets.connect(f"{WS_BASE}/bench-{persona}-{time.time_ns()}", open_timeout=15) as ws:
         deadline = time.time() + timeout_s
@@ -91,6 +92,8 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
                 bt = dec.get("primary_barrier_type")
                 if bt and bt != "none" and bt not in primary_barriers:
                     primary_barriers.append(bt)
+            elif t == "caption":
+                trace.append(f"{time.time() - t0:.0f}s {msg.get('phase')}: {msg.get('action_summary')} | {msg.get('text')}"[:200])
             elif t == "step_frame":
                 step_frames += 1
             elif t == "step_audio":
@@ -124,6 +127,7 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
         "resolved_issues": summary.get("resolved_issues_count", 0) if summary else 0,
         "before_by_kind": summary.get("before_issues_by_kind", {}) if summary else {},
         "after_by_kind": summary.get("after_issues_by_kind", {}) if summary else {},
+        "remaining": summary.get("remaining_findings", []) if summary else [],
         "repair_attempts": summary.get("repair_attempts", 0) if summary else 0,
         "barriers_fixed": barriers_count,
         "primary_barriers": primary_barriers,
@@ -132,6 +136,7 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
         "d2_min_ms": min(d2_latencies) if d2_latencies else None,
         "step_frames": step_frames,
         "error": error_msg,
+        "trace": trace,
     }
 
 

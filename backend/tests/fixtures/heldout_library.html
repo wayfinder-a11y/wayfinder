@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- Held-out benchmark page. No prompt or check may mention its ids, classes, or texts. -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Riverside Library - Book a study room</title>
+<style>
+  body { margin: 0; font: 15px/1.5 Georgia, serif; background: #fbf7f0; color: #2b2118; }
+  :focus { outline: none; }
+  .bar { display: flex; gap: 24px; align-items: center; padding: 14px 32px; background: #40342a; color: #fff; }
+  .bar b { font-size: 19px; }
+  .svc { position: relative; cursor: pointer; }
+  .svc ul { display: none; position: absolute; top: 22px; left: 0; margin: 0; padding: 8px 14px; list-style: none; background: #fff; color: #2b2118; border: 1px solid #ccc; width: 150px; }
+  .svc:hover ul { display: block; }
+  .sheet { max-width: 720px; margin: 24px auto; padding: 24px 32px; background: #fff; }
+  .lede { color: #b9ad9f; margin-top: 0; }
+  .rooms { display: flex; gap: 6px; margin: 10px 0 18px; }
+  .rm { width: 76px; padding: 8px 0; text-align: center; color: #fff; cursor: pointer; }
+  .rm.free { background: #2e7d32; }
+  .rm.taken { background: #b23b2e; }
+  .rm.pick { box-shadow: 0 0 0 3px #2b2118; }
+  .step { display: inline-flex; align-items: center; gap: 4px; }
+  .step i { display: inline-block; width: 15px; height: 15px; line-height: 15px; text-align: center; font-style: normal; background: #e6ded2; cursor: pointer; }
+  .fld { display: block; width: 280px; margin: 14px 0; padding: 9px; border: 1px solid #cfc4b5; font: inherit; }
+  .fld.err { border-color: #b23b2e; }
+  .go { display: inline-block; margin-top: 8px; padding: 11px 22px; background: #40342a; color: #fff; cursor: pointer; }
+  .veil { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(43,33,24,.55); }
+  .card { position: relative; width: 360px; padding: 26px; background: #fff; }
+  .card svg { position: absolute; top: 10px; right: 10px; cursor: pointer; }
+  #done { display: none; padding: 14px; background: #e7f3e8; }
+</style>
+</head>
+<body>
+<div class="bar"><b>Riverside Library</b><span class="svc">Services<ul><li onclick="note('Printing')">Printing</li><li onclick="note('Lockers')">Lockers</li></ul></span></div>
+<div class="sheet">
+  <h1>Book a study room</h1>
+  <p class="lede">Rooms are free for members. Bookings last two hours.</p>
+  <h4>Rooms today</h4>
+  <div class="rooms" id="rooms"></div>
+  <div class="step">Seats <i onclick="seat(-1)">-</i><span id="n">1</span><i onclick="seat(1)">+</i></div>
+  <input class="fld" id="who" placeholder="Member name" />
+  <div class="go" onclick="reserve()">Reserve room</div>
+  <div id="done"></div>
+</div>
+<div class="veil" id="veil"><div class="card">
+  <svg width="18" height="18" viewBox="0 0 18 18" onclick="document.getElementById('veil').remove()"><path d="M3 3l12 12M15 3L3 15" stroke="#c9beb0" stroke-width="2"/></svg>
+  <strong>New opening hours</strong><p>From Monday we are open until 21:00.</p>
+</div></div>
+<script>
+  let picked = null, seats = 1;
+  const taken = [1, 2, 4];
+  const row = document.getElementById("rooms");
+  for (let i = 1; i <= 6; i++) {
+    const d = document.createElement("div");
+    d.className = "rm " + (taken.includes(i) ? "taken" : "free");
+    d.textContent = "R" + i;
+    d.addEventListener("click", () => {
+      if (taken.includes(i)) return;
+      picked = i;
+      row.querySelectorAll(".rm").forEach((x) => x.classList.toggle("pick", x === d));
+    });
+    row.appendChild(d);
+  }
+  function seat(k) { seats = Math.max(1, Math.min(6, seats + k)); document.getElementById("n").textContent = seats; }
+  function note() {}
+  function reserve() {
+    const who = document.getElementById("who");
+    who.classList.toggle("err", !who.value.trim());
+    if (!who.value.trim() || !picked) return;
+    const done = document.getElementById("done");
+    done.textContent = "Room R" + picked + " is reserved for " + who.value + " (" + seats + " seats).";
+    done.style.display = "block";
+  }
+</script>
+</body>
+</html>

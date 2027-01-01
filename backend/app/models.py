@@ -196,6 +196,26 @@ class PatchProposal(BaseModel):
     self_check_passed: bool = False
     self_check_notes: str = ""
 
+    def followed_by(self, repair: PatchProposal) -> PatchProposal:
+        """Return one patch that applies this patch first and the repair after it."""
+
+        def join(first: str, second: str) -> str:
+            return "\n\n".join(part for part in (first.strip(), second.strip()) if part)
+
+        scripts = [f"(() => {{\n{js}\n}})();" for js in (self.js_patch.strip(), repair.js_patch.strip()) if js]
+        seen = {(b.selector, b.wcag_criterion) for b in self.barriers}
+        return repair.model_copy(
+            update={
+                "summary": join(self.summary, repair.summary),
+                "barriers": [*self.barriers, *(b for b in repair.barriers if (b.selector, b.wcag_criterion) not in seen)],
+                "css_patch": join(self.css_patch, repair.css_patch),
+                "js_patch": "\n".join(scripts),
+                "unified_diff": join(self.unified_diff, repair.unified_diff),
+                "pr_title": self.pr_title or repair.pr_title,
+                "pr_body": join(self.pr_body, repair.pr_body),
+            }
+        )
+
 
 class RunSummary(BaseModel):
     before_status: Literal["blocked", "completed", "error"]
@@ -211,6 +231,7 @@ class RunSummary(BaseModel):
     resolved_issues_count: int = 0
     before_issues_by_kind: dict[str, int] = Field(default_factory=dict)
     after_issues_by_kind: dict[str, int] = Field(default_factory=dict)
+    remaining_findings: list[str] = Field(default_factory=list)
     repair_attempts: int = 0
     total_duration_s: float = 0.0
 

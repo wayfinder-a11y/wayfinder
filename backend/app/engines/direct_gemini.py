@@ -6,6 +6,7 @@ import difflib
 import hashlib
 import io
 import json
+import logging
 import random
 import re
 import time
@@ -14,6 +15,7 @@ from typing import Any, Callable, Coroutine, TypeVar
 
 from google import genai
 from google.genai import types
+from pydantic import ValidationError
 
 from app.config import settings
 from app.models import (
@@ -33,6 +35,8 @@ from app.models import (
 )
 from app.personas import PERSONA_SPECS
 from app.protocols.agent import ModelActivityCallback
+
+logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
@@ -129,14 +133,33 @@ class DirectGeminiEngine:
                 return await asyncio.wait_for(fn(), timeout=timeout)
             except Exception as exc:
                 msg = str(exc).lower()
-                transient = isinstance(exc, TimeoutError) or any(
+                transient = isinstance(exc, (TimeoutError, json.JSONDecodeError, ValidationError)) or any(
                     code in msg for code in ("429", "503", "504", "resource_exhausted", "overloaded", "unavailable")
                 )
                 if not transient or attempt == retries - 1:
                     raise
+                logger.warning("Gemini call failed (%s), attempt %d of %d", type(exc).__name__, attempt + 1, retries)
                 await asyncio.sleep(delay + random.uniform(0.05, 0.35))
                 delay *= 2.0
         raise RuntimeError("Unreachable retry loop")
+
+    async def _first_answer(self, fn: Callable[[], Coroutine[Any, Any, T]], *, backup_after: float) -> T:
+        """Start a second identical call when the first is unusually slow, and use the answer that arrives first."""
+        tasks = [asyncio.create_task(fn())]
+        try:
+            done, _ = await asyncio.wait(tasks, timeout=backup_after)
+            if not done:
+                logger.warning("Gemini call is slow, starting a backup call")
+                tasks.append(asyncio.create_task(fn()))
+            pending = set(tasks)
+            while True:
+                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                good = [task for task in done if task.exception() is None]
+                if good or not pending:
+                    return (good or list(done))[0].result()
+        finally:
+            for task in tasks:
+                task.cancel()
 
     async def _emit_activity(
         self, cb: ModelActivityCallback | None, model_key: str, state: str, latency_ms: int | None = None
@@ -221,11 +244,14 @@ class DirectGeminiEngine:
                 "Respond strictly as compact JSON with keys: "
                 '{"action": "Tab|Enter|Space|type_text|complete|blocked", '
                 '"text": "text to type when action is type_text else empty string", '
+                '"presses": number of Tab presses in a row, 1 to 6 (1 for every other action), '
                 '"monologue": "1 short vivid first-person sentence (max 22 words) describing scanning forward and what blocks you", '
                 '"summary": "3-6 word action label"}. '
                 "Rules: "
                 "1) If the goal confirmation clearly appears in the accessibility tree, return action='complete'. "
-                "2) If a modal/cookie banner loops Tab focus, or a required button/menu/close control is skipped in linear Tab order, return action='blocked'."
+                "2) If a modal/cookie banner loops Tab focus, or a required button/menu/close control is skipped in linear Tab order, return action='blocked'. "
+                "3) When the accessibility tree shows that you must pass several controls, count them and set 'presses' so that you stop ON the control you need. "
+                "You cannot go back, so never count past it."
             )
         else:
             allowed_actions = [
@@ -248,13 +274,15 @@ class DirectGeminiEngine:
                 "Respond strictly as compact JSON with keys: "
                 '{"action": "Tab|Shift+Tab|Enter|Space|Escape|ArrowDown|ArrowUp|type_text|complete|blocked", '
                 '"text": "text to type when action is type_text else empty string", '
+                '"presses": number of Tab presses in a row, 1 to 6 (1 for every other action), '
                 '"monologue": "1 short vivid first-person sentence (max 22 words) describing what you hear and try", '
                 '"summary": "3-6 word action label"}. '
                 "Rules: "
                 "1) If the goal confirmation clearly appears in the accessibility tree, return action='complete'. "
                 "2) If a popup/modal/cookie banner traps focus, or required controls (like close, menu, toggle, or submit) "
                 "are missing from the focusable tree / unresponsive after 2-3 attempts, return action='blocked' and explain why in monologue. "
-                "3) Be honest and realistic: never invent mouse clicks."
+                "3) Be honest and realistic: never invent mouse clicks. "
+                "4) When the accessibility tree shows that you must pass several controls, count them and set 'presses' so that you stop ON the control you need."
             )
 
         if device == "mobile":
@@ -291,6 +319,7 @@ class DirectGeminiEngine:
                     "enum": allowed_actions,
                 },
                 "text": {"type": "string"},
+                "presses": {"type": "integer", "minimum": 1, "maximum": 6},
                 "monologue": {"type": "string"},
                 "summary": {"type": "string"},
             },
@@ -304,12 +333,14 @@ class DirectGeminiEngine:
                 "system_instruction": sys_instruction,
                 "response_mime_type": "application/json",
                 "response_format": screen_reader_schema,
-                "generation_config": {"thinking_level": "low", "max_output_tokens": 300},
+                "generation_config": {"thinking_level": "low", "max_output_tokens": 800},
                 "api_version": "v1beta",
             }
             if use_prev and previous_interaction_id:
                 kwargs["previous_interaction_id"] = previous_interaction_id
-            return await client.aio.interactions.create(**kwargs)
+            result = await client.aio.interactions.create(**kwargs)
+            _extract_json_block(getattr(result, "output_text", "") or "")  # a cut-off answer raises here and is retried
+            return result
 
         try:
             try:
@@ -348,10 +379,18 @@ class DirectGeminiEngine:
                 interaction_id=getattr(interaction, "id", None),
             )
 
+        arguments: dict[str, Any] = {"text": typed} if typed else {}
+        try:
+            presses = max(1, min(6, int(parsed.get("presses") or 1)))
+        except (TypeError, ValueError):
+            presses = 1
+        if act.lower() in ("tab", "shift+tab") and presses > 1:
+            arguments["presses"] = presses
+
         return AgentAction(
             kind="keyboard",
             name=act,
-            arguments={"text": typed} if typed else {},
+            arguments=arguments,
             monologue=monologue,
             summary=summary or (f"Type '{typed}'" if act == "type_text" else f"Press {act}"),
             interaction_id=getattr(interaction, "id", None),
@@ -725,7 +764,7 @@ class DirectGeminiEngine:
                 f"- Invisible focus ring controls: {ka.invisible_focus_selectors or 'none'}\n"
                 f"- Skipped custom clickable controls: {ka.skipped_clickable_selectors or 'none'}\n"
             )
-        retry_note = f"\nPREVIOUS PATCH HAD A JS ERROR — FIX IT: {retry_error}\n" if retry_error else ""
+        retry_note = f"\nREPORT ABOUT THE PREVIOUS PATCH (act on it): {retry_error}\n" if retry_error else ""
 
         prompt = f"""You are a principal web accessibility engineer (WCAG 2.2 AA/AAA + Modern Web Guidance).
 An AI user simulating '{PERSONA_SPECS[persona].label}' tried to achieve: "{goal}"
@@ -751,27 +790,28 @@ Generate a SURGICAL, IDEMPOTENT live patch (css_patch + js_patch) that fixes ALL
 STRICT ENGINEERING RULES (Modern Web Guidance):
 1. CSS (`css_patch`):
    - Restore crisp `:focus-visible` outlines (`outline: 3px solid #2563eb !important; outline-offset: 3px !important;`).
-   - Raise EVERY `low_contrast` selector listed in Deterministic DOM Probe Findings (including muted hints, promo fine print, footer notes, placeholders, and badge labels) to ≥4.5:1 (e.g. `#1e293b !important` on light surfaces or `#f1f5f9 !important` on dark surfaces — never stop after fixing just 1 class!).
-   - Ensure interactive hit targets (especially tiny buttons, icon buttons, calendar `.day-cell` cells) are at least `32px × 32px` (`min-width: 32px; min-height: 32px;`) with adequate spacing (`gap: 6px; grid-template-columns: repeat(7, minmax(32px, 1fr))` for grids!) so Motor Tremor users never slip.
+   - Raise EVERY `low_contrast` selector listed in Deterministic DOM Probe Findings (including hints, fine print, notes, placeholders, and badges) to ≥4.5:1 (e.g. `#1e293b !important` on light surfaces or `#f1f5f9 !important` on dark surfaces — never stop after fixing just 1 class!).
+   - Ensure interactive hit targets (especially tiny buttons, icon buttons, and grid or calendar cells) are at least `32px × 32px` (`min-width: 32px; min-height: 32px;`) with a gap of 6px or more (widen the columns of a grid, and keep its column count) so Motor Tremor users never slip.
    - Make `:hover`-only dropdown menus also open on `:focus-within` and `.wf-open` class!
 2. JS (`js_patch`):
    - MUST be completely IDEMPOTENT (safe if called repeatedly by a MutationObserver!). Guard every `addEventListener` using `if (!el.dataset.wfBound) {{ el.dataset.wfBound = "1"; ... }}`.
-   - SAFETY: NEVER use `.innerHTML =`, `.outerHTML =`, `document.write()`, `eval()`, `new Function()`, `fetch()`, `window.location`, or `document.cookie` — always use safe DOM APIs (`textContent`, `createElement`, `setAttribute`, `appendChild`, `insertBefore`).
-   - NEVER break existing `onclick` handlers — invoke `el.click()` on `Enter` (`keydown`) and `Space` (`keyup`, with `e.preventDefault()` on `keydown`) for custom clickable `<div>`/`<span>` buttons/toggles/menu items!
-   - For modal overlays (like `.promo-overlay`): set `role="dialog"`, `aria-modal="true"`, make close icon focusable (`role="button"`, `tabindex="0"`, `aria-label="Close promotion dialog"`), bind `Escape` key to close it, and move initial focus into the dialog if visible (only once via `dataset.wfFocused`).
-   - For positive `tabindex` / cookie focus traps: set `tabindex="0"` or remove positive `tabindex`, neutralize any keydown focus trap by replacing or intercepting in capture phase (`addEventListener("keydown", ..., true)`), and ensure cookie banner does not block Tab flow!
+   - SAFETY: NEVER use `.innerHTML =`, `.outerHTML =`, `document.write()`, `eval()`, `new Function()`, `fetch()`, `window.location`, `document.cookie`, `new Image()`, `import()`, `insertAdjacentHTML`, bracket access such as `window["x"]`, or any change to `src`, `action`, or `on*` attributes. NEVER create `<script>`, `<iframe>`, `<link>`, or `<form>` elements, and never load an external URL in CSS. The patch is rejected if it contains one of these, also inside a comment — always use safe DOM APIs (`textContent`, `createElement`, `setAttribute`, `appendChild`, `insertBefore`).
+   - NEVER break existing `onclick` handlers — invoke `el.click()` on `Enter` (`keydown`) and `Space` (`keyup`, with `e.preventDefault()` on `keydown`) for custom clickable `<div>`/`<span>` buttons/toggles/menu items! SVG elements have no `click()` method: for an icon, call `el.dispatchEvent(new MouseEvent("click", {{ bubbles: true }}))`.
+   - For modal overlays: set `role="dialog"`, `aria-modal="true"`, make close icon focusable (`role="button"`, `tabindex="0"`, and an `aria-label` that says what it closes; an `<svg>` icon that acts as a button needs the same), bind `Escape` key to close it, and move initial focus into the dialog if visible (only once via `dataset.wfFocused`).
+   - For positive `tabindex` / focus traps: set `tabindex="0"` or remove positive `tabindex`, neutralize any keydown focus trap by replacing or intercepting in capture phase (`addEventListener("keydown", ..., true)`), and make sure that no banner blocks the Tab flow!
    - For placeholder-only `<input>` elements: set clear `aria-label` (matching placeholder/purpose) and visible/accessible error feedback (`aria-live="polite"` error text if validation fails).
-   - For custom `<div class="toggle">` switches: add `role="switch"`, `tabindex="0"`, `aria-label`, keep `aria-checked` synced with `.classList.contains("on")`, and bind `Enter`/`Space` to `el.click()`.
-   - For hover-only menus (`.menu-trigger`, `.menu-item`): make trigger focusable (`role="button"`, `tabindex="0"`, `aria-haspopup="menu"`, `aria-expanded`), toggle `.wf-open` on click/Enter/Space, and make every `.menu-item` focusable (`role="menuitem"`, `tabindex="0"`) with `Enter`/`Space` calling `item.click()`.
+   - For custom switches: add `role="switch"`, `tabindex="0"`, `aria-label`, keep `aria-checked` synced with the state class or attribute that the page uses, and bind `Enter`/`Space` to `el.click()`.
+   - For hover-only menus: make the trigger focusable (`role="button"`, `tabindex="0"`, `aria-haspopup="menu"`, `aria-expanded`), toggle `.wf-open` on click/Enter/Space, and make every menu entry focusable (`role="menuitem"`, `tabindex="0"`) with `Enter`/`Space` calling `item.click()`.
    - For icon-only buttons (`‹`, `›`, `×`): add clear descriptive `aria-label`s.
-   - For COLOR-ONLY statuses or availability (e.g., green vs red `.day-cell`, `.legend-dot`, `.input.bad` red border errors, WCAG 1.4.1): add unmistakable non-color cues! Add diagonal stripes/hatching + `aria-disabled="true"` + visible `×` / strikethrough (`text-decoration: line-through`) on `.day-cell.unavailable`, add `✓` / bold solid border on open `.day-cell`, set explicit `aria-label` AND visible symbol (`✓` or `✕`) directly inside EVERY `.legend-dot` / `color_only_indicator` swatch element (via `textContent` / `setAttribute`, guarded by `dataset.wfCueAdded`) plus text badges inside `.color-legend` (`✓ Open` vs `✕ Full`), and inject a visible `role="alert"` / `aria-live="polite"` error message right beside/above failed fields.
+   - For COLOR-ONLY statuses or availability (two states that differ only in color, color-only legend dots, or a colored error border, WCAG 1.4.1): read the page script and styles to learn which class or attribute means which state, then add clear non-color cues. Mark each unavailable item with a visible `✕` or strikethrough plus `aria-disabled="true"`, and each available item with a visible `✓` or a solid border. Put the state in the `aria-label` of every item (for example "Room 3, available"). Put a visible symbol inside every `color_only_indicator` element (via `textContent`, guarded by `dataset.wfCueAdded`), and add a visible `role="alert"` error message right beside a failed field.
+   - For a set of items where the user picks one: show the choice with more than color, and keep `aria-pressed` or `aria-selected` in sync after each click.
    - For COGNITIVE/DYSLEXIA clarity (WCAG 3.3.2 & 1.4.12): inject persistent visible `<label for="...">` elements directly above placeholder-only inputs (guarded with `dataset.wfLabelAdded`) and improve line-height (`1.6`) and contrast on muted helper text.
    - For TUNNEL VISION & SWITCH ACCESS: keep error feedback and dismiss buttons high-contrast and near the main focal content, preserve natural linear `Tab` order with zero positive `tabindex` or traps.
    - For UNCAPTIONED MEDIA / DEAF & HARD OF HEARING (WCAG 1.2.2 / 1.4.2): regardless of persona, pause or mute unmuted `autoplay` media, call `media.setAttribute("controls", "")`, and surface high-contrast visual `role="status"` alerts for sound-only notifications. You have NOT heard the audio: NEVER add a `<track>` element, and NEVER invent captions or a transcript. Instead add one visible note directly below the media (`document.createElement` + `textContent`, guarded by `dataset.wfCaptionNoteAdded`) that says "Captions are not available for this media yet." Do not list WCAG 1.2.2 as fixed in `barriers`; in `pr_body`, say that a person must add real captions.
    - For VESTIBULAR / MOTION SENSITIVITY (WCAG 2.2.2 / 2.3.3): neutralize infinite CSS animations/transitions/smooth-scroll globally under `@media (prefers-reduced-motion: reduce)` AND pause offending infinite tickers/spinners (`animation: none !important; animation-play-state: paused !important; transition: none !important;`), keeping a calm static layout without hiding text/controls.
    - For 200% MAGNIFIER / REFLOW (WCAG 1.4.10 / 1.4.4): enforce `max-width: 100% !important; box-sizing: border-box; flex-wrap: wrap;` on wide containers/tables, wrap fixed-width tables in `overflow-x: auto`, avoid clipping text, and remove `user-scalable=no` / `maximum-scale=1` from `<meta name="viewport">` via safe DOM `setAttribute`.
    - For HEADING HIERARCHY skips (e.g. h1 -> h3, WCAG 1.3.1 / 2.4.6): set `role="heading"` and `aria-level="2"` (or sequential level) via `setAttribute` without replacing DOM nodes.
-3. For each item in `barriers`, provide a REAL CSS selector matching an element currently in the DOM (e.g. `#promo-close`, `#place-order-btn`, `.day-cell`, `#workspace-trigger`, `#auto-renew-toggle`, `#cookie-accept`) and a short `fix_label` (max 28 chars, e.g. `+ role=dialog & Escape`, `+ 34px WCAG targets`) for our Live Surgery overlay!
+3. For each item in `barriers`, provide a REAL CSS selector matching an element currently in the DOM (copy it from the findings or the DOM snapshot) and a short `fix_label` (max 28 chars, e.g. `+ role=dialog & Escape`, `+ 34px WCAG targets`) for our Live Surgery overlay!
 4. Also provide a concise `unified_diff`, `pr_title`, and `pr_body` summarizing the WCAG 2.2 fixes.
 """
 
@@ -779,8 +819,8 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
         if failing_jpeg:
             contents.append(types.Part.from_bytes(data=failing_jpeg, mime_type="image/jpeg"))
 
-        async def _call():
-            return await client.aio.models.generate_content(
+        async def _call() -> PatchProposal:
+            resp = await client.aio.models.generate_content(
                 model=settings.model_healer,
                 contents=contents,
                 config=types.GenerateContentConfig(
@@ -789,29 +829,17 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
                     thinking_config=types.ThinkingConfig(thinking_level="low"),
                 ),
             )
+            return PatchProposal.model_validate(_extract_json_block(resp.text or ""))
 
         try:
-            resp = await self._with_retry(_call, retries=2, timeout=50.0)
+            proposal = await self._with_retry(
+                lambda: self._first_answer(_call, backup_after=32.0), retries=2, timeout=65.0
+            )
         finally:
             ms = int((time.perf_counter() - t0) * 1000)
             await self._emit_activity(on_activity, "neon_4", "idle", ms)
 
-        raw = resp.text or "{}"
-        data = _extract_json_block(raw)
-        proposal = PatchProposal.model_validate(data)
         proposal.unified_diff = _normalize_unified_diff(proposal.unified_diff)
-        if not proposal.barriers:
-            proposal.barriers = [
-                BarrierItem(
-                    id="b-1",
-                    title="Accessibility barrier repaired",
-                    wcag_criterion="2.1.1 Keyboard (Level A)",
-                    severity="critical",
-                    selector="body",
-                    explanation=proposal.summary,
-                    fix_label="+ WCAG 2.2 live patch",
-                )
-            ]
         return proposal
 
     async def synthesize_speech(

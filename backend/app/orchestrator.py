@@ -940,7 +940,9 @@ class WayfinderSessionController:
                     repair_reason = (
                         f"Verification Pass 1 remained '{after_status}' after Patch 1. "
                         f"Remaining deterministic DOM issues: {remaining_summary}. "
-                        f"Recent verification trace: {fail_note}"
+                        f"Recent verification trace: {fail_note}. "
+                        "Patch 1 stays active, and the page below already contains it. Return only the additional changes. "
+                        "Use new dataset guard names that end in 2 (for example wfBound2), because Patch 1 already set its own."
                     )
                     await self._set_phase(
                         PhaseId.HEAL,
@@ -969,6 +971,7 @@ class WayfinderSessionController:
                         retry_error=repair_reason,
                         on_activity=self._emit_activity,
                     )
+                    patch2 = patch.followed_by(patch2)
                     r2_ok, r2_notes, _ = await browser.inject_patch(patch2.css_patch, patch2.js_patch)
                     if r2_ok:
                         patch2.self_check_passed = True
@@ -1037,6 +1040,7 @@ class WayfinderSessionController:
                 resolved_issues_count=max(0, before_count - after_count),
                 before_issues_by_kind=before_by_kind,
                 after_issues_by_kind=after_by_kind,
+                remaining_findings=[f"{i.kind}: {i.selector}" for i in after_initial_probe.issues[:20]],
                 repair_attempts=repair_attempts,
                 total_duration_s=total_s,
             )
@@ -1188,9 +1192,7 @@ class WayfinderSessionController:
 
             # Execute action on live browser
             if action.kind == "keyboard":
-                action_feedback = await browser.execute_keyboard(
-                    action.name, str(action.arguments.get("text", ""))
-                )
+                action_feedback = await self._press_keys(browser, action, recent_focus_selectors)
             elif action.kind == "computer_use":
                 exec_args = dict(action.arguments)
                 if payload.persona == PersonaId.MAGNIFIER_REFLOW and "x" in exec_args and "y" in exec_args:
@@ -1355,6 +1357,22 @@ class WayfinderSessionController:
                     return "blocked", steps_taken, probe, best_goal_conf
 
         return "blocked", steps_taken, probe, best_goal_conf
+
+    async def _press_keys(self, browser: BrowserSession, action: AgentAction, focus_log: list[str]) -> str:
+        """Run a keyboard action. Repeated Tab presses stop on each control, as they do for a real user."""
+        presses = int(action.arguments.get("presses", 1))
+        if presses <= 1:
+            return await browser.execute_keyboard(action.name, str(action.arguments.get("text", "")))
+        heard: list[str] = []
+        for i in range(presses):
+            await browser.execute_keyboard(action.name)
+            probe = self._safe_redact_probe(await browser.probe_dom())
+            heard.append(f"{probe.active_role} '{probe.active_name or 'UNLABELED'}'")
+            if i < presses - 1:  # the caller logs the last stop
+                focus_log.append(probe.active_selector or "body")
+            if probe.active_tag == "body":
+                break
+        return f"Pressed {action.name} {len(heard)} times. Controls heard in order: {', '.join(heard)}."
 
     async def _emit_tts_async(
         self, step_record: StepRecord, persona: PersonaId, text: str, mood: str

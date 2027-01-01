@@ -460,3 +460,40 @@ async def test_quick_scan_runs_zero_ai_calls_and_emits_wcag_levels():
     assert sink.last_surface is not None and sink.last_surface.components[0].component == "QuickScanSummaryCard"
 
 
+
+
+def test_repair_is_added_to_the_first_patch():
+    def patch(n: int, selector: str) -> PatchProposal:
+        return PatchProposal(
+            summary=f"s{n}",
+            expected_impact="",
+            barriers=[BarrierItem(id=f"b{n}", title="t", wcag_criterion="4.1.2", selector=selector, explanation="e", fix_label="f")],
+            css_patch=f".p{n} {{ color: #111; }}",
+            js_patch=f"const el = {n}; // patch {n}",
+            pr_title=f"title {n}",
+        )
+
+    merged = patch(1, "#a").followed_by(patch(2, "#b"))
+    assert ".p1" in merged.css_patch and ".p2" in merged.css_patch
+    assert merged.js_patch.count("(() => {") == 2  # separate scopes, so that equal const names do not collide
+    assert [b.selector for b in merged.barriers] == ["#a", "#b"]
+    assert merged.pr_title == "title 1"
+    assert len(patch(1, "#a").followed_by(patch(2, "#a")).barriers) == 1
+
+
+@pytest.mark.asyncio
+async def test_repeated_tab_hears_each_control_and_stops_at_the_end_of_the_page():
+    class _Page(FakeBrowserSession):
+        names = iter(["Close", "Room 1", ""])
+
+        async def probe_dom(self):
+            probe = await super().probe_dom()
+            name = next(self.names)
+            return probe.model_copy(update={"active_name": name, "active_role": "button", "active_tag": "button" if name else "body", "active_selector": f"#{name}"})
+
+    ctrl = WayfinderSessionController(session_id="t9", sink=FakeSink(), driver=None, engine=None, semaphore=asyncio.Semaphore(1))  # type: ignore[arg-type]
+    action = AgentAction(kind="keyboard", name="Tab", arguments={"presses": 6}, monologue="", summary="")
+    log: list[str] = []
+    heard = await ctrl._press_keys(_Page(), action, log)  # type: ignore[arg-type]
+    assert "3 times" in heard and "'Close'" in heard and "'Room 1'" in heard
+    assert log[:2] == ["#Close", "#Room 1"]
