@@ -463,6 +463,24 @@ class WayfinderSessionController:
                                 )
                     except Exception:
                         pass
+                if payload.persona == PersonaId.MAGNIFIER_REFLOW and hasattr(browser, "audit_reflow_overflow"):
+                    try:
+                        reflow_offenders = await browser.audit_reflow_overflow(narrow_width=640)
+                        existing_keys = {(i.selector, i.kind) for i in last_probe.issues}
+                        for idx, off in enumerate(reflow_offenders[:8]):
+                            sel = str(off.get("selector", "html"))
+                            if (sel, "reflow_or_zoom_lock") not in existing_keys:
+                                last_probe.issues.append(
+                                    DOMProbeIssue(
+                                        wf_id=f"wf-rf-{idx+1}",
+                                        selector=sel,
+                                        tag="html" if sel == "html" else "div",
+                                        kind="reflow_or_zoom_lock",
+                                        detail=str(off.get("detail", "Horizontal overflow at 200% zoom")),
+                                    )
+                                )
+                    except Exception:
+                        pass
                 failing_jpeg = await browser.capture_jpeg(quality=70)
                 self._before_wipe_b64 = base64.b64encode(failing_jpeg).decode("ascii")
 

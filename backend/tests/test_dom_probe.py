@@ -142,3 +142,32 @@ async def test_audit_reduced_motion_catches_ignoring_animation_and_respects_medi
     assert ".bad-spin" in selectors, offenders
     assert ".good-spin" not in selectors, offenders
 
+
+@pytest.mark.asyncio
+async def test_audit_reflow_overflow_catches_fixed_width_and_zoom_lock():
+    from app.drivers.playwright_cdp import PlaywrightCDPSession
+
+    html = """<!doctype html><html lang="en"><head>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+      <title>Reflow Test</title>
+      <style>
+        .fixed-table { width: 980px; height: 40px; background: #e5e7eb; }
+      </style>
+    </head><body><main><h1>Wide</h1><div class="fixed-table">Wide table</div></main></body></html>"""
+
+    async with async_playwright() as p:
+        b = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        ctx = await b.new_context(viewport={"width": 1280, "height": 800})
+        page = await ctx.new_page()
+        await page.set_content(html)
+        sess = PlaywrightCDPSession(ctx, page)
+        offenders = await sess.audit_reflow_overflow(narrow_width=640)
+        restored_size = page.viewport_size
+        await ctx.close()
+        await b.close()
+
+    selectors = [o["selector"] for o in offenders]
+    assert "meta[name='viewport']" in selectors, offenders
+    assert "html" in selectors, offenders
+    assert restored_size == {"width": 1280, "height": 800}, restored_size
+

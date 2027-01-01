@@ -10,6 +10,7 @@ import {
   ToggleRight,
   VolumeX,
   Wind,
+  ZoomIn,
 } from "lucide-react";
 import type { PersonaCategory, PersonaId, PersonaOption } from "../types";
 
@@ -31,6 +32,8 @@ function DisabilityIcon({ id }: { id: PersonaId }) {
       return <Palette size={13} aria-hidden="true" />;
     case "tunnel_vision":
       return <CircleDot size={13} aria-hidden="true" />;
+    case "magnifier_reflow":
+      return <ZoomIn size={13} aria-hidden="true" />;
     case "deaf_hard_of_hearing":
       return <VolumeX size={13} aria-hidden="true" />;
     case "motor_tremor":

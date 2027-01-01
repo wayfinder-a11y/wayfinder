@@ -90,6 +90,17 @@ const FALLBACK_PERSONAS: PersonaOption[] = [
     simulation_badge: "Radial Aperture",
   },
   {
+    id: "magnifier_reflow",
+    category: "vision",
+    label: "200% Magnifier & Reflow",
+    short_label: "Reflow 200%",
+    description: "Simulates 200% browser zoom where fixed-width layouts clip off-edge and force horizontal scrolling.",
+    who_it_helps: "Low-vision users relying on OS/browser zoom (150–400%) and small-screen users.",
+    try_it_prompt: "Pan your cursor across the 200%-zoomed viewport to spot right-edge overflow or clipped buttons.",
+    wcag_focus: ["1.4.10 Reflow", "1.4.4 Resize Text"],
+    simulation_badge: "200% Zoom · Reflow Audit",
+  },
+  {
     id: "deaf_hard_of_hearing",
     category: "hearing",
     label: "Deaf / Hard of Hearing (Captions & Alerts)",

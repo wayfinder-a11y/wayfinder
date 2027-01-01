@@ -50,7 +50,7 @@ def _make_test_jpeg(width: int = 320, height: int = 200) -> bytes:
 
 
 def test_all_personas_defined():
-    assert len(PERSONA_SPECS) == 9
+    assert len(PERSONA_SPECS) == 10
     expected = {
         PersonaId.SCREEN_READER,
         PersonaId.LOW_VISION,
@@ -61,6 +61,7 @@ def test_all_personas_defined():
         PersonaId.SWITCH_ACCESS,
         PersonaId.COGNITIVE_DYSLEXIA,
         PersonaId.VESTIBULAR_MOTION,
+        PersonaId.MAGNIFIER_REFLOW,
     }
     assert set(PERSONA_SPECS.keys()) == expected
     assert PERSONA_SPECS[PersonaId.DEAF_HARD_OF_HEARING].category == "hearing"
@@ -111,6 +112,16 @@ def test_motor_tremor_scales_with_severity():
     d_sev = abs(x_sev - 500) + abs(y_sev - 400)
     assert d_mild > 0
     assert d_sev >= d_mild
+
+
+def test_magnifier_reflow_pillow_transform():
+    from app.personas import degrade_for_magnifier_reflow
+
+    raw = _make_test_jpeg(400, 300)
+    zoomed = degrade_for_magnifier_reflow(raw, focus_point=Point(x=200, y=150), severity=1.0, viewport_width=400, viewport_height=300)
+    im = Image.open(io.BytesIO(zoomed))
+    assert im.size == (400, 300)
+    assert zoomed != raw
 
 
 def test_ssrf_and_url_validation():
@@ -226,7 +237,7 @@ async def test_fastapi_http_endpoints():
         assert rp.status_code == 200
         data = rp.json()
         assert len(data["presets"]) == 3
-        assert len(data["personas"]) == 9
+        assert len(data["personas"]) == 10
 
         for demo_id in ("checkout", "civic-portal", "saas-billing"):
             rd = await client.get(f"/demo/{demo_id}")

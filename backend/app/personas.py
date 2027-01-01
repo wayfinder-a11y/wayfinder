@@ -143,6 +143,19 @@ PERSONA_SPECS: dict[PersonaId, PersonaSpec] = {
         uses_visual_input=True,
         simulation_badge="Reduced-Motion Audit · Hazard Check",
     ),
+    PersonaId.MAGNIFIER_REFLOW: PersonaSpec(
+        id=PersonaId.MAGNIFIER_REFLOW,
+        category="vision",
+        label="200% Magnifier & Reflow",
+        short_label="Reflow 200%",
+        description="Simulates 200% browser zoom where fixed-width tables and disabled zoom force awkward horizontal scrolling and hide controls.",
+        who_it_helps="Low-vision users using OS/browser zoom (150–400%), small laptops, and mobile split-screen users.",
+        try_it_prompt="Move your cursor to pan inside the 200% zoomed viewport and spot right-edge clipping or horizontal overflow.",
+        wcag_focus=["1.4.10 Reflow", "1.4.4 Resize Text", "1.4.12 Text Spacing"],
+        voice_name="Puck",
+        uses_visual_input=True,
+        simulation_badge="200% Zoom · Reflow Overflow Audit",
+    ),
 }
 
 
@@ -250,6 +263,33 @@ def degrade_for_cognitive(jpeg_bytes: bytes, severity: float = 0.7) -> bytes:
     return out.getvalue()
 
 
+def degrade_for_magnifier_reflow(
+    jpeg_bytes: bytes,
+    focus_point: Point | None = None,
+    severity: float = 0.7,
+    viewport_width: int = 1280,
+    viewport_height: int = 800,
+) -> bytes:
+    """Crop a 1.4x..2.2x zoomed sub-viewport centered on focus_point to simulate 200% magnification."""
+    s = _clamp_severity(severity)
+    img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
+    w, h = img.size
+    zoom = 1.35 + s * 0.85  # ~1.52x mild -> 2.2x severe
+    crop_w = max(160, int(round(w / zoom)))
+    crop_h = max(120, int(round(h / zoom)))
+    if focus_point is not None:
+        cx = int((focus_point.x / max(1, viewport_width)) * w)
+        cy = int((focus_point.y / max(1, viewport_height)) * h)
+    else:
+        cx, cy = w // 2, h // 2
+    left = max(0, min(w - crop_w, cx - crop_w // 2))
+    top = max(0, min(h - crop_h, cy - crop_h // 2))
+    zoomed = img.crop((left, top, left + crop_w, top + crop_h)).resize((w, h), Image.Resampling.BILINEAR)
+    out = io.BytesIO()
+    zoomed.save(out, format="JPEG", quality=70, optimize=True)
+    return out.getvalue()
+
+
 def transform_visual_for_persona(
     persona: PersonaId,
     jpeg_bytes: bytes,
@@ -273,6 +313,14 @@ def transform_visual_for_persona(
         )
     if persona == PersonaId.COGNITIVE_DYSLEXIA:
         return degrade_for_cognitive(jpeg_bytes, severity=severity)
+    if persona == PersonaId.MAGNIFIER_REFLOW:
+        return degrade_for_magnifier_reflow(
+            jpeg_bytes,
+            focus_point=focus_point,
+            severity=severity,
+            viewport_width=viewport_width,
+            viewport_height=viewport_height,
+        )
     return jpeg_bytes
 
 

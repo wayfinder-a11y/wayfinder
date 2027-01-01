@@ -55,6 +55,7 @@ const PERSONA_SHORT: Record<PersonaId, string> = {
   switch_access: "Switch Access",
   cognitive_dyslexia: "Dyslexia & Load",
   vestibular_motion: "Motion / Vestib.",
+  magnifier_reflow: "Reflow 200%",
 };
 
 export function BrowserTheater({
@@ -430,6 +431,11 @@ export function BrowserTheater({
                   <span className="bezel-sr-tag">MOTION</span>
                   <span>Testing prefers-reduced-motion: reduce &amp; infinite animations</span>
                 </div>
+              ) : persona === "magnifier_reflow" && applyLens ? (
+                <div className="bezel-sr" aria-hidden="true">
+                  <span className="bezel-sr-tag">200%</span>
+                  <span>Pan cursor to inspect zoomed viewport &amp; right-edge overflow</span>
+                </div>
               ) : (
                 <div className="bezel-hint">
                   {perspective === "split"
@@ -504,7 +510,18 @@ export function BrowserTheater({
                     src={displayFrame}
                     alt={scrubStep ? `Captured snapshot for ${scrubStep.label}` : "Live headless browser viewport"}
                     className="stage-img"
-                    style={!isSplit && applyLens ? { filter: lensFilterStyle } : undefined}
+                    style={
+                      !isSplit && applyLens
+                        ? persona === "magnifier_reflow"
+                          ? {
+                              transform: `scale(${(1.35 + severity * 0.65).toFixed(2)})`,
+                              transformOrigin: mouseLocal
+                                ? `${Math.round((mouseLocal.bx / vw) * 100)}% ${Math.round((mouseLocal.by / vh) * 100)}%`
+                                : "50% 45%",
+                            }
+                          : { filter: lensFilterStyle }
+                        : undefined
+                    }
                     draggable={false}
                   />
 

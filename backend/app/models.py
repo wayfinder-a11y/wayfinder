@@ -15,6 +15,7 @@ class PersonaId(str, Enum):
     SWITCH_ACCESS = "switch_access"
     COGNITIVE_DYSLEXIA = "cognitive_dyslexia"
     VESTIBULAR_MOTION = "vestibular_motion"
+    MAGNIFIER_REFLOW = "magnifier_reflow"
 
 
 class PhaseId(str, Enum):

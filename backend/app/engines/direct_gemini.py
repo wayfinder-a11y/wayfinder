@@ -338,6 +338,10 @@ class DirectGeminiEngine:
                 "bouncing, parallax, scrolling tickers, or infinite animations that ignore prefers-reduced-motion: reduce "
                 "and lack a pause/stop control!"
             ),
+            PersonaId.MAGNIFIER_REFLOW: (
+                "You are viewing at 200% browser zoom / magnification. Fixed-width layouts clip off the right edge "
+                "and force awkward horizontal scrolling. Call out horizontal overflow, clipped controls, or disabled pinch-zoom."
+            ),
             PersonaId.LOW_VISION: (
                 "You have low vision with cataracts and glare. Call out faint low-contrast text, tiny links, and hidden focus indicators."
             ),
@@ -554,6 +558,7 @@ class DirectGeminiEngine:
                     "color_only": "Availability, status, or validation error relies solely on color (e.g. red vs green) without text or icon.",
                     "uncaptioned_media": "Video/audio lacks captions, subtitles, transcripts, controls, or visual alert alternatives.",
                     "uncontrolled_motion": "Unstoppable infinite animation, ticker, marquee, or motion ignoring prefers-reduced-motion: reduce.",
+                    "reflow_overflow": "At 200% zoom/magnification, content overflows horizontally, clips off-edge, or locks pinch-to-zoom.",
                     "tiny_target": "Interactive control is smaller than 24x24px causing misclicks.",
                     "hover_only": "Menu or control only reveals on mouse hover.",
                     "cognitive_overload": "Disappearing placeholder-only labels, dense crowding, or confusing modal distraction.",
@@ -681,6 +686,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
    - For TUNNEL VISION & SWITCH ACCESS: keep error feedback and dismiss buttons high-contrast and near the main focal content, preserve natural linear `Tab` order with zero positive `tabindex` or traps.
    - For DEAF / HARD OF HEARING (WCAG 1.2.2 / 1.4.2): pause or mute unmuted `autoplay` `<video>`/`<audio>`, ensure `controls` attribute is present, attach a visible caption/transcript banner directly below media using `document.createElement` + `textContent` (guarded by `dataset.wfTranscriptAdded`), and surface high-contrast visual `role="status"` alerts for sound-only notifications.
    - For VESTIBULAR / MOTION SENSITIVITY (WCAG 2.2.2 / 2.3.3): neutralize infinite CSS animations/transitions/smooth-scroll globally under `@media (prefers-reduced-motion: reduce)` AND pause offending infinite tickers/spinners (`animation: none !important; animation-play-state: paused !important; transition: none !important;`), keeping a calm static layout without hiding text/controls.
+   - For 200% MAGNIFIER / REFLOW (WCAG 1.4.10 / 1.4.4): enforce `max-width: 100% !important; box-sizing: border-box; flex-wrap: wrap;` on wide containers/tables, wrap fixed-width tables in `overflow-x: auto`, avoid clipping text, and remove `user-scalable=no` / `maximum-scale=1` from `<meta name="viewport">` via safe DOM `setAttribute`.
 3. For each item in `barriers`, provide a REAL CSS selector matching an element currently in the DOM (e.g. `#promo-close`, `#place-order-btn`, `.day-cell`, `#workspace-trigger`, `#auto-renew-toggle`, `#cookie-accept`) and a short `fix_label` (max 28 chars, e.g. `+ role=dialog & Escape`, `+ 34px WCAG targets`) for our Live Surgery overlay!
 4. Also provide a concise `unified_diff`, `pr_title`, and `pr_body` summarizing the WCAG 2.2 fixes.
 """

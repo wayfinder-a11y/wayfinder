@@ -7,7 +7,8 @@ export type PersonaId =
   | "motor_tremor"
   | "switch_access"
   | "cognitive_dyslexia"
-  | "vestibular_motion";
+  | "vestibular_motion"
+  | "magnifier_reflow";
 
 export type PersonaCategory = "vision" | "hearing" | "motor" | "cognitive";
 

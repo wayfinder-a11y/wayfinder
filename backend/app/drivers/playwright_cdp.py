@@ -634,6 +634,57 @@ class PlaywrightCDPSession:
             bot_challenge_reason=raw.get("bot_challenge_reason", ""),
         )
 
+    async def audit_reflow_overflow(self, narrow_width: int = 640) -> list[dict[str, Any]]:
+        """Temporarily resize to 200%-zoom equivalent width (640px) and detect horizontal overflow or zoom lock."""
+        orig_w = settings.viewport_width
+        orig_h = settings.viewport_height
+        await self._page.set_viewport_size({"width": narrow_width, "height": orig_h})
+        try:
+            await asyncio.sleep(0.06)
+            return await self._page.evaluate(
+                """() => {
+                  const vw = window.innerWidth || 640;
+                  const out = [];
+                  const meta = document.querySelector('meta[name="viewport"]');
+                  if (meta) {
+                    const c = (meta.getAttribute("content") || "").toLowerCase();
+                    if (/user-scalable\\s*=\\s*(no|0)/.test(c) || /maximum-scale\\s*=\\s*1(\\.0+)?(\\b|,|$)/.test(c)) {
+                      out.push({ selector: "meta[name='viewport']", overflow_px: 0, detail: `Viewport disables pinch-to-zoom ("${c.slice(0,80)}") (WCAG 1.4.4).` });
+                    }
+                  }
+                  const docOverflow = document.documentElement.scrollWidth - vw;
+                  if (docOverflow > 4) {
+                    out.push({
+                      selector: "html",
+                      overflow_px: Math.round(docOverflow),
+                      detail: `At 200% zoom (${vw}px wide), page overflows horizontally by ${Math.round(docOverflow)}px (WCAG 1.4.10 Reflow).`,
+                    });
+                    for (const el of Array.from(document.querySelectorAll("body *")).slice(0, 260)) {
+                      const st = getComputedStyle(el);
+                      if (st.display === "none" || st.visibility === "hidden") continue;
+                      const r = el.getBoundingClientRect();
+                      if (r.right > vw + 6 && r.width > vw * 0.9) {
+                        const sel = el.id ? `#${CSS.escape(el.id)}` : (el.className && typeof el.className === "string" ? `.${el.className.trim().split(/\\s+/)[0]}` : el.tagName.toLowerCase());
+                        if (!out.some((o) => o.selector === sel)) {
+                          out.push({
+                            selector: sel,
+                            overflow_px: Math.round(r.right - vw),
+                            detail: `Element ${sel} extends ${Math.round(r.right - vw)}px past the ${vw}px 200%-zoom edge (WCAG 1.4.10).`,
+                          });
+                        }
+                        if (out.length >= 8) break;
+                      }
+                    }
+                  }
+                  return out;
+                }"""
+            )
+        finally:
+            try:
+                await self._page.set_viewport_size({"width": orig_w, "height": orig_h})
+            except Exception:
+                pass
+
     async def audit_reduced_motion(self) -> list[dict[str, str]]:
         """Temporarily emulate prefers-reduced-motion: reduce and return animations that ignore it."""
         await self._page.emulate_media(reduced_motion="reduce")
