@@ -1,6 +1,6 @@
 // Wayfinder Shield v2.0.0 Side Panel (async/await only, CSP-safe, zero eval / inline handlers)
 
-const DEFAULT_SERVER = "https://wayfinder-studio-771938198370.us-central1.run.app";
+const DEFAULT_SERVER = "https://wayfinder.cloud.run";
 
 const tabAssist = document.getElementById("tab-assist");
 const tabDev = document.getElementById("tab-dev");

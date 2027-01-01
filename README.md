@@ -5,14 +5,14 @@
 Built for **Build the future with the Gemini API (New Year Virtual Hackathon)**.
 
 ## Live App & Promotional Pages
-- **Showcase Landing Page (`/`):** https://wayfinder-studio-771938198370.us-central1.run.app/
-- **Live Studio (`/studio`):** https://wayfinder-studio-771938198370.us-central1.run.app/studio
-- **Private Cabinet (`/cabinet`):** https://wayfinder-studio-771938198370.us-central1.run.app/cabinet
-- **Business Case & Sources (`/impact`):** https://wayfinder-studio-771938198370.us-central1.run.app/impact
-- **Architecture & Gemini Stack (`/how-it-works`):** https://wayfinder-studio-771938198370.us-central1.run.app/how-it-works
-- **MV3 Chrome Extension v2.0.0 (`/extension`):** https://wayfinder-studio-771938198370.us-central1.run.app/extension
-- **Brand & Design Language (`/brand`):** https://wayfinder-studio-771938198370.us-central1.run.app/brand
-- **Public GitHub Repository:** https://github.com/xSAVIKx/wayfinder
+- **Showcase Landing Page (`/`):** https://wayfinder.cloud.run/
+- **Live Studio (`/studio`):** https://wayfinder.cloud.run/studio
+- **Private Cabinet (`/cabinet`):** https://wayfinder.cloud.run/cabinet
+- **Business Case & Sources (`/impact`):** https://wayfinder.cloud.run/impact
+- **Architecture & Gemini Stack (`/how-it-works`):** https://wayfinder.cloud.run/how-it-works
+- **MV3 Chrome Extension v2.0.0 (`/extension`):** https://wayfinder.cloud.run/extension
+- **Brand & Design Language (`/brand`):** https://wayfinder.cloud.run/brand
+- **Public GitHub Repository:** https://github.com/wayfinder-a11y/wayfinder
 
 ## What Wayfinder Does
 Static linters give scores—they don't show what it *feels* like to be trapped behind an unlabeled modal, struggle through cataract blur on low-contrast text, collapse red & green dots together, watch an unstoppable ticker ignore `prefers-reduced-motion`, or slip off a 14×14px date button with a motor tremor.
@@ -31,7 +31,7 @@ Static linters give scores—they don't show what it *feels* like to be trapped 
    - `gemini-3.8-flash-tts` streams non-blocking first-person voice narration across 10 persona voices with in-memory caching.
    - Reloads a clean browser with the patch injected to measure objective **Before → After deterministic DOM deltas** alongside `Before ❌ → After ✅` completion, timeline frame scrubbing, **Before / After Wipe Slider**, and **Take Control**.
 3. **Private Cabinet (`/cabinet`), Business Case (`/impact`), Exports & Chrome Extension v2.0.0:**
-   - **Private Cabinet (`/cabinet`, optional — all public routes remain open with zero sign-in):** Firebase Auth (Email/Password + **1-Click Guest Demo**), Cloud Firestore isolated under `users/{uid}/...`, **Cloud KMS AES-256-GCM envelope encryption** (AAD-bound to `uid:resource_id`), saved sites with encrypted auth details, redacted run history, and multi-provider VCS connections (**GitHub**, **GitLab** SaaS & self-hosted, **Bitbucket**).
+   - **Private Cabinet (`/cabinet`, optional — all public routes remain open with zero sign-in):** Firebase Auth (Email/Password + **1-Click Guest Demo**), Cloud Firestore isolated under `users/{uid}/...`, **Cloud KMS AES-256-GCM envelope encryption** (AAD-bound to `uid:resource_id`), saved sites with encrypted auth details, redacted run history, and multi-provider VCS connections (**1-Click GitHub App with per-repo selection & short-lived 1-hour tokens**, **GitLab OAuth 2.0** + self-hosted, and **Bitbucket**).
    - **4-Mode Source Diff & PR Dialog:** Line-numbered unified `git diff` against a demo file, a **pasted HTML/JSX/TSX component** (no token needed), a **connected Cabinet repo**, or any **GitHub repository** (real PR with in-memory PAT and clear `401`/`403`/`404`/`422` diagnostics). Includes one-click `Copy git apply`.
    - **Standalone Responsive Audit Reports:** Export mobile-friendly self-contained **HTML WCAG 2.2 reports** (container-query stacked cards on narrow viewports, embedded Before/After screenshots, multi-line normalized diffs, per-kind delta breakdown), copy **Markdown**, or download CI-friendly **`wayfinder-report.json`** with A/AA/AAA tags.
    - **Wayfinder Accessibility Shield v2.0.0 (`/extension`):** CSP-safe MV3 Side Panel (zero `eval()`) with **Assist Me** (default daily-aid tab: 8 personal profiles with inverse Daltonization SVG filters, Low Vision 16px floor + Magnifier Loupe, Motor ≥36px targets + 350ms Click Guard, Vestibular animation freeze, Dyslexia WCAG 1.4.12 spacing + Reading Ruler, Switch Auto-Scanner + `Alt+1` Skip + `Alt+Shift+E` Escape Trap, Deaf controls + Visual Audio Alert, plus right-click **Read Aloud / Simplify / Describe** via `/api/assist/*`) and **Dev Simulator** (all lenses, 6 mirrored WCAG 2.2 checks, throttled SPA `MutationObserver` toggle, sanitized `/api/heal/tab` patching, CSS download, and per-site persistence).
@@ -40,7 +40,7 @@ Static linters give scores—they don't show what it *feels* like to be trapped 
 ## Verified Quality & Benchmarks
 - **Full 10/10 Live Gemini E2E Sweep (`scripts/benchmark_personas.py`):** **10/10 completed after heal**, **10/10 `self_check_ok=True`**, **aggregate deterministic DOM delta `108 → 12` (`−96`, `88.9%` reduction)**; Pass B prompt polish achieved **100% (`→ 0`)** on **5/5 targeted demo×persona pairs** (`color_blind` `/demo/civic-portal` **`16 → 0`**, `deaf_hard_of_hearing` `/demo/media-hub` **`9 → 0`**, `vestibular_motion` `/demo/media-hub` **`9 → 0`**, `magnifier_reflow` `/demo/media-hub` **`9 → 0`**, `switch_access` `/demo/saas-billing` **`5 → 0`**).
 - **Playwright + `axe-core` Audit (`scripts/verify_e2e_a11y.py`):** **56 route×theme×viewport matrix cells + 21 interactive checks** (including deep-links, live Quick Scan, all 10 lenses + Deut/Prot/Trit, mobile bottom sheets, `390×844` Auth dialog & Heal & PR blowout checks, `320×568`/`390×844`/`1280×800` exported HTML report checks, and `/demo/media-hub`) — **0 WCAG 2.0/2.1/2.2 A/AA & best-practice violations**, **0 horizontal overflows**, **0 console/page/WS errors**.
-- **Automated Backend Suite (`backend/tests/`):** **74/74 `pytest` tests passing** covering DOM probe (20 checks + 4 mobile checks), keyboard Tab audit, patch safety & rollback, diff normalization, orchestrator deltas/Repair Pass 2/monotonic progress/Quick Scan, external-URL resilience, origin-scoped Auth & Secret Vault isolation, Cabinet envelope encryption & tenant isolation, multi-provider VCS, 4-client WS concurrency & mid-heal cancellation, GitHub PR diagnostics, MV3 extension CSP/parity & `/api/assist/*`, and sensory transforms.
+- **Automated Backend Suite (`backend/tests/`):** **78/78 `pytest` tests passing** covering DOM probe (20 checks + 4 mobile checks), keyboard Tab audit, patch safety & rollback, diff normalization, orchestrator deltas/Repair Pass 2/monotonic progress/Quick Scan, external-URL resilience, origin-scoped Auth & Secret Vault isolation, Cabinet envelope encryption & tenant isolation, GitHub App RS256 JWT + GitLab OAuth 2.0, multi-provider VCS, 4-client WS concurrency & mid-heal cancellation, GitHub PR diagnostics, MV3 extension CSP/parity & `/api/assist/*`, and sensory transforms.
 
 ## Runtime Gemini API Architecture
 Wayfinder calls four current 2026 Gemini API models at runtime via the official `google-genai` Python SDK behind provider-agnostic protocols (`AgentEngine`, `BrowserDriver`, `RealtimeSink`):

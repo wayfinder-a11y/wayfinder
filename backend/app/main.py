@@ -383,13 +383,22 @@ async def list_site_runs(site_id: str, user: FirebaseUser = Depends(get_current_
     return [SavedRunDTO(**d) for d in docs]
 
 
+def _clean_github_app_slug() -> str:
+    return (
+        settings.github_app_slug.strip()
+        .removeprefix("https://github.com/apps/")
+        .removeprefix("http://github.com/apps/")
+        .strip("/")
+    )
+
+
 @app.get("/api/cabinet/vcs/providers")
 async def get_vcs_oauth_providers(request: Request) -> dict[str, Any]:
     origin = _resolve_public_origin(request)
     return {
         "github_app": {
             "enabled": settings.github_app_configured,
-            "slug": settings.github_app_slug.strip(),
+            "slug": _clean_github_app_slug(),
             "callback_url": f"{origin}/api/cabinet/vcs/github/callback",
         },
         "gitlab_oauth": {
@@ -411,7 +420,7 @@ async def start_github_app_connect(
         )
     label = str((body or {}).get("label") or "").strip()[:80]
     state = issue_oauth_state(user.uid, "github", label=label, secret=_oauth_state_key())
-    slug = quote(settings.github_app_slug.strip(), safe="-_")
+    slug = quote(_clean_github_app_slug(), safe="-_")
     authorize_url = f"https://github.com/apps/{slug}/installations/new?state={quote(state, safe='')}"
     return {"authorize_url": authorize_url}
 

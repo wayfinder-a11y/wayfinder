@@ -207,10 +207,10 @@ def test_github_app_install_callback_upsert_and_selected_repos(monkeypatch):
                 "total_count": 1,
                 "repositories": [
                     {
-                        "full_name": "xSAVIKx/wayfinder",
+                        "full_name": "wayfinder-a11y/wayfinder",
                         "default_branch": "main",
                         "private": False,
-                        "html_url": "https://github.com/xSAVIKx/wayfinder",
+                        "html_url": "https://github.com/wayfinder-a11y/wayfinder",
                     }
                 ],
             },
@@ -233,10 +233,10 @@ def test_github_app_install_callback_upsert_and_selected_repos(monkeypatch):
         assert repos.status_code == 200
         assert repos.json() == [
             {
-                "full_name": "xSAVIKx/wayfinder",
+                "full_name": "wayfinder-a11y/wayfinder",
                 "default_branch": "main",
                 "private": False,
-                "url": "https://github.com/xSAVIKx/wayfinder",
+                "url": "https://github.com/wayfinder-a11y/wayfinder",
             }
         ]
         assert any(u.endswith("/installation/repositories") for u in captured_urls)
