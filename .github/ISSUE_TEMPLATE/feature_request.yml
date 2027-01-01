@@ -1,0 +1,29 @@
+name: Feature Request
+description: Propose a new feature, disability lens, or workflow improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Problem & Goal
+      description: Who does this help, and what outcome should it achieve?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope & Constraints
+      placeholder: |
+        - Affected areas (backend / frontend / extension / cabinet)
+        - Security, privacy, or WCAG 2.2 constraints
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria (for agents)
+      placeholder: |
+        - `just check` passes (0 axe violations, 0 overflows)
+        - Unit/E2E test coverage added
+        - Public routes remain open without sign-in
+    validations:
+      required: true

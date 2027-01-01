@@ -1,0 +1,57 @@
+# Wayfinder — Architecture & Contract Map
+
+Compact 1-page reference for humans and AI coding agents. See [AGENTS.md](../AGENTS.md) for ground rules.
+
+## 1. Repository Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `backend/app/main.py` | FastAPI app, REST endpoints, WebSocket `/ws/session/{id}`, static SPA & demo hosting, extension ZIP endpoint |
+| `backend/app/config.py` | Pydantic `Settings` (Gemini models, Firebase Web config, Cloud KMS, GitHub App, GitLab OAuth) |
+| `backend/app/models.py` | Shared DTOs (`AuthConfig`, `PatchProposal`, `RunSummary`, `SavedSiteDTO`, `VCSConnectionDTO`, etc.) |
+| `backend/app/orchestrator.py` | Closed-loop run controller (Preview, Quick Scan, Phase 1 Before → Phase 2 Patch → Phase 3 Verify + Repair Pass 2) |
+| `backend/app/a2ui.py` | Compiles session state into declarative A2UI inspector cards |
+| `backend/app/drivers/playwright_cdp.py` | Headless Chromium singleton, screencast streaming, `390×844` mobile touch mode, 20+4 DOM probes, Tab/motion/reflow audits, SSRF guard |
+| `backend/app/engines/direct_gemini.py` | `google-genai` engine: `gemini-helium`, `gemini-decision-2`, `gemini-4-neon`, `gemini-3.8-flash-tts`, unified diff normalizer |
+| `backend/app/protocols/` | Provider-agnostic interfaces: `AgentEngine`, `BrowserDriver`, `RealtimeSink` |
+| `backend/app/patch_safety.py` | Static CSS/JS sanitizer & visibility rollback guard (also protects `/api/heal/tab`) |
+| `backend/app/auth_secrets.py` | In-memory, origin-scoped `SecretVault`, `{{SECRET}}` resolution, `redact_probe()` |
+| `backend/app/auth_firebase.py` | Firebase ID token verification (`get_current_user`, `get_optional_user`) |
+| `backend/app/cabinet_store.py` | `FirestoreCabinetStore` (scoped under `users/{uid}/...`) + `InMemoryCabinetStore` |
+| `backend/app/vault_crypto.py` | Cloud KMS AES-256-GCM envelope encryption (`AAD = uid:resource_id`) + local test KEK |
+| `backend/app/vcs/` | `github.py` (PAT + GitHub App installation mode), `gitlab.py`, `bitbucket.py`, `oauth.py` (RS256 JWT, HMAC state, OAuth 2.0) |
+| `backend/app/git_pr.py` | Source diff generation & real GitHub PR / GitLab MR / Bitbucket PR creation |
+| `backend/app/demos/` | 4 built-in accessible-defect demos (`checkout`, `civic-portal`, `saas-billing`, `media-hub`) |
+| `frontend/src/pages/` | `ShowcasePage` (`/`), `CabinetPage` (`/cabinet`), `ImpactPage` (`/impact`), `HowItWorksPage` (`/how-it-works`), `ExtensionPage` (`/extension`), `BrandPage` (`/brand`) |
+| `frontend/src/components/` | `StudioHeader`, `LaunchStrip`, `EmpathyPicker`, `BrowserTheater`, `A2UIRenderer`, `AuthModal`, `AuthSecretsDialog`, `PullRequestDialog`, `SiteFooter`, `WayfinderLogo` |
+| `frontend/src/utils/exportReport.ts` | Responsive HTML report (`@container` stacked table), JSON/Markdown exports, `formatReadableDiff`, `formatReadableCss` |
+| `extension/` | MV3 Chrome Extension v2.0.0 (**Assist Me** default + **Dev Simulator**), strictly CSP-safe |
+| `scripts/verify_e2e_a11y.py` | Offline `axe-core` + mobile layout (`320px–1440px`, dark/light) + HTML report + Auth/Heal checks |
+| `scripts/smoke_live.py` | Post-deploy HTTP + `390×844` mobile Playwright smoke verifier |
+
+## 2. REST API Surface
+
+- **Public / Studio:** `GET /api/health`, `GET /api/presets`, `GET /api/firebase-config`, `GET /demo/{slug}`, `GET /downloads/wayfinder-extension.zip`
+- **Extension Assist AI:** `POST /api/heal/tab`, `POST /api/assist/describe`, `POST /api/assist/simplify`, `POST /api/assist/tts`
+- **Source Diff & PR:** `POST /api/pr/diff`, `POST /api/pr/create` (supports demo, paste, direct GitHub PAT, or `vcs_connection_id`)
+- **Private Cabinet (Firebase Bearer required):**
+  - `GET /api/cabinet/me`
+  - `GET/POST /api/cabinet/sites`, `PATCH/DELETE /api/cabinet/sites/{site_id}`, `PUT/DELETE /api/cabinet/sites/{site_id}/auth`, `GET /api/cabinet/sites/{site_id}/runs`
+  - `GET/POST /api/cabinet/vcs`, `POST /api/cabinet/vcs/{conn_id}/test`, `GET /api/cabinet/vcs/{conn_id}/repos`, `GET /api/cabinet/vcs/{conn_id}/files`, `DELETE /api/cabinet/vcs/{conn_id}`
+- **VCS OAuth / GitHub App:**
+  - `GET /api/cabinet/vcs/providers` *(public status & callback URLs, zero secrets)*
+  - `POST /api/cabinet/vcs/github/start` → `GET /api/cabinet/vcs/github/callback`
+  - `POST /api/cabinet/vcs/gitlab/start` → `GET /api/cabinet/vcs/gitlab/callback`
+
+## 3. WebSocket Protocol (`/ws/session/{session_id}`)
+
+- **Client → Server:** `preview`, `start_run`, `quick_scan`, `cancel`, `set_persona`, `set_device`, `set_auth`, `authenticate`, `load_saved_site`, `user_action`, `input_event`, `take_control`
+- **Server → Client:** `cdp_frame`, `a2ui_surface`, `a2ui_data`, `status`, `progress`, `auth_updated`, `audio_chunk`, `model_activity`, `error`
+
+## 4. Security & Data Invariants
+
+- **Firestore layout:** Strictly `users/{uid}/sites/{siteId}`, `users/{uid}/sites/{siteId}/runs/{runId}`, `users/{uid}/vcs/{connId}`.
+- **Encryption:** Cloud KMS AES-256-GCM envelope with `AAD = f"{uid}:site:{site_id}"` or `f"{uid}:vcs:{conn_id}"`. Ciphertext is never returned to the browser.
+- **GitHub App:** No long-lived PAT stored. Callbacks verify ownership via `/user/installations`; runtime mints ephemeral 1-hour installation tokens from RS256 app JWTs and calls `/installation/repositories`.
+- **Browser Auth Vault:** Session-only in RAM, origin-checked route headers, host-scoped cookies, origin-guarded storage init script, `{{SECRET}}` masked typing, and `redact_probe()` before any Gemini call.
+- **Public access:** All routes except `/cabinet` API actions remain 100% open without sign-in or paywall.

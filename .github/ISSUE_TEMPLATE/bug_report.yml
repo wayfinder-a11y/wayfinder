@@ -1,0 +1,46 @@
+name: Bug Report
+description: Report a bug, accessibility barrier, or mobile layout issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: route
+    attributes:
+      label: Route / Component
+      placeholder: /studio, /cabinet, HTML report, Extension v2.0
+  - type: dropdown
+    id: viewport
+    attributes:
+      label: Viewport / Theme
+      options:
+        - Desktop (1440×900)
+        - Laptop (1280×720)
+        - Tablet (820×1180)
+        - Mobile (390×844)
+        - Narrow Mobile (320×568)
+        - Dark & Light
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria (for agents)
+      placeholder: |
+        - No horizontal overflow (>2px)
+        - 0 axe-core violations
+        - `just check` passes

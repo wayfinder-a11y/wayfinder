@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Live Wayfinder App
+    url: https://wayfinder.cloud.run
+    about: Test Wayfinder directly with zero sign-in or paywall

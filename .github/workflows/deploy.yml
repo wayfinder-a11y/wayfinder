@@ -1,0 +1,85 @@
+name: Deploy Production
+
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Release tag being deployed
+        type: string
+        required: false
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Optional tag or ref label to deploy
+        type: string
+        required: false
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_PROJECT: wayfinder-2027
+  GCP_REGION: us-central1
+  CLOUD_RUN_SERVICE: wayfinder-studio
+  LIVE_URL: https://wayfinder.cloud.run
+
+jobs:
+  deploy:
+    name: Deploy Cloud Run & smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://wayfinder.cloud.run
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.event.release.tag_name || github.ref }}
+
+      - name: Verify GCP deployment secrets are configured
+        env:
+          WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
+          DEPLOY_SA: ${{ secrets.GCP_DEPLOY_SA }}
+        run: |
+          if [[ -z "${WIF_PROVIDER}" || -z "${DEPLOY_SA}" ]]; then
+            echo "::error::Missing GCP_WIF_PROVIDER or GCP_DEPLOY_SA repository secrets. Configure Workload Identity Federation to enable automated Cloud Run deploys."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud (WIF)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+
+      - name: Set up gcloud CLI
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Cloud Run (preserving existing env vars)
+        run: |
+          gcloud run deploy "${CLOUD_RUN_SERVICE}" \
+            --source . \
+            --region "${GCP_REGION}" \
+            --project "${GCP_PROJECT}" \
+            --quiet
+
+      - name: Set up uv & Playwright for post-deploy smoke test
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Run live smoke checks
+        run: |
+          uv venv .venv
+          uv pip install --python .venv/bin/python httpx playwright
+          .venv/bin/playwright install --with-deps chromium
+          .venv/bin/python scripts/smoke_live.py --url "${LIVE_URL}"

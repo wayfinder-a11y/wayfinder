@@ -12,7 +12,8 @@ Universal instructions for any AI coding agent working on **Wayfinder** (`https:
 - **License:** GNU AGPLv3 (`LICENSE`). Never alter `LICENSE` or add incompatible dependencies.
 - **No leaked secrets:** Never commit `.env`, `.pem`, or credentials, and never print secret values (`GEMINI_API_KEY`, `GITHUB_APP_*`, user tokens) in logs, tests, or responses.
 - **Auth & Cabinet isolation:** All Cabinet Firestore data is scoped strictly under `users/{uid}/...` and encrypted with Cloud KMS AES-256-GCM (`AAD = uid:resource_id`). Browser session auth (`auth_secrets.py`) must remain in-memory, origin-scoped, redacted from DOM probes, and never sent to Gemini.
-- **Safety guards:** Preserve SSRF validation (`ssrf.py`), patch static/runtime sanitization (`patch_safety.py`), and GitHub App installation ownership verification (`/user/installations`).
+- **Safety guards:** Preserve SSRF validation (`drivers/playwright_cdp.py`), patch static/runtime sanitization (`patch_safety.py`), and GitHub App installation ownership verification (`/user/installations`).
+- **Architecture map:** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module paths, WebSocket events, REST routes, and Firestore/KMS schemas.
 - **Public access:** Keep `/`, `/studio`, `/impact`, `/how-it-works`, `/extension`, and `/brand` 100% open without sign-in or paywall.
 
 ## 3. UI, Accessibility & Mobile Rules
@@ -22,14 +23,16 @@ Universal instructions for any AI coding agent working on **Wayfinder** (`https:
 - Maintain `>= 44px` touch targets on `@media (pointer: coarse)`, respect `prefers-reduced-motion` and `forced-colors`, and keep desktop header height locked (`50px`) with zero route-switch jump.
 
 ## 4. Build, Test & Verification (Required Before Commit)
+Prefer the `justfile` recipes (run `just --list`):
+- **Enable pre-commit secret guard:** `just install-hooks`
+- **All checks (recommended):** `just check` (runs `build`, `test`, and `a11y`)
+- **Individual steps:** `just build` (`cd frontend && npm run build`), `just test` (`.venv/bin/pytest -v backend/tests/`), `just a11y` (`.venv/bin/python scripts/verify_e2e_a11y.py`)
+- **Live post-deploy smoke test:** `just smoke` (`.venv/bin/python scripts/smoke_live.py --url https://wayfinder.cloud.run`)
 - **Python packages:** `uv pip install --python .venv/bin/python <pkg>` (do not assume `.venv/bin/pip` exists).
-- **Frontend build:** `cd frontend && npm run build`
-- **Backend tests:** `.venv/bin/pytest -v backend/tests/`
-- **E2E + axe-core + mobile audit:** `.venv/bin/python scripts/verify_e2e_a11y.py`
-- **Local dev server:** `PORT=8081 .venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8081` *(set `PORT` explicitly; `8080` may be occupied)*.
+- **Local dev server:** `just dev` *(uses `PORT=8081` explicitly; `8080` may be occupied)*.
 
 ## 5. Git & Cloud Run Deployment
 - Keep commits small, focused, and clean (`git status` free of scratch files or `.env`).
 - Always pass `--quiet` to `gcloud` commands.
 - **CRITICAL:** On Cloud Run (`wayfinder-studio`, `us-central1`, project `wayfinder-2027`), **ALWAYS use `--update-env-vars` — NEVER `--set-env-vars`** (which wipes `GEMINI_API_KEY`, Firebase, and GitHub App credentials).
-- Verify `/api/health` (`chromium_ready: true`, `gemini_configured: true`) after every deploy.
+- Prefer `just deploy`, which deploys with `--quiet` and runs `just smoke` automatically. Otherwise verify `/api/health` (`chromium_ready: true`, `gemini_configured: true`) after every deploy.

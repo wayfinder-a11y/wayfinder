@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build, pytest & axe-core E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv & Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up just
+        uses: extractions/setup-just@v2
+
+      - name: Install Python & frontend dependencies
+        run: |
+          uv venv .venv
+          uv pip install --python .venv/bin/python -r backend/requirements.txt pytest pytest-asyncio
+          .venv/bin/playwright install --with-deps chromium
+          cd frontend && npm ci
+
+      - name: Build frontend
+        run: just build
+
+      - name: Run backend tests
+        run: just test
+
+      - name: Run E2E + axe-core + mobile audit
+        run: just a11y
