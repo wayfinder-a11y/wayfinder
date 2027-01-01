@@ -38,9 +38,18 @@ Static linters give scores—they don't show what it *feels* like to be trapped 
    - **Business Case & Sources (`/impact`):** Verified 2025–2026 WHO, WebAIM, UsableNet, FTC, EAA, and DOJ data tying each barrier class directly to how Wayfinder detects and fixes it.
 
 ## Verified Quality & Benchmarks
-- **Full 10/10 Live Gemini E2E Sweep (`scripts/benchmark_personas.py`):** **10/10 completed after heal**, **10/10 `self_check_ok=True`**, **aggregate deterministic DOM delta `108 → 12` (`−96`, `88.9%` reduction)**; Pass B prompt polish achieved **100% (`→ 0`)** on **5/5 targeted demo×persona pairs** (`color_blind` `/demo/civic-portal` **`16 → 0`**, `deaf_hard_of_hearing` `/demo/media-hub` **`9 → 0`**, `vestibular_motion` `/demo/media-hub` **`9 → 0`**, `magnifier_reflow` `/demo/media-hub` **`9 → 0`**, `switch_access` `/demo/saas-billing` **`5 → 0`**).
+- **30 live Gemini runs** (`scripts/benchmark_personas.py --repeat 3`, 2027-01-01, commit `4a82882`, all 10 lenses × 3). Gemini was blocked in 21 of 30 runs before the repair, and it completed the task in **30 of 30** after it. No run needed a second repair. The median run took 88 s, without voice.
+
+  | Demo page | Lenses | Runs completed after repair | Problems found per run |
+  |---|---|---|---|
+  | `/demo/checkout` | Screen reader, low vision, tunnel vision, dyslexia | 12 of 12 | 11 → 0 (one run: 1) |
+  | `/demo/civic-portal` | Color blind, motor tremor | 6 of 6 | 16 → 0 |
+  | `/demo/saas-billing` | Switch access | 3 of 3 | 6 → 0 |
+  | `/demo/media-hub` | Deaf, motion, 200% zoom | 9 of 9 | 11 → 1 (real captions need a person) |
+
+  The list of problems holds at most 8 items of one type, so a page can have more. The repair prompt does not name parts of the demo pages. A separate test page that the prompt does not know went from 20 to 0 problems in 3 of 3 runs.
 - **Playwright + `axe-core` Audit (`scripts/verify_e2e_a11y.py`):** **56 route×theme×viewport matrix cells + 21 interactive checks** (including deep-links, live Quick Scan, all 10 lenses + Deut/Prot/Trit, mobile bottom sheets, `390×844` Auth dialog & Heal & PR blowout checks, `320×568`/`390×844`/`1280×800` exported HTML report checks, and `/demo/media-hub`) — **0 WCAG 2.0/2.1/2.2 A/AA & best-practice violations**, **0 horizontal overflows**, **0 console/page/WS errors**.
-- **Automated Backend Suite (`backend/tests/`):** **78/78 `pytest` tests passing** covering DOM probe (20 checks + 4 mobile checks), keyboard Tab audit, patch safety & rollback, diff normalization, orchestrator deltas/Repair Pass 2/monotonic progress/Quick Scan, external-URL resilience, origin-scoped Auth & Secret Vault isolation, Cabinet envelope encryption & tenant isolation, GitHub App RS256 JWT + GitLab OAuth 2.0, multi-provider VCS, 4-client WS concurrency & mid-heal cancellation, GitHub PR diagnostics, MV3 extension CSP/parity & `/api/assist/*`, and sensory transforms.
+- **Automated Backend Suite (`backend/tests/`):** **147 `pytest` tests passing** covering DOM probe (20 checks + 4 mobile checks), keyboard Tab audit, patch safety & rollback, diff normalization, orchestrator deltas/Repair Pass 2/monotonic progress/Quick Scan, external-URL resilience, origin-scoped Auth & Secret Vault isolation, Cabinet envelope encryption & tenant isolation, GitHub App RS256 JWT + GitLab OAuth 2.0, multi-provider VCS, 4-client WS concurrency & mid-heal cancellation, GitHub PR diagnostics, MV3 extension CSP/parity & `/api/assist/*`, and sensory transforms.
 
 ## Runtime Gemini API Architecture
 Wayfinder calls four current 2026 Gemini API models at runtime via the official `google-genai` Python SDK behind provider-agnostic protocols (`AgentEngine`, `BrowserDriver`, `RealtimeSink`):

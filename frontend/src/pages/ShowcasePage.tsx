@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowRight,
   Brain,
-  CheckCircle2,
   CircleDot,
   ExternalLink,
   Eye,
@@ -310,38 +309,39 @@ const DISABILITIES: DisabilityItem[] = [
   },
 ];
 
+// 30 live runs on 2027-01-01: scripts/benchmark_personas.py --repeat 3
 const BENCHMARKS = [
   {
     site: "Aurora Goods Checkout",
-    persona: "Screen Reader",
-    before: "Blocked · 0.4%",
-    after: "Completed · 98.1%",
-    fixed: "DOM 11 → 2 (−9)",
-    note: "71.1s total · 267ms Decision 2 · self-check passed",
+    lenses: "Screen reader, low vision, tunnel vision, dyslexia",
+    runs: 12,
+    blocked: 3,
+    findings: "11 → 0",
+    note: "One of the 12 runs left one heading problem open.",
   },
   {
     site: "Metro Civic Portal",
-    persona: "Color Blind (0.9)",
-    before: "Blocked · 1.3%",
-    after: "Completed · 99.1%",
-    fixed: "6 WCAG barriers",
-    note: "Hatching + ✓/✕ badges · 36px targets · Deut/Prot/Trit",
+    lenses: "Color blind, motor tremor",
+    runs: 6,
+    blocked: 6,
+    findings: "16 → 0",
+    note: "Dates got larger buttons and a check mark or a cross.",
   },
   {
     site: "Nimbus SaaS Billing",
-    persona: "Switch Access",
-    before: "Blocked · 0.5%",
-    after: "Completed · 92.0%",
-    fixed: "6 WCAG barriers",
-    note: "Active Tab audit caught cookie trap · hover menu healed",
+    lenses: "Switch access",
+    runs: 3,
+    blocked: 3,
+    findings: "6 → 0",
+    note: "The keyboard can now leave the cookie notice and open the menu.",
   },
   {
     site: "Pulse Media Hub",
-    persona: "Deaf / Motion / Reflow",
-    before: "Blocked · 0.4%",
-    after: "Completed · 98.7%",
-    fixed: "DOM 9 → 1 (−8)",
-    note: "3/3 new personas verified · 0 Repair Pass 2 retries",
+    lenses: "Deaf, motion, 200% zoom",
+    runs: 9,
+    blocked: 9,
+    findings: "11 → 1",
+    note: "The open item is a video without captions. Only a person can write real captions.",
   },
 ];
 
@@ -589,37 +589,31 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Measured live on real Gemini 2026 models</h2>
+              <h2>30 live runs, 30 tasks completed</h2>
               <p>
-                All <strong>10/10 disability lenses</strong> verified end-to-end (0 JS patch errors), and Wayfinder
-                itself passes <strong>0 axe-core violations</strong> across 40 matrix cells + 7 interactive E2E checks.
+                We ran each lens three times on the demo pages with the live Gemini models. Before the repair, Gemini
+                was blocked in 21 of the 30 runs. After the repair, it completed the task in all 30.
               </p>
             </div>
 
             <div className="two-col-grid">
               {BENCHMARKS.map((b) => (
                 <article key={b.site} className="promo-card benchmark-card">
-                  <div className="card-top-row">
-                    <span className="status-chip success">
-                      <CheckCircle2 size={12} aria-hidden="true" />
-                      {b.fixed}
-                    </span>
-                    <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                      {b.persona}
-                    </span>
-                  </div>
                   <h3>{b.site}</h3>
+                  <p>{b.lenses}</p>
                   <div className="proof-grid">
                     <div className="proof-metric">
-                      <span className="label">Before</span>
-                      <span className="val" style={{ color: "var(--accent-danger)" }}>{b.before}</span>
+                      <span className="label">Tasks completed</span>
+                      <span className="val">
+                        {b.runs - b.blocked} → {b.runs} of {b.runs}
+                      </span>
                     </div>
                     <div className="proof-metric">
-                      <span className="label">After</span>
-                      <span className="val" style={{ color: "var(--accent-emerald)" }}>{b.after}</span>
+                      <span className="label">Problems found per run</span>
+                      <span className="val">{b.findings}</span>
                     </div>
                   </div>
-                  <p className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{b.note}</p>
+                  <p>{b.note}</p>
                 </article>
               ))}
             </div>
