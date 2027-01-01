@@ -144,14 +144,42 @@ DOM_PROBE_SCRIPT = r"""
     return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
   }
 
+  function blend(top, under) {
+    const mix = (k) => top[k] * top.a + under[k] * (1 - top.a);
+    return { r: mix("r"), g: mix("g"), b: mix("b"), a: 1 };
+  }
+
+  // Solid color behind the element, or null when it cannot be known (image, gradient, unsupported color syntax)
   function effectiveBg(el) {
-    let cur = el;
-    while (cur && cur.nodeType === 1) {
-      const c = parseRGB(getComputedStyle(cur).backgroundColor);
-      if (c && c.a > 0.15) return c;
-      cur = cur.parentElement;
+    const layers = [];
+    for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      const st = getComputedStyle(cur);
+      if (st.backgroundImage !== "none") return null;
+      const c = parseRGB(st.backgroundColor);
+      if (!c) return null;
+      if (c.a > 0) layers.push(c);
+      if (c.a === 1) break;
     }
-    return { r: 255, g: 255, b: 255, a: 1 };
+    return layers.reduceRight((under, top) => blend(top, under), { r: 255, g: 255, b: 255, a: 1 });
+  }
+
+  // Contrast result for an element that owns text, or null when it passes, is exempt, or cannot be measured
+  function contrastFailure(el) {
+    if (el.closest("[disabled], [aria-disabled='true']")) return null;
+    const st = getComputedStyle(el);
+    const fg = parseRGB(st.color);
+    const bg = effectiveBg(el);
+    if (!fg || !bg) return null;
+    for (let cur = el; cur; cur = cur.parentElement) {
+      const cs = getComputedStyle(cur);
+      // A fading animation changes the value on each frame, so measure animated elements at full opacity
+      if (cs.animationName === "none") fg.a *= parseFloat(cs.opacity);
+    }
+    const px = parseFloat(st.fontSize);
+    const isLarge = px >= 24 || (px >= 18.66 && parseInt(st.fontWeight, 10) >= 700);
+    const required = isLarge ? 3 : 4.5;
+    const ratio = contrastRatio(blend(fg, bg), bg);
+    return ratio < required ? { ratio, required } : null;
   }
 
   function isVisible(el) {
@@ -186,6 +214,12 @@ DOM_PROBE_SCRIPT = r"""
   function selectorFor(el) {
     if (!el || el.nodeType !== 1) return "";
     if (el.id) return `#${CSS.escape(el.id)}`;
+    // Prefer a class that exists in the page source: patches and source diffs can use it after a reload
+    for (const cls of el.classList) {
+      if (/^(wf-|is-|has-|js-)|^(active|open|selected|current|hover|focus|disabled|hidden|show|on)$/.test(cls)) continue;
+      const sel = `.${CSS.escape(cls)}`;
+      if (document.querySelectorAll(sel).length === 1) return sel;
+    }
     const wf = el.getAttribute("data-wf-id");
     if (wf) return `[data-wf-id="${wf}"]`;
     return el.tagName.toLowerCase();
@@ -268,24 +302,25 @@ DOM_PROBE_SCRIPT = r"""
       addIssue(el, "focus_trap", `Element ${selectorFor(el)} uses positive tabindex="${ti}", disrupting natural focus order (WCAG 2.4.3).`);
     }
 
-    // 5. Low text contrast (<4.5:1)
-    const directText = (el.innerText || "").trim();
-    if (directText && directText.length <= 220) {
-      const fg = parseRGB(st.color);
-      const bg = effectiveBg(el);
-      if (fg && bg) {
-        const ratio = contrastRatio(fg, bg);
-        if (ratio < 4.3) {
-          addIssue(el, "low_contrast", `Text in ${selectorFor(el)} has contrast ${ratio.toFixed(2)}:1 (<4.5:1 WCAG 1.4.3).`);
-        }
-      }
-    }
-
     // 6. Explicitly suppressed focus outline on focused control
     if ((isNativeInteractive || hasClick) && (st.outlineStyle === "none" || parseFloat(st.outlineWidth) === 0) && st.boxShadow === "none") {
       if (document.activeElement === el) {
         addIssue(el, "focus_outline_hidden", `Focused control ${selectorFor(el)} hides its visible focus ring (WCAG 2.4.7).`);
       }
+    }
+  }
+
+  // 5. Low text contrast on every visible element that owns text (WCAG 1.4.3)
+  const textOwners = new Set();
+  const textWalker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+  for (let n = textWalker.nextNode(), i = 0; n && i < 4000 && textOwners.size < 600; n = textWalker.nextNode(), i++) {
+    if (n.data.trim()) textOwners.add(n.parentElement);
+  }
+  for (const el of textOwners) {
+    if (/^(script|style|noscript|template|option)$/i.test(el.tagName) || !isVisible(el)) continue;
+    const fail = contrastFailure(el);
+    if (fail) {
+      addIssue(el, "low_contrast", `Text in ${selectorFor(el)} has contrast ${fail.ratio.toFixed(2)}:1 (needs ${fail.required}:1, WCAG 1.4.3).`);
     }
   }
 

@@ -26,14 +26,42 @@
     return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
   }
 
+  function blend(top, under) {
+    const mix = (k) => top[k] * top.a + under[k] * (1 - top.a);
+    return { r: mix("r"), g: mix("g"), b: mix("b"), a: 1 };
+  }
+
+  // Solid color behind the element, or null when it cannot be known (image, gradient, unsupported color syntax)
   function effectiveBg(el) {
-    let cur = el;
-    while (cur && cur.nodeType === 1) {
-      const c = parseRGB(getComputedStyle(cur).backgroundColor);
-      if (c && c.a > 0.15) return c;
-      cur = cur.parentElement;
+    const layers = [];
+    for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      const st = getComputedStyle(cur);
+      if (st.backgroundImage !== "none") return null;
+      const c = parseRGB(st.backgroundColor);
+      if (!c) return null;
+      if (c.a > 0) layers.push(c);
+      if (c.a === 1) break;
     }
-    return { r: 255, g: 255, b: 255, a: 1 };
+    return layers.reduceRight((under, top) => blend(top, under), { r: 255, g: 255, b: 255, a: 1 });
+  }
+
+  // Contrast result for an element that owns text, or null when it passes, is exempt, or cannot be measured
+  function contrastFailure(el) {
+    if (el.closest("[disabled], [aria-disabled='true']")) return null;
+    const st = getComputedStyle(el);
+    const fg = parseRGB(st.color);
+    const bg = effectiveBg(el);
+    if (!fg || !bg) return null;
+    for (let cur = el; cur; cur = cur.parentElement) {
+      const cs = getComputedStyle(cur);
+      // A fading animation changes the value on each frame, so measure animated elements at full opacity
+      if (cs.animationName === "none") fg.a *= parseFloat(cs.opacity);
+    }
+    const px = parseFloat(st.fontSize);
+    const isLarge = px >= 24 || (px >= 18.66 && parseInt(st.fontWeight, 10) >= 700);
+    const required = isLarge ? 3 : 4.5;
+    const ratio = contrastRatio(blend(fg, bg), bg);
+    return ratio < required ? { ratio, required } : null;
   }
 
   function selectorFor(el) {
@@ -46,7 +74,7 @@
     const issues = [];
     let counter = 1;
     const candidates = Array.from(
-      document.querySelectorAll("a, button, input, select, textarea, [role], [onclick], [tabindex], .x-btn, .pay-btn, .toggle, .menu-trigger, .menu-item, .day-cell, .subtle-hint, .promo-fineprint, .panel-sub")
+      document.querySelectorAll("a, button, input, select, textarea, [role], [onclick], [tabindex], .x-btn, .pay-btn, .toggle, .menu-trigger, .menu-item, .day-cell")
     ).slice(0, 220);
 
     for (const el of candidates) {
@@ -84,16 +112,26 @@
       if (parseInt(el.getAttribute("tabindex") || "0", 10) > 0 && issues.length < 25) {
         issues.push({ selector: sel, kind: "focus_trap", detail: `Positive tabindex="${el.getAttribute("tabindex")}"` });
       }
-      if (name && name.length <= 180 && issues.length < 25) {
-        const fg = parseRGB(st.color);
-        const bg = effectiveBg(el);
-        if (fg && bg) {
-          const ratio = contrastRatio(fg, bg);
-          if (ratio < 4.3) {
-            issues.push({ selector: sel, kind: "low_contrast", detail: `Contrast ${ratio.toFixed(2)}:1 (<4.5:1)` });
-          }
-        }
-      }
+    }
+
+    // Low text contrast on every visible element that owns text (WCAG 1.4.3)
+    const textOwners = new Set();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(), i = 0; n && i < 4000 && textOwners.size < 600; n = walker.nextNode(), i++) {
+      if (n.data.trim()) textOwners.add(n.parentElement);
+    }
+    let contrastCount = 0;
+    for (const el of textOwners) {
+      if (contrastCount >= 8) break;
+      if (/^(script|style|noscript|template|option)$/i.test(el.tagName)) continue;
+      const st = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      if (st.visibility === "hidden" || parseFloat(st.opacity) === 0 || r.width === 0 || r.height === 0) continue;
+      const fail = contrastFailure(el);
+      if (!fail) continue;
+      if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
+      issues.push({ selector: selectorFor(el), kind: "low_contrast", detail: `Contrast ${fail.ratio.toFixed(2)}:1 (needs ${fail.required}:1)` });
+      contrastCount++;
     }
 
     // --- Extended WCAG 2.2 Parity Checks ---
