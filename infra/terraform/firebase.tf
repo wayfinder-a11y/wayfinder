@@ -9,7 +9,7 @@ resource "google_identity_platform_config" "auth" {
   provider = google-beta
   project  = var.project_id
 
-  autodelete_anonymous_users = true
+  autodelete_anonymous_users = false
   authorized_domains         = var.authorized_domains
 
   sign_in {
@@ -26,4 +26,11 @@ resource "google_identity_platform_config" "auth" {
   }
 
   depends_on = [google_firebase_project.default]
+
+  lifecycle {
+    ignore_changes = [
+      multi_tenant,
+      sign_in[0].phone_number,
+    ]
+  }
 }

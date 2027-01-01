@@ -32,12 +32,14 @@ resource "google_cloud_run_v2_service" "studio" {
 
   depends_on = [google_project_service.enabled]
 
-  # CI/CD (gcloud run deploy --source . / --update-env-vars) owns the active image
-  # and runtime secret env vars so Terraform never reverts live revisions or wipes keys.
+  # CI/CD (gcloud run deploy --source . / --update-env-vars) owns the active image,
+  # build metadata, and runtime secret env vars so Terraform never reverts live revisions or wipes keys.
   lifecycle {
     ignore_changes = [
       template[0].containers[0].image,
       template[0].containers[0].env,
+      build_config,
+      scaling,
       client,
       client_version,
     ]
@@ -69,4 +71,14 @@ resource "google_cloud_run_domain_mapping" "custom_domain" {
   }
 
   depends_on = [google_cloud_run_v2_service.studio]
+
+  # Imported domain mappings omit spec.certificate_mode in the API response;
+  # ignoring spec avoids replacing the live TLS-provisioned custom domain.
+  lifecycle {
+    ignore_changes = [
+      spec,
+      metadata[0].annotations,
+      metadata[0].labels,
+    ]
+  }
 }
