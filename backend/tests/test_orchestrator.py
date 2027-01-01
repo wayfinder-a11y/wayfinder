@@ -1,0 +1,272 @@
+from __future__ import annotations
+
+import asyncio
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app.models import (
+    AgentAction,
+    BarrierItem,
+    DOMProbeFacts,
+    DOMProbeIssue,
+    DecisionMetrics,
+    KeyboardAuditSummary,
+    PatchProposal,
+    PersonaId,
+    PreviewRequestPayload,
+    StartRunPayload,
+)
+from app.orchestrator import WayfinderSessionController
+
+
+class FakeSink:
+    def __init__(self) -> None:
+        self.events: list[dict[str, Any]] = []
+        self.frames: int = 0
+        self.surfaces: int = 0
+
+    async def send_json(self, payload: dict[str, Any]) -> None:
+        self.events.append(payload)
+
+    async def send_frame(self, jpeg_b64: str, width: int, height: int) -> None:
+        self.frames += 1
+
+    async def send_surface(self, update: Any) -> None:
+        self.surfaces += 1
+
+    async def send_data_update(self, update: Any) -> None:
+        pass
+
+
+class FakeBrowserSession:
+    def __init__(self, *, bot_challenge: bool = False, fail_first_inject: bool = False, slow_delay: float = 0.0) -> None:
+        self.bot_challenge = bot_challenge
+        self.fail_first_inject = fail_first_inject
+        self.inject_calls = 0
+        self.slow_delay = slow_delay
+        self.patched = False
+        self.closed = False
+
+    async def navigate(self, url: str) -> None:
+        if self.slow_delay:
+            await asyncio.sleep(self.slow_delay)
+        self.url = url
+
+    async def start_stream(self, on_frame: Any) -> None:
+        pass
+
+    async def stop_stream(self) -> None:
+        pass
+
+    async def capture_jpeg(self, quality: int = 72) -> bytes:
+        return b"\xff\xd8\xff\xe0fakejpeg"
+
+    async def probe_dom(self) -> DOMProbeFacts:
+        if self.bot_challenge:
+            return DOMProbeFacts(
+                url="https://example.com",
+                title="Just a moment...",
+                is_bot_challenge=True,
+                bot_challenge_reason="CAPTCHA detected.",
+            )
+        if not self.patched:
+            issues = [
+                DOMProbeIssue(wf_id="wf-1", selector="#close", tag="span", kind="unlabeled_control", detail="unlabeled"),
+                DOMProbeIssue(wf_id="wf-2", selector="#pay", tag="div", kind="non_semantic_clickable", detail="div btn"),
+                DOMProbeIssue(wf_id="wf-3", selector=".hint", tag="p", kind="low_contrast", detail="2.1:1"),
+            ]
+        else:
+            issues = [
+                DOMProbeIssue(wf_id="wf-3", selector=".hint", tag="p", kind="low_contrast", detail="4.1:1"),
+            ]
+        return DOMProbeFacts(url="/demo/checkout", title="Aurora Checkout", issues=issues, aria_snapshot="- document")
+
+    async def audit_keyboard_navigation(self, max_tabs: int = 12) -> KeyboardAuditSummary:
+        return KeyboardAuditSummary(tab_stops_visited=4, focus_trap_detected=not self.patched)
+
+    async def execute_computer_use(self, name: str, arguments: dict[str, Any], persona: PersonaId, step_seed: int, severity: float = 0.7):
+        return "Clicked.", None, None, None, None
+
+    async def execute_keyboard(self, action: str, text: str = "") -> str:
+        if self.slow_delay:
+            await asyncio.sleep(self.slow_delay)
+        return f"Pressed {action}."
+
+    async def forward_user_input(self, payload: dict[str, Any]) -> dict[str, Any] | None:
+        return None
+
+    async def inject_patch(self, css_patch: str, js_patch: str) -> tuple[bool, str, list[dict[str, Any]]]:
+        self.inject_calls += 1
+        if self.fail_first_inject and self.inject_calls == 1:
+            return False, "Patch rolled back: body became hidden", []
+        self.patched = True
+        return True, "OK", []
+
+    async def toggle_patch(self, enabled: bool) -> bool:
+        self.patched = enabled
+        return enabled
+
+    async def get_rects_for_selectors(self, selectors: list[str]) -> list[dict[str, Any]]:
+        return [{"selector": s, "rect": {"x": 10, "y": 10, "width": 80, "height": 36}} for s in selectors]
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+class FakeBrowserDriver:
+    def __init__(self, session: FakeBrowserSession) -> None:
+        self._session = session
+        self.new_calls = 0
+
+    @property
+    def is_ready(self) -> bool:
+        return True
+
+    async def start(self) -> None:
+        pass
+
+    async def stop(self) -> None:
+        pass
+
+    async def new_session(self) -> FakeBrowserSession:
+        self.new_calls += 1
+        return self._session
+
+
+class FakeAgentEngine:
+    def __init__(self) -> None:
+        self.synthesize_calls = 0
+        self.retry_errors_seen: list[str | None] = []
+        self.phase_call_idx = 0
+
+    @property
+    def is_configured(self) -> bool:
+        return True
+
+    async def next_action(self, **kwargs: Any) -> AgentAction:
+        self.phase_call_idx += 1
+        if self.phase_call_idx == 1:
+            return AgentAction(kind="blocked", name="blocked", monologue="Stuck on modal.", summary="Blocked")
+        return AgentAction(kind="complete", name="complete", monologue="Order placed!", summary="Completed")
+
+    async def evaluate_step(self, **kwargs: Any) -> DecisionMetrics:
+        is_done = kwargs.get("action_summary") == "Completed"
+        return DecisionMetrics(
+            is_focus_trapped=0.0 if is_done else 0.9,
+            goal_completed=0.98 if is_done else 0.02,
+            barrier_severity=0.0 if is_done else 3.0,
+            primary_barrier_type="none" if is_done else "focus_trap",
+            latency_ms=120,
+        )
+
+    async def synthesize_patch(self, **kwargs: Any) -> PatchProposal:
+        self.synthesize_calls += 1
+        self.retry_errors_seen.append(kwargs.get("retry_error"))
+        return PatchProposal(
+            summary="Fixed modal and button",
+            expected_impact="Unblocked checkout",
+            barriers=[
+                BarrierItem(
+                    id="b1",
+                    title="Unlabeled close",
+                    wcag_criterion="4.1.2 Name, Role, Value",
+                    selector="#close",
+                    explanation="Added label",
+                    fix_label="+ aria-label",
+                ),
+                BarrierItem(
+                    id="b2",
+                    title="Non-semantic pay div",
+                    wcag_criterion="2.1.1 Keyboard",
+                    selector="#pay",
+                    explanation="Made keyboard operable",
+                    fix_label="+ role=button",
+                ),
+            ],
+            css_patch="button:focus-visible { outline: 3px solid blue; }",
+            js_patch="",
+        )
+
+    async def synthesize_speech(self, **kwargs: Any) -> str | None:
+        return None
+
+    async def generate_source_patch(self, **kwargs: Any) -> tuple[str, str, str]:
+        return "", "", ""
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_full_loop_computes_deterministic_delta_and_retries_rollback():
+    sink = FakeSink()
+    browser = FakeBrowserSession(fail_first_inject=True)
+    driver = FakeBrowserDriver(browser)
+    engine = FakeAgentEngine()
+    sem = asyncio.Semaphore(1)
+
+    ctrl = WayfinderSessionController(session_id="t1", sink=sink, driver=driver, engine=engine, semaphore=sem)
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Place order", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    assert ctrl._run_task is not None
+    await ctrl._run_task
+    await ctrl.close()
+
+    # Rollback triggered 1 clean retry with retry_error passed to Gemini 4 Neon
+    assert engine.synthesize_calls == 2
+    assert engine.retry_errors_seen[0] is None
+    assert "rolled back" in (engine.retry_errors_seen[1] or "").lower()
+
+    complete_ev = [e for e in sink.events if e.get("type") == "run_complete"]
+    assert len(complete_ev) == 1
+    summary = complete_ev[0]["summary"]
+    assert summary["before_status"] == "blocked"
+    assert summary["after_status"] == "completed"
+    assert summary["before_issues_count"] == 3
+    assert summary["after_issues_count"] == 1
+    assert summary["resolved_issues_count"] == 2
+    assert summary["before_issues_by_kind"] == {"unlabeled_control": 1, "non_semantic_clickable": 1, "low_contrast": 1}
+    assert summary["after_issues_by_kind"] == {"low_contrast": 1}
+    assert not sem.locked() and browser.closed is True
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_blocks_bot_challenge_and_rejects_bad_preview_without_slot():
+    sink = FakeSink()
+    browser = FakeBrowserSession(bot_challenge=True)
+    driver = FakeBrowserDriver(browser)
+    engine = FakeAgentEngine()
+    sem = asyncio.Semaphore(1)
+
+    ctrl = WayfinderSessionController(session_id="t2", sink=sink, driver=driver, engine=engine, semaphore=sem)
+    await ctrl.preview_url(PreviewRequestPayload(target_url="http://127.0.0.1:9999/secret", persona=PersonaId.SCREEN_READER))
+    assert driver.new_calls == 0
+    assert any(e.get("type") == "error" and e.get("code") == "preview_failed" for e in sink.events)
+
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Test", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    assert ctrl._run_task is not None
+    await ctrl._run_task
+    assert any(e.get("type") == "error" and e.get("code") == "bot_challenge" for e in sink.events)
+    assert engine.synthesize_calls == 0
+    await ctrl.close()
+    assert not sem.locked()
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_cancellation_releases_semaphore():
+    sink = FakeSink()
+    browser = FakeBrowserSession(slow_delay=0.4)
+    driver = FakeBrowserDriver(browser)
+    engine = FakeAgentEngine()
+    sem = asyncio.Semaphore(1)
+
+    ctrl = WayfinderSessionController(session_id="t3", sink=sink, driver=driver, engine=engine, semaphore=sem)
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Test", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    await asyncio.sleep(0.05)
+    await ctrl.stop_run()
+    await ctrl.close()
+    assert browser.closed is True
+    assert not sem.locked()

@@ -656,6 +656,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
    - Make `:hover`-only dropdown menus also open on `:focus-within` and `.wf-open` class!
 2. JS (`js_patch`):
    - MUST be completely IDEMPOTENT (safe if called repeatedly by a MutationObserver!). Guard every `addEventListener` using `if (!el.dataset.wfBound) {{ el.dataset.wfBound = "1"; ... }}`.
+   - SAFETY: NEVER use `.innerHTML =`, `.outerHTML =`, `document.write()`, `eval()`, `new Function()`, `fetch()`, `window.location`, or `document.cookie` — always use safe DOM APIs (`textContent`, `createElement`, `setAttribute`, `appendChild`, `insertBefore`).
    - NEVER break existing `onclick` handlers — invoke `el.click()` on `Enter` (`keydown`) and `Space` (`keyup`, with `e.preventDefault()` on `keydown`) for custom clickable `<div>`/`<span>` buttons/toggles/menu items!
    - For modal overlays (like `.promo-overlay`): set `role="dialog"`, `aria-modal="true"`, make close icon focusable (`role="button"`, `tabindex="0"`, `aria-label="Close promotion dialog"`), bind `Escape` key to close it, and move initial focus into the dialog if visible (only once via `dataset.wfFocused`).
    - For positive `tabindex` / cookie focus traps: set `tabindex="0"` or remove positive `tabindex`, neutralize any keydown focus trap by replacing or intercepting in capture phase (`addEventListener("keydown", ..., true)`), and ensure cookie banner does not block Tab flow!

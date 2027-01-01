@@ -181,6 +181,11 @@ class RunSummary(BaseModel):
     wcag_criteria_fixed: list[str] = Field(default_factory=list)
     before_goal_confidence: float = 0.0
     after_goal_confidence: float = 0.0
+    before_issues_count: int = 0
+    after_issues_count: int = 0
+    resolved_issues_count: int = 0
+    before_issues_by_kind: dict[str, int] = Field(default_factory=dict)
+    after_issues_by_kind: dict[str, int] = Field(default_factory=dict)
     total_duration_s: float = 0.0
 
 

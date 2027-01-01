@@ -195,6 +195,15 @@ export function A2UIRenderer({
                   <p className="card-body">
                     Fixed <strong>{p.barriersFixed}</strong> barrier{p.barriersFixed === 1 ? "" : "s"} · Decision 2 goal
                     confidence: <span className="mono">{p.beforeGoalConfidence}% → {p.afterGoalConfidence}%</span>
+                    {typeof p.beforeIssuesCount === "number" && p.beforeIssuesCount > 0 && (
+                      <>
+                        {" "}· DOM checks:{" "}
+                        <span className="mono">
+                          {p.beforeIssuesCount} → {p.afterIssuesCount}
+                          {p.resolvedIssuesCount > 0 ? ` (−${p.resolvedIssuesCount})` : ""}
+                        </span>
+                      </>
+                    )}
                   </p>
 
                   {Array.isArray(p.wcagCriteriaFixed) && p.wcagCriteriaFixed.length > 0 && (

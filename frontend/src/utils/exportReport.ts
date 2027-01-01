@@ -41,6 +41,11 @@ export function buildMarkdownReport({
       `- **After Live Heal:** \`${summary.after_status}\` (${summary.after_steps} steps · Decision 2 confidence ${Math.round(summary.after_goal_confidence * 100)}%)`,
       `- **Barriers Fixed:** ${summary.barriers_fixed} (${summary.total_duration_s.toFixed(1)}s total)`,
     );
+    if (typeof summary.before_issues_count === "number" && summary.before_issues_count > 0) {
+      lines.push(
+        `- **Deterministic DOM Checks:** ${summary.before_issues_count} → ${summary.after_issues_count ?? 0} (${summary.resolved_issues_count ?? 0} resolved)`,
+      );
+    }
     if (summary.wcag_criteria_fixed.length) {
       lines.push(`- **WCAG Criteria Resolved:** ${summary.wcag_criteria_fixed.join(", ")}`);
     }
@@ -183,6 +188,7 @@ export function downloadHtmlReport(payload: ReportPayload): void {
       <div class="kpi"><div class="lbl">Before Patch</div><div class="val err">${escHtml(summary.before_status.toUpperCase())} (${summary.before_steps} steps · ${Math.round(summary.before_goal_confidence * 100)}%)</div></div>
       <div class="kpi"><div class="lbl">After Live Heal</div><div class="val ok-txt">${escHtml(summary.after_status.toUpperCase())} (${summary.after_steps} steps · ${Math.round(summary.after_goal_confidence * 100)}%)</div></div>
       <div class="kpi"><div class="lbl">Barriers Fixed</div><div class="val">${summary.barriers_fixed} WCAG items</div></div>
+      ${typeof summary.before_issues_count === "number" && summary.before_issues_count > 0 ? `<div class="kpi"><div class="lbl">DOM Check Delta</div><div class="val mono ok-txt">${summary.before_issues_count} → ${summary.after_issues_count ?? 0} (−${summary.resolved_issues_count ?? 0})</div></div>` : ""}
       <div class="kpi"><div class="lbl">Total Duration</div><div class="val mono">${summary.total_duration_s.toFixed(1)}s</div></div>
     </div>` : ""}
   </section>

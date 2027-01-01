@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections import Counter
 import time
 import uuid
 from typing import Any
@@ -485,8 +486,9 @@ class WayfinderSessionController:
                 await self._set_phase(PhaseId.VERIFY, "Reloading fresh page with patch injected and re-running persona…")
                 self._focus_trail = []
                 await browser.navigate(payload.target_url)
-                await browser.inject_patch(patch.css_patch, patch.js_patch)
-                self._patch_enabled = True
+                p3_ok, _, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
+                self._patch_enabled = p3_ok
+                after_initial_probe = await browser.probe_dom()
 
                 after_status, after_steps, _, after_goal_conf = await self._execute_agent_pass(
                     browser=browser,
@@ -494,10 +496,16 @@ class WayfinderSessionController:
                     phase_tag="after",
                     max_steps=max(payload.max_steps + 5, 11),
                 )
+            else:
+                after_initial_probe = initial_probe
 
             # Wait briefly for any in-flight Decision 2 tasks (do not block on slow TTS)
             total_s = time.perf_counter() - t_start
             wcag_fixed = sorted({b.wcag_criterion for b in (self._patch.barriers if self._patch else [])})
+            before_by_kind = dict(Counter(i.kind for i in initial_probe.issues))
+            after_by_kind = dict(Counter(i.kind for i in after_initial_probe.issues))
+            before_count = len(initial_probe.issues)
+            after_count = len(after_initial_probe.issues)
             self._summary = RunSummary(
                 before_status=before_status,  # type: ignore[arg-type]
                 after_status=after_status,  # type: ignore[arg-type]
@@ -507,6 +515,11 @@ class WayfinderSessionController:
                 wcag_criteria_fixed=wcag_fixed,
                 before_goal_confidence=before_goal_conf,
                 after_goal_confidence=after_goal_conf,
+                before_issues_count=before_count,
+                after_issues_count=after_count,
+                resolved_issues_count=max(0, before_count - after_count),
+                before_issues_by_kind=before_by_kind,
+                after_issues_by_kind=after_by_kind,
                 total_duration_s=total_s,
             )
             await self._set_phase(PhaseId.COMPLETE, "Closed-loop verification complete. Toggle patch or take control to test live!")

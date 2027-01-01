@@ -112,6 +112,11 @@ export interface RunSummary {
   wcag_criteria_fixed: string[];
   before_goal_confidence: number;
   after_goal_confidence: number;
+  before_issues_count?: number;
+  after_issues_count?: number;
+  resolved_issues_count?: number;
+  before_issues_by_kind?: Record<string, number>;
+  after_issues_by_kind?: Record<string, number>;
   total_duration_s: number;
 }
 
