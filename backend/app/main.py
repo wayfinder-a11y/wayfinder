@@ -265,12 +265,12 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
 ROUTE_META: dict[str, tuple[str, str, str]] = {
     "/": (
         "Wayfinder — Experience the Web in First Person",
-        "Seven real sensory & motor disability simulations, live Chromium CDP streaming, ~210ms barrier scoring, live DOM auto-healing, and verified GitHub PRs.",
+        "Ten real sensory, hearing, motor & cognitive disability simulations, 0-AI Quick WCAG 2.2 Scan, live Chromium CDP streaming, Gemini auto-healing, and verified GitHub PRs.",
         "/brand/og-card.png",
     ),
     "/studio": (
         "Wayfinder Studio — Live Accessibility Simulator & Auto-Heal",
-        "Experience any site through 7 real disability lenses, detect barriers in ~210ms with Gemini Decision 2, heal the DOM live with Gemini 4 Neon, and open a real GitHub PR.",
+        "Experience any site through 10 real disability lenses, scan 20 WCAG 2.2 checks instantly, heal the DOM safely with Gemini 4 Neon, and open a real GitHub PR.",
         "/brand/og-card.png",
     ),
     "/how-it-works": (
@@ -279,8 +279,8 @@ ROUTE_META: dict[str, tuple[str, str, str]] = {
         "/brand/og-card.png",
     ),
     "/extension": (
-        "Wayfinder Accessibility Shield — Companion Chrome Extension",
-        "Audit and live-heal any active Chrome tab (including localhost and logged-in apps) with a 100% CSP-safe MV3 Side Panel.",
+        "Wayfinder Accessibility Shield v1.1.0 — Companion Chrome Extension",
+        "Audit and live-heal any active Chrome tab (including localhost and logged-in apps) with a 100% CSP-safe MV3 Side Panel and 7 live empathy lenses.",
         "/brand/extension-shield.png",
     ),
     "/brand": (

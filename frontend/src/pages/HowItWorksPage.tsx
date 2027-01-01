@@ -150,7 +150,7 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
               <article className="promo-card">
                 <Zap size={20} className="cobalt-icon" aria-hidden="true" />
                 <h3>Deterministic WCAG 2.2 Probe</h3>
-                <p>19 zero-AI checks (including iframe &amp; open Shadow-DOM) + empirical Tab-order, reduced-motion, and 640px reflow audits powering instant Quick Scan.</p>
+                <p>20 zero-AI checks (including nested <code>@media</code> hover rules, open Shadow DOM, <code>&lt;iframe&gt;</code> titles, and <code>aria-hidden</code> focusables) + empirical Tab-order, reduced-motion, and 640px reflow audits powering instant Quick Scan.</p>
               </article>
               <article className="promo-card">
                 <ShieldCheck size={20} className="emerald-icon" aria-hidden="true" />
