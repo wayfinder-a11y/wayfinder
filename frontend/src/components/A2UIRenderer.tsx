@@ -26,6 +26,7 @@ interface A2UIRendererProps {
   stepFrames?: Record<string, string>;
   onSelectStep?: (stepId: string | null) => void;
   onExportHtml?: () => void;
+  onExportJson?: () => void;
   onCopyMarkdown?: () => Promise<void>;
   onStartAudit: () => void;
   onQuickScan?: () => void;
@@ -45,6 +46,7 @@ export function A2UIRenderer({
   stepFrames,
   onSelectStep,
   onExportHtml,
+  onExportJson,
   onCopyMarkdown,
   onStartAudit,
   onQuickScan,
@@ -295,12 +297,18 @@ export function A2UIRenderer({
                     </div>
                   )}
 
-                  {(onExportHtml || onCopyMarkdown) && (
+                  {(onExportHtml || onExportJson || onCopyMarkdown) && (
                     <div className="card-actions">
                       {onExportHtml && (
                         <button type="button" className="btn-secondary" onClick={onExportHtml}>
                           <Download size={13} aria-hidden="true" />
                           <span>Export HTML Report</span>
+                        </button>
+                      )}
+                      {onExportJson && (
+                        <button type="button" className="btn-secondary" onClick={onExportJson}>
+                          <Download size={13} aria-hidden="true" />
+                          <span>Export JSON</span>
                         </button>
                       )}
                       {onCopyMarkdown && (

@@ -19,6 +19,97 @@ interface ReportPayload {
   afterWipeSrc: string | null;
 }
 
+function inferWcagLevel(criterion: string): "A" | "AA" | "AAA" {
+  const c = criterion || "";
+  if (/\bAAA\b/i.test(c)) return "AAA";
+  if (/\bAA\b/i.test(c)) return "AA";
+  if (/\bLevel\s+A\b|\(A\)/i.test(c)) return "A";
+  const scMatch = c.match(/\b(\d+\.\d+\.\d+)\b/);
+  const sc = scMatch ? scMatch[1] : "";
+  if (["2.3.3", "1.4.6", "2.4.8", "2.4.9", "2.5.5"].includes(sc)) return "AAA";
+  if (["1.4.3", "1.4.4", "1.4.5", "1.4.10", "1.4.11", "1.4.12", "1.4.13", "2.4.6", "2.4.7", "2.5.8", "3.2.4"].includes(sc)) return "AA";
+  return "A";
+}
+
+function buildDeterministicDeltaRows(summary: RunSummary | null): { kind: string; before: number; after: number; delta: number }[] {
+  if (!summary) return [];
+  const beforeMap = summary.before_issues_by_kind || {};
+  const afterMap = summary.after_issues_by_kind || {};
+  const kinds = Array.from(new Set([...Object.keys(beforeMap), ...Object.keys(afterMap)])).sort();
+  return kinds.map((kind) => {
+    const before = Number(beforeMap[kind] ?? 0);
+    const after = Number(afterMap[kind] ?? 0);
+    return { kind, before, after, delta: after - before };
+  });
+}
+
+export function buildJsonReport(payload: ReportPayload) {
+  const { targetUrl, goal, persona, summary, patch, components } = payload;
+  const steps = components
+    .filter((c) => c.component === "PersonaMonologueCard")
+    .reverse()
+    .map((s) => ({
+      step_id: s.props.stepId,
+      phase: s.props.phase,
+      step_number: s.props.stepNumber,
+      action_summary: s.props.actionSummary,
+      monologue: s.props.monologue,
+      target_slip: s.props.targetSlip ?? null,
+      decision: s.props.decision ?? null,
+    }));
+
+  const barriers = (patch?.barriers || []).map((b) => ({
+    ...b,
+    wcag_level: inferWcagLevel(b.wcag_criterion),
+  }));
+  const byLevel = barriers.reduce(
+    (acc, b) => {
+      acc[b.wcag_level] = (acc[b.wcag_level] || 0) + 1;
+      return acc;
+    },
+    { A: 0, AA: 0, AAA: 0 } as Record<"A" | "AA" | "AAA", number>,
+  );
+
+  return {
+    schema_version: "1.0",
+    generated_at: new Date().toISOString(),
+    tool: "Wayfinder Accessibility Studio",
+    target_url: targetUrl,
+    goal,
+    persona: persona ? { id: persona.id, category: persona.category, label: persona.label, wcag_focus: persona.wcag_focus } : null,
+    summary: summary
+      ? {
+          ...summary,
+          deterministic_delta: buildDeterministicDeltaRows(summary),
+        }
+      : null,
+    barriers_by_level: byLevel,
+    barriers,
+    timeline: steps,
+    patch: patch
+      ? {
+          summary: patch.summary,
+          expected_impact: patch.expected_impact,
+          self_check_passed: patch.self_check_passed,
+          css_patch: patch.css_patch,
+          js_patch: patch.js_patch,
+          unified_diff: patch.unified_diff,
+        }
+      : null,
+  };
+}
+
+export function downloadJsonReport(payload: ReportPayload): void {
+  const report = buildJsonReport(payload);
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "wayfinder-report.json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function buildMarkdownReport({
   targetUrl,
   goal,
@@ -54,12 +145,23 @@ export function buildMarkdownReport({
     }
   }
 
+  const deltaRows = buildDeterministicDeltaRows(summary);
+  if (deltaRows.length) {
+    lines.push("", "## Deterministic Before → After Breakdown", "");
+    lines.push("| Check | Before | After | Delta |");
+    lines.push("|---|---:|---:|---:|");
+    for (const r of deltaRows) {
+      const d = r.delta === 0 ? "0" : r.delta > 0 ? `+${r.delta}` : `−${Math.abs(r.delta)}`;
+      lines.push(`| \`${r.kind}\` | ${r.before} | ${r.after} | ${d} |`);
+    }
+  }
+
   if (patch && patch.barriers.length) {
     lines.push("", "## Diagnosed WCAG 2.2 Barriers", "");
-    lines.push("| Criterion | Severity | Selector | Issue | Fix |");
-    lines.push("|---|---|---|---|---|");
+    lines.push("| Criterion | Level | Severity | Selector | Issue | Fix |");
+    lines.push("|---|---|---|---|---|---|");
     for (const b of patch.barriers) {
-      lines.push(`| ${b.wcag_criterion} | ${b.severity} | \`${b.selector}\` | ${b.title} — ${b.explanation} | ${b.fix_label} |`);
+      lines.push(`| ${b.wcag_criterion} | ${inferWcagLevel(b.wcag_criterion)} | ${b.severity} | \`${b.selector}\` | ${b.title} — ${b.explanation} | ${b.fix_label} |`);
     }
   }
 
@@ -102,12 +204,21 @@ export function downloadHtmlReport(payload: ReportPayload): void {
     .map(
       (b) => `<tr>
         <td><span class="badge">${escHtml(b.wcag_criterion)}</span></td>
+        <td><span class="badge amber">Level ${escHtml(inferWcagLevel(b.wcag_criterion))}</span></td>
         <td>${escHtml(b.severity)}</td>
         <td><code>${escHtml(b.selector)}</code></td>
         <td><strong>${escHtml(b.title)}</strong><div class="muted">${escHtml(b.explanation)}</div></td>
         <td><span class="badge ok">${escHtml(b.fix_label)}</span></td>
       </tr>`,
     )
+    .join("");
+
+  const deltaTableRows = buildDeterministicDeltaRows(summary)
+    .map((r) => {
+      const d = r.delta === 0 ? "0" : r.delta > 0 ? `+${r.delta}` : `−${Math.abs(r.delta)}`;
+      const cls = r.delta < 0 ? "ok-txt" : r.delta > 0 ? "err" : "muted";
+      return `<tr><td><code>${escHtml(r.kind)}</code></td><td>${r.before}</td><td>${r.after}</td><td class="mono ${cls}">${d}</td></tr>`;
+    })
     .join("");
 
   const stepItems = steps
@@ -196,7 +307,8 @@ export function downloadHtmlReport(payload: ReportPayload): void {
     </div>` : ""}
   </section>
   ${screenshotsHtml}
-  ${barriersRows ? `<section class="card"><h2>Diagnosed WCAG 2.2 Barriers</h2><table><thead><tr><th>Criterion</th><th>Severity</th><th>Selector</th><th>Issue</th><th>Fix</th></tr></thead><tbody>${barriersRows}</tbody></table></section>` : ""}
+  ${deltaTableRows ? `<section class="card"><h2>Deterministic Before → After Breakdown</h2><table><thead><tr><th>Probe Check</th><th>Before</th><th>After</th><th>Delta</th></tr></thead><tbody>${deltaTableRows}</tbody></table></section>` : ""}
+  ${barriersRows ? `<section class="card"><h2>Diagnosed WCAG 2.2 Barriers</h2><table><thead><tr><th>Criterion</th><th>Level</th><th>Severity</th><th>Selector</th><th>Issue</th><th>Fix</th></tr></thead><tbody>${barriersRows}</tbody></table></section>` : ""}
   ${stepItems ? `<section class="card"><h2>First-Person Journey Timeline</h2><ul class="timeline">${stepItems}</ul></section>` : ""}
   ${patchCode ? `<section class="card"><h2>Verified Runtime Patch</h2><pre>${escHtml(patchCode)}</pre></section>` : ""}
   <footer class="muted" style="text-align:center">Generated by Wayfinder — powered by the Gemini API (gemini-helium, gemini-decision-2, gemini-4-neon, gemini-3.8-flash-tts).</footer>

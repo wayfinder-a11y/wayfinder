@@ -12,7 +12,7 @@ import { ExtensionPage } from "./pages/ExtensionPage";
 import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { ShowcasePage } from "./pages/ShowcasePage";
 import type { ColorVisionMode, DemoPreset, PersonaId, PersonaOption } from "./types";
-import { buildMarkdownReport, downloadHtmlReport } from "./utils/exportReport";
+import { buildMarkdownReport, downloadHtmlReport, downloadJsonReport } from "./utils/exportReport";
 
 const FALLBACK_PRESETS: DemoPreset[] = [
   {
@@ -462,6 +462,7 @@ export default function App() {
               stepFrames={session.stepFrames}
               onSelectStep={setScrubStepId}
               onExportHtml={() => downloadHtmlReport(reportPayload)}
+              onExportJson={() => downloadJsonReport(reportPayload)}
               onCopyMarkdown={async () => {
                 await navigator.clipboard.writeText(buildMarkdownReport(reportPayload));
               }}

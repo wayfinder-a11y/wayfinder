@@ -32,6 +32,32 @@ def _github_headers(token: str | None = None) -> dict[str, str]:
     return headers
 
 
+def _format_github_error(action: str, resp: httpx.Response, repo: str = "") -> str:
+    """Turn GitHub API failures into clear, secret-free diagnostic errors."""
+    status = resp.status_code
+    gh_msg = ""
+    try:
+        data = resp.json()
+        if isinstance(data, dict) and data.get("message"):
+            gh_msg = str(data["message"]).strip()[:180]
+    except Exception:
+        pass
+    suffix = f" ({gh_msg})" if gh_msg else ""
+
+    if status == 401:
+        return f"GitHub authentication failed (HTTP 401){suffix}. Check that your Personal Access Token is valid and not expired."
+    if status == 403:
+        rem = resp.headers.get("x-ratelimit-remaining", "")
+        if rem == "0" or "rate limit" in gh_msg.lower():
+            return f"GitHub API rate limit reached (HTTP 403){suffix}. Retry later or provide a Personal Access Token."
+        return f"GitHub denied permission to {action} (HTTP 403){suffix}. Ensure the token has 'contents:write' and 'pull_requests:write' on '{repo}'."
+    if status == 404:
+        return f"GitHub resource not found while trying to {action} (HTTP 404){suffix}. Verify repository '{repo}', branch, and file path."
+    if status == 422:
+        return f"GitHub rejected request while trying to {action} (HTTP 422){suffix}."
+    return f"GitHub API error while trying to {action} (HTTP {status}){suffix}."
+
+
 def _build_pr_body(req: SourceDiffRequest) -> str:
     lines = [
         "## Wayfinder Verified Accessibility Fix",
@@ -54,6 +80,10 @@ def _build_pr_body(req: SourceDiffRequest) -> str:
                 f"- **Gemini Decision 2 Goal Confidence:** {round(req.summary.before_goal_confidence * 100)}% → **{round(req.summary.after_goal_confidence * 100)}%**",
             ]
         )
+        if req.summary.before_issues_count > 0:
+            lines.append(
+                f"- **Deterministic DOM Checks:** {req.summary.before_issues_count} → {req.summary.after_issues_count} (−{req.summary.resolved_issues_count} resolved)"
+            )
 
     lines.extend(["", "---", "*Generated and verified live by Wayfinder powered by the Gemini API.*"])
     return "\n".join(lines)
@@ -71,7 +101,7 @@ async def fetch_github_file(repo: str, file_path: str | None, token: str | None 
             # Inspect repo root to pick a sensible frontend entry file
             tree_resp = await client.get(f"{GITHUB_API}/repos/{clean_repo}/contents")
             if tree_resp.status_code != 200:
-                raise ValueError(f"Could not read GitHub repo '{clean_repo}' (HTTP {tree_resp.status_code}).")
+                raise ValueError(_format_github_error(f"read repo '{clean_repo}'", tree_resp, clean_repo))
             items = tree_resp.json()
             preferred = ["index.html", "src/App.tsx", "app/page.tsx", "checkout.html"]
             names = {item.get("name"): item.get("path") for item in items if isinstance(item, dict)}
@@ -89,7 +119,7 @@ async def fetch_github_file(repo: str, file_path: str | None, token: str | None 
 
         resp = await client.get(f"{GITHUB_API}/repos/{clean_repo}/contents/{target_path}")
         if resp.status_code != 200:
-            raise ValueError(f"Could not fetch '{target_path}' from '{clean_repo}' (HTTP {resp.status_code}).")
+            raise ValueError(_format_github_error(f"fetch '{target_path}'", resp, clean_repo))
         payload = resp.json()
         content_b64 = payload.get("content", "")
         content = base64.b64decode(content_b64).decode("utf-8", errors="replace")
@@ -148,7 +178,7 @@ async def create_github_pull_request(req: CreatePRRequest) -> CreatePRResponse:
         # 1. Get base branch SHA
         ref_resp = await client.get(f"{GITHUB_API}/repos/{clean_repo}/git/ref/heads/{req.base_branch}")
         if ref_resp.status_code != 200:
-            raise ValueError(f"Base branch '{req.base_branch}' not found in '{clean_repo}' (HTTP {ref_resp.status_code}).")
+            raise ValueError(_format_github_error(f"resolve base branch '{req.base_branch}'", ref_resp, clean_repo))
         base_sha = ref_resp.json()["object"]["sha"]
 
         # 2. Create new branch
@@ -157,7 +187,7 @@ async def create_github_pull_request(req: CreatePRRequest) -> CreatePRResponse:
             json={"ref": f"refs/heads/{branch_name}", "sha": base_sha},
         )
         if create_ref.status_code not in (200, 201):
-            raise ValueError(f"Failed to create branch '{branch_name}' (HTTP {create_ref.status_code}).")
+            raise ValueError(_format_github_error(f"create branch '{branch_name}'", create_ref, clean_repo))
 
         # 3. Get existing file SHA if present
         file_sha: str | None = None
@@ -182,7 +212,7 @@ async def create_github_pull_request(req: CreatePRRequest) -> CreatePRResponse:
             json=put_body,
         )
         if commit_resp.status_code not in (200, 201):
-            raise ValueError(f"Failed to commit '{req.file_path}' (HTTP {commit_resp.status_code}).")
+            raise ValueError(_format_github_error(f"commit '{req.file_path}'", commit_resp, clean_repo))
 
         # 5. Open Pull Request
         pr_resp = await client.post(
@@ -195,7 +225,7 @@ async def create_github_pull_request(req: CreatePRRequest) -> CreatePRResponse:
             },
         )
         if pr_resp.status_code not in (200, 201):
-            raise ValueError(f"Failed to create Pull Request (HTTP {pr_resp.status_code}).")
+            raise ValueError(_format_github_error("open Pull Request", pr_resp, clean_repo))
 
         pr_data = pr_resp.json()
         return CreatePRResponse(
