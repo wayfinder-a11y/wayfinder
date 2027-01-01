@@ -52,6 +52,10 @@ def _infer_goal_from_probe(probe: DOMProbeFacts) -> str:
     return f"On {title}, tab through the primary navigation and activate the main link or button while checking focus and readability."
 
 
+# The slowest measured run, with a second repair, took about 160 s
+RUN_LIMIT_S = 420.0
+
+
 def describe_run_error(exc: Exception) -> str:
     """Plain message for a visitor. The technical cause goes to the server log."""
     text = str(exc).lower()
@@ -597,7 +601,7 @@ class WayfinderSessionController:
         self._max_progress_pct = 0
         self._payload = payload
 
-        self._run_task = asyncio.create_task(self._run_pipeline(payload))
+        self._run_task = asyncio.create_task(self._run_with_limit(payload))
 
     async def stop_run(self) -> None:
         self._cancel_event.set()
@@ -664,6 +668,15 @@ class WayfinderSessionController:
                 raise
             self._start_idle_reaper()
         return self._browser
+
+    async def _run_with_limit(self, payload: StartRunPayload) -> None:
+        """A visitor must always get a result or a message, also when a part of the run never returns."""
+        try:
+            await asyncio.wait_for(self._run_pipeline(payload), RUN_LIMIT_S)
+        except TimeoutError:
+            logger.error("Audit stopped after %.0f s", RUN_LIMIT_S)
+            message = "The audit took too long on this page, so it stopped. Try again, or run Quick Scan, which needs no AI."
+            await self._sink.send_json({"type": "error", "code": "run_failed", "message": message})
 
     async def _run_pipeline(self, payload: StartRunPayload) -> None:
         t_start = time.perf_counter()

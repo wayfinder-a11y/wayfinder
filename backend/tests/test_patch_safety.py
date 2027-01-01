@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import sys
 from pathlib import Path
 
@@ -99,6 +100,26 @@ async def test_inject_patch_safe_and_mutation_observer_reapplies():
 
         await ctx.close()
         await b.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("when", ["at once", "later"])
+async def test_a_patch_with_an_endless_loop_cannot_freeze_the_session(when: str, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("app.drivers.playwright_cdp.PAGE_SCRIPT_LIMIT_S", 1.5)
+    loop = "for (;;) { document.title = 'busy'; }"
+    js = loop if when == "at once" else f"setTimeout(() => {{ {loop} }}, 20);"
+    async with async_playwright() as p:
+        b = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        ctx = await b.new_context()
+        page = await ctx.new_page()
+        await page.set_content("<!doctype html><html lang='en'><title>T</title><main><h1>Shop</h1><button>Order</button></main></html>")
+        sess = PlaywrightCDPSession(ctx, page)
+        ok, notes, _ = await sess.inject_patch("h1 { color: #111; }", js)
+        probe = await asyncio.wait_for(sess.probe_dom(), 15)
+        await b.close()
+    assert ok is (when == "later")
+    assert ok or "did not end" in notes
+    assert "Order" in probe.aria_snapshot
 
 
 @pytest.mark.asyncio

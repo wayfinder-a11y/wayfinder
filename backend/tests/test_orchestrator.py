@@ -288,6 +288,20 @@ async def test_orchestrator_blocks_bot_challenge_and_rejects_bad_preview_without
 
 
 @pytest.mark.asyncio
+async def test_a_run_that_never_returns_ends_with_a_message(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("app.orchestrator.RUN_LIMIT_S", 0.3)
+    sink = FakeSink()
+    sem = asyncio.Semaphore(1)
+    driver = FakeBrowserDriver(FakeBrowserSession(slow_delay=60))
+    ctrl = WayfinderSessionController(session_id="t8", sink=sink, driver=driver, engine=FakeAgentEngine(), semaphore=sem)
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="x", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    await asyncio.wait_for(ctrl._run_task, 5)
+    await ctrl.close()
+    assert any(e.get("code") == "run_failed" and "took too long" in e["message"] for e in sink.events)
+    assert not sem.locked()
+
+
+@pytest.mark.asyncio
 async def test_orchestrator_cancellation_releases_semaphore():
     sink = FakeSink()
     browser = FakeBrowserSession(slow_delay=0.4)

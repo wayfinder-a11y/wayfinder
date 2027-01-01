@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import json
+import logging
 import socket
 import time
 from typing import Any
@@ -16,6 +17,11 @@ from app.models import DOMProbeFacts, DOMProbeIssue, DeviceProfile, KeyboardAudi
 from app.patch_safety import validate_patch_safety
 from app.personas import apply_motor_tremor
 from app.protocols.browser import FrameCallback
+
+logger = logging.getLogger(__name__)
+
+# A script that we run in a page normally ends in less than a second
+PAGE_SCRIPT_LIMIT_S = 8.0
 
 DEVICE_PROFILES: dict[str, dict[str, Any]] = {
     "desktop": {
@@ -796,6 +802,136 @@ DOM_PROBE_SCRIPT = r"""
 """.replace("/*STABLE_SELECTOR*/", STABLE_SELECTOR_JS)
 
 
+PATCH_OFF_JS = """() => {
+  window.__wfPatchActive = false;
+  window.__wfPatchObserver?.disconnect();
+  window.__wfPatchObserver = null;
+  document.getElementById("wf-live-patch-style")?.remove();
+}"""
+
+
+INJECT_PATCH_JS = """([cssText, jsText]) => {
+  const errors = [];
+  const countInteractive = () => {
+    return Array.from(document.querySelectorAll("a, button, input, select, textarea, [role='button'], [role='switch'], [onclick]"))
+      .filter((el) => {
+        const st = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return st.display !== "none" && st.visibility !== "hidden" && parseFloat(st.opacity) > 0 && r.width > 0 && r.height > 0;
+      }).length;
+  };
+  const isBodyHidden = () => {
+    if (!document.body) return true;
+    const st = getComputedStyle(document.body);
+    return st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0;
+  };
+
+  const baseline = {
+    bodyHidden: isBodyHidden(),
+    textLen: (document.body?.innerText || "").trim().length,
+    interactiveCount: countInteractive(),
+  };
+
+  const prevStyle = document.getElementById("wf-live-patch-style");
+  const prevCssText = prevStyle ? prevStyle.textContent : null;
+
+  const rollback = () => {
+    window.__wfPatchActive = false;
+    if (window.__wfPatchObserver) {
+      try { window.__wfPatchObserver.disconnect(); } catch (_) {}
+      window.__wfPatchObserver = null;
+    }
+    const stEl = document.getElementById("wf-live-patch-style");
+    if (stEl) {
+      if (prevCssText === null) stEl.remove();
+      else stEl.textContent = prevCssText;
+    }
+  };
+
+  try {
+    let styleEl = prevStyle;
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.id = "wf-live-patch-style";
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = cssText || "";
+    styleEl.disabled = false;
+  } catch (e) {
+    errors.push("CSS error: " + String(e));
+  }
+
+  try {
+    if (window.__wfPatchObserver) {
+      window.__wfPatchObserver.disconnect();
+    }
+    window.__wfPatchActive = true;
+    window.__wfPatchApplyCount = 0;
+    const runner = new Function(jsText || "");
+    window.__wfPatchRunner = runner;
+    runner();
+    window.__wfPatchApplyCount = 1;
+
+    // Throttled MutationObserver (150ms debounce, max 25 re-applies, paused during execution)
+    let timer = null;
+    const obs = new MutationObserver(() => {
+      if (!window.__wfPatchActive || timer !== null) return;
+      if ((window.__wfPatchApplyCount || 0) >= 25) {
+        obs.disconnect();
+        return;
+      }
+      timer = setTimeout(() => {
+        timer = null;
+        if (!window.__wfPatchActive) return;
+        if ((window.__wfPatchApplyCount || 0) >= 25) {
+          obs.disconnect();
+          return;
+        }
+        obs.disconnect();
+        try {
+          window.__wfPatchRunner();
+          window.__wfPatchApplyCount = (window.__wfPatchApplyCount || 0) + 1;
+        } catch (_) {}
+        if (window.__wfPatchActive && document.body && (window.__wfPatchApplyCount || 0) < 25) {
+          obs.observe(document.body, { childList: true, subtree: true });
+        }
+      }, 150);
+    });
+    window.__wfPatchObserver = obs;
+    if (document.body) {
+      obs.observe(document.body, { childList: true, subtree: true });
+    }
+  } catch (e) {
+    errors.push("JS error: " + String(e));
+  }
+
+  // Immediate post-injection regression guard
+  const after = {
+    bodyHidden: isBodyHidden(),
+    textLen: (document.body?.innerText || "").trim().length,
+    interactiveCount: countInteractive(),
+  };
+  const regressions = [];
+  if (!baseline.bodyHidden && after.bodyHidden) {
+    regressions.push("body became hidden");
+  }
+  if (baseline.textLen >= 40 && after.textLen < Math.floor(baseline.textLen * 0.25)) {
+    regressions.push(`visible text collapsed (${baseline.textLen} -> ${after.textLen} chars)`);
+  }
+  if (baseline.interactiveCount >= 2 && after.interactiveCount === 0) {
+    regressions.push(`all ${baseline.interactiveCount} interactive controls disappeared`);
+  }
+
+  if (errors.length > 0 || regressions.length > 0) {
+    rollback();
+    const details = [...errors, ...regressions.map((r) => "regression: " + r)].join("; ");
+    return { ok: false, notes: "Patch rolled back: " + details };
+  }
+
+  return { ok: true, notes: "Patch injected cleanly with zero JS exceptions and no visibility regressions." };
+}"""
+
+
 class PlaywrightCDPSession:
     """Isolated Playwright BrowserContext + CDP Screencast session."""
 
@@ -825,6 +961,29 @@ class PlaywrightCDPSession:
         self._last_js_patch: str = ""
         self._patch_enabled: bool = False
         self._current_url: str = ""
+
+    async def _connect_cdp(self) -> CDPSession:
+        if self._cdp is None:
+            self._cdp = await self._context.new_cdp_session(self._page)
+            self._cdp.on("Page.screencastFrame", self._handle_cdp_frame)
+        return self._cdp
+
+    async def _evaluate(self, script: str, arg: Any = None, *, retry: bool = True) -> Any:
+        """Run a script in the page. When an endless loop blocks the page, stop the loop, switch the patch off, and try again."""
+        cdp = await self._connect_cdp()  # connect first: a blocked page accepts no new connection
+        try:
+            return await asyncio.wait_for(self._page.evaluate(script, arg), PAGE_SCRIPT_LIMIT_S)
+        except TimeoutError:
+            logger.warning("The page did not answer in %.0f s, stopping its script", PAGE_SCRIPT_LIMIT_S)
+        try:
+            await asyncio.wait_for(cdp.send("Runtime.terminateExecution"), 3)
+            await asyncio.wait_for(self._page.evaluate(PATCH_OFF_JS), 3)
+            self._patch_enabled = False
+            if not retry:
+                raise TimeoutError
+            return await asyncio.wait_for(self._page.evaluate(script, arg), PAGE_SCRIPT_LIMIT_S)
+        except TimeoutError as exc:
+            raise RuntimeError("The page is blocked by a script that does not end.") from exc
 
     async def navigate(self, url: str) -> None:
         resolved = validate_and_resolve_url(url)
@@ -876,7 +1035,7 @@ class PlaywrightCDPSession:
     async def _settle_spa_if_sparse(self, max_wait_s: float = 2.0) -> None:
         """Wait briefly when an SPA root initially mounts empty/loading text, with ~0ms cost on normal pages."""
         try:
-            snap = await self._page.evaluate(
+            snap = await self._evaluate(
                 "() => ({ len: (document.body?.innerText || '').trim().length, nodes: document.querySelectorAll('body *').length })"
             )
             if snap.get("len", 0) >= 80 and snap.get("nodes", 0) >= 12:
@@ -887,7 +1046,7 @@ class PlaywrightCDPSession:
             stable_ticks = 0
             while time.monotonic() < deadline:
                 await asyncio.sleep(0.25)
-                cur = await self._page.evaluate("() => (document.body?.innerText || '').trim().length")
+                cur = await self._evaluate("() => (document.body?.innerText || '').trim().length")
                 if cur >= 80 and cur == prev_len:
                     stable_ticks += 1
                     if stable_ticks >= 2:
@@ -900,9 +1059,7 @@ class PlaywrightCDPSession:
 
     async def start_stream(self, on_frame: FrameCallback) -> None:
         self._on_frame = on_frame
-        if self._cdp is None:
-            self._cdp = await self._context.new_cdp_session(self._page)
-            self._cdp.on("Page.screencastFrame", self._handle_cdp_frame)
+        await self._connect_cdp()
         if not self._streaming:
             self._streaming = True
             await self._cdp.send(
@@ -955,7 +1112,7 @@ class PlaywrightCDPSession:
         return await self._page.screenshot(type="jpeg", quality=quality)
 
     async def probe_dom(self) -> DOMProbeFacts:
-        raw = await self._page.evaluate(DOM_PROBE_SCRIPT)
+        raw = await self._evaluate(DOM_PROBE_SCRIPT)
         try:
             aria = await self._page.locator("body").aria_snapshot(timeout=2500)
         except Exception:
@@ -991,7 +1148,7 @@ class PlaywrightCDPSession:
         await self._page.set_viewport_size({"width": narrow_width, "height": orig_h})
         try:
             await asyncio.sleep(0.06)
-            return await self._page.evaluate(
+            return await self._evaluate(
                 """() => {
                   const vw = window.innerWidth || 640;
                   const out = [];
@@ -1040,7 +1197,7 @@ class PlaywrightCDPSession:
         await self._page.emulate_media(reduced_motion="reduce")
         try:
             await asyncio.sleep(0.05)
-            offenders = await self._page.evaluate(
+            offenders = await self._evaluate(
                 """() => {
                   const vw = window.innerWidth || 1280;
                   const vh = window.innerHeight || 800;
@@ -1085,7 +1242,7 @@ class PlaywrightCDPSession:
     async def audit_keyboard_navigation(self, max_tabs: int = 12) -> KeyboardAuditSummary:
         """Empirically Tab through visible controls to detect real focus traps, invisible focus rings, and skipped clickables."""
         t0 = time.perf_counter()
-        prev_active_info = await self._page.evaluate(
+        prev_active_info = await self._evaluate(
             """() => {
               const el = document.activeElement;
               if (el && el !== document.body && !el.getAttribute("data-wf-prev-focus")) {
@@ -1097,7 +1254,7 @@ class PlaywrightCDPSession:
         )
 
         # Gather visible custom clickable controls that should be keyboard-reachable
-        candidates = await self._page.evaluate(
+        candidates = await self._evaluate(
             "() => {" + STABLE_SELECTOR_JS + """
               const vw = window.innerWidth || 1280;
               const vh = window.innerHeight || 800;
@@ -1136,7 +1293,7 @@ class PlaywrightCDPSession:
         }
 
         # Start from document body cleanly
-        await self._page.evaluate("() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); window.scrollTo(0, 0); }")
+        await self._evaluate("() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); window.scrollTo(0, 0); }")
 
         visited: list[str] = []
         invisible_focus: list[str] = []
@@ -1148,7 +1305,7 @@ class PlaywrightCDPSession:
         for _ in range(max_tabs):
             await self._page.keyboard.press("Tab")
             await asyncio.sleep(0.025)
-            info = await self._page.evaluate(
+            info = await self._evaluate(
                 "() => {" + STABLE_SELECTOR_JS + """
                   const el = document.activeElement;
                   if (!el || el === document.body || el === document.documentElement) {
@@ -1208,7 +1365,7 @@ class PlaywrightCDPSession:
 
         # Restore previous focus cleanly without side effects
         if prev_active_info:
-            await self._page.evaluate(
+            await self._evaluate(
                 """() => {
                   const prev = document.querySelector("[data-wf-prev-focus='1']");
                   if (prev) {
@@ -1218,7 +1375,7 @@ class PlaywrightCDPSession:
                 }"""
             )
         else:
-            await self._page.evaluate("() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }")
+            await self._evaluate("() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }")
 
         return KeyboardAuditSummary(
             tab_stops_visited=len(visited),
@@ -1239,7 +1396,7 @@ class PlaywrightCDPSession:
         return max(1, min(self.viewport_height - 2, val))
 
     async def _inspect_point(self, x: int, y: int) -> dict[str, Any]:
-        return await self._page.evaluate(
+        return await self._evaluate(
             """([px, py]) => {
               const el = document.elementFromPoint(px, py);
               if (!el) return { found: false };
@@ -1498,129 +1655,10 @@ class PlaywrightCDPSession:
         self._last_js_patch = safe_js
         self._patch_enabled = True
 
-        result = await self._page.evaluate(
-            """([cssText, jsText]) => {
-              const errors = [];
-              const countInteractive = () => {
-                return Array.from(document.querySelectorAll("a, button, input, select, textarea, [role='button'], [role='switch'], [onclick]"))
-                  .filter((el) => {
-                    const st = getComputedStyle(el);
-                    const r = el.getBoundingClientRect();
-                    return st.display !== "none" && st.visibility !== "hidden" && parseFloat(st.opacity) > 0 && r.width > 0 && r.height > 0;
-                  }).length;
-              };
-              const isBodyHidden = () => {
-                if (!document.body) return true;
-                const st = getComputedStyle(document.body);
-                return st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0;
-              };
-
-              const baseline = {
-                bodyHidden: isBodyHidden(),
-                textLen: (document.body?.innerText || "").trim().length,
-                interactiveCount: countInteractive(),
-              };
-
-              const prevStyle = document.getElementById("wf-live-patch-style");
-              const prevCssText = prevStyle ? prevStyle.textContent : null;
-
-              const rollback = () => {
-                window.__wfPatchActive = false;
-                if (window.__wfPatchObserver) {
-                  try { window.__wfPatchObserver.disconnect(); } catch (_) {}
-                  window.__wfPatchObserver = null;
-                }
-                const stEl = document.getElementById("wf-live-patch-style");
-                if (stEl) {
-                  if (prevCssText === null) stEl.remove();
-                  else stEl.textContent = prevCssText;
-                }
-              };
-
-              try {
-                let styleEl = prevStyle;
-                if (!styleEl) {
-                  styleEl = document.createElement("style");
-                  styleEl.id = "wf-live-patch-style";
-                  document.head.appendChild(styleEl);
-                }
-                styleEl.textContent = cssText || "";
-                styleEl.disabled = false;
-              } catch (e) {
-                errors.push("CSS error: " + String(e));
-              }
-
-              try {
-                if (window.__wfPatchObserver) {
-                  window.__wfPatchObserver.disconnect();
-                }
-                window.__wfPatchActive = true;
-                window.__wfPatchApplyCount = 0;
-                const runner = new Function(jsText || "");
-                window.__wfPatchRunner = runner;
-                runner();
-                window.__wfPatchApplyCount = 1;
-
-                // Throttled MutationObserver (150ms debounce, max 25 re-applies, paused during execution)
-                let timer = null;
-                const obs = new MutationObserver(() => {
-                  if (!window.__wfPatchActive || timer !== null) return;
-                  if ((window.__wfPatchApplyCount || 0) >= 25) {
-                    obs.disconnect();
-                    return;
-                  }
-                  timer = setTimeout(() => {
-                    timer = null;
-                    if (!window.__wfPatchActive) return;
-                    if ((window.__wfPatchApplyCount || 0) >= 25) {
-                      obs.disconnect();
-                      return;
-                    }
-                    obs.disconnect();
-                    try {
-                      window.__wfPatchRunner();
-                      window.__wfPatchApplyCount = (window.__wfPatchApplyCount || 0) + 1;
-                    } catch (_) {}
-                    if (window.__wfPatchActive && document.body && (window.__wfPatchApplyCount || 0) < 25) {
-                      obs.observe(document.body, { childList: true, subtree: true });
-                    }
-                  }, 150);
-                });
-                window.__wfPatchObserver = obs;
-                if (document.body) {
-                  obs.observe(document.body, { childList: true, subtree: true });
-                }
-              } catch (e) {
-                errors.push("JS error: " + String(e));
-              }
-
-              // Immediate post-injection regression guard
-              const after = {
-                bodyHidden: isBodyHidden(),
-                textLen: (document.body?.innerText || "").trim().length,
-                interactiveCount: countInteractive(),
-              };
-              const regressions = [];
-              if (!baseline.bodyHidden && after.bodyHidden) {
-                regressions.push("body became hidden");
-              }
-              if (baseline.textLen >= 40 && after.textLen < Math.floor(baseline.textLen * 0.25)) {
-                regressions.push(`visible text collapsed (${baseline.textLen} -> ${after.textLen} chars)`);
-              }
-              if (baseline.interactiveCount >= 2 && after.interactiveCount === 0) {
-                regressions.push(`all ${baseline.interactiveCount} interactive controls disappeared`);
-              }
-
-              if (errors.length > 0 || regressions.length > 0) {
-                rollback();
-                const details = [...errors, ...regressions.map((r) => "regression: " + r)].join("; ");
-                return { ok: false, notes: "Patch rolled back: " + details };
-              }
-
-              return { ok: true, notes: "Patch injected cleanly with zero JS exceptions and no visibility regressions." };
-            }""",
-            [self._last_css_patch, self._last_js_patch],
-        )
+        try:
+            result = await self._evaluate(INJECT_PATCH_JS, [safe_css, safe_js], retry=False)
+        except RuntimeError:
+            return False, "Patch rolled back: the script did not end (endless loop).", []
         ok = bool(result.get("ok"))
         if not ok:
             self._patch_enabled = False
@@ -1632,7 +1670,7 @@ class PlaywrightCDPSession:
         self._patch_enabled = enabled
         if not enabled:
             try:
-                await self._page.evaluate(
+                await self._evaluate(
                     """() => {
                       window.__wfPatchActive = false;
                       if (window.__wfPatchObserver) {
@@ -1657,7 +1695,7 @@ class PlaywrightCDPSession:
     async def get_rects_for_selectors(self, selectors: list[str]) -> list[dict[str, Any]]:
         if not selectors:
             return []
-        return await self._page.evaluate(
+        return await self._evaluate(
             """(sels) => {
               const out = [];
               for (const sel of sels) {
