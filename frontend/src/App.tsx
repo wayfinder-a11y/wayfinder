@@ -399,6 +399,7 @@ export default function App() {
               takeControl={session.takeControl}
               beforeWipeSrc={session.beforeWipeSrc}
               afterWipeSrc={session.afterWipeSrc}
+              progress={session.progress}
               scrubStep={scrubStep}
               onExitScrub={() => setScrubStepId(null)}
               onToggleControl={(enabled) => session.sendA2UIAction("set_control_mode", { enabled })}

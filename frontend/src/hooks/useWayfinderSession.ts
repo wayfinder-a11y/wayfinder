@@ -7,6 +7,7 @@ import type {
   PatchProposal,
   PersonaId,
   PhaseId,
+  ProgressUpdate,
   RunSummary,
   StudioMode,
 } from "../types";
@@ -49,6 +50,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const [stepFrames, setStepFrames] = useState<Record<string, string>>({});
   const [stepOverlays, setStepOverlays] = useState<Record<string, OverlayTelemetry>>({});
   const [stepAudioMap, setStepAudioMap] = useState<Record<string, boolean>>({});
+  const [progress, setProgress] = useState<ProgressUpdate | null>(null);
 
   const [inspectorComponents, setInspectorComponents] = useState<A2UIComponent[]>([]);
   const [patch, setPatch] = useState<PatchProposal | null>(null);
@@ -205,6 +207,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setErrorMessage(null);
             setPreviewSlipMessage(null);
             setGoalSuggestion(null);
+            setProgress(null);
             setPreviewIssuesCount(typeof msg.issues_count === "number" ? msg.issues_count : null);
             setPhaseMessage(`Live Empathy Lab ready — try interacting with ${msg.title || "the page"} directly!`);
             break;
@@ -221,11 +224,23 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setPreviewSlipMessage(msg.message || null);
             if (msg.message) onAnnounce(msg.message, true);
             break;
+          case "progress_update":
+            setProgress({
+              stage: String(msg.stage || "experience"),
+              substep: String(msg.substep || ""),
+              percent: Number(msg.percent ?? 0),
+              elapsed_ms: Number(msg.elapsed_ms ?? 0),
+              before_issues: typeof msg.before_issues === "number" ? msg.before_issues : null,
+              after_issues: typeof msg.after_issues === "number" ? msg.after_issues : null,
+              repair_attempt: Number(msg.repair_attempt ?? 0),
+            });
+            break;
           case "run_started":
             setStudioMode("audit");
             setErrorMessage(null);
             setPreviewSlipMessage(null);
             setGoalSuggestion(null);
+            setProgress({ stage: "experience", substep: "Starting live audit…", percent: 2, elapsed_ms: 0 });
             setStepFrames({});
             setStepOverlays({});
             setStepAudioMap({});
@@ -471,6 +486,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     previewIssuesCount,
     previewSlipMessage,
     goalSuggestion,
+    progress,
     stepFrames,
     stepOverlays,
     stepAudioMap,

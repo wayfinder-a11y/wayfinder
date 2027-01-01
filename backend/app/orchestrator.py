@@ -85,6 +85,7 @@ class WayfinderSessionController:
         self._last_activity_ts: float = time.monotonic()
         self._idle_timeout_s: float = 240.0
         self._idle_task: asyncio.Task[None] | None = None
+        self._max_progress_pct: int = 0
 
     def _touch_activity(self) -> None:
         self._last_activity_ts = time.monotonic()
@@ -144,6 +145,32 @@ class WayfinderSessionController:
                 "type": "phase_changed",
                 "phase": phase.value,
                 "message": message,
+            }
+        )
+
+    async def _emit_progress(
+        self,
+        *,
+        stage: str,
+        substep: str,
+        percent: int,
+        started_at: float,
+        before_issues: int | None = None,
+        after_issues: int | None = None,
+        repair_attempt: int = 0,
+    ) -> None:
+        clamped = max(self._max_progress_pct, max(0, min(100, int(percent))))
+        self._max_progress_pct = clamped
+        await self._sink.send_json(
+            {
+                "type": "progress_update",
+                "stage": stage,
+                "substep": substep,
+                "percent": clamped,
+                "elapsed_ms": max(0, int((time.perf_counter() - started_at) * 1000)),
+                "before_issues": before_issues,
+                "after_issues": after_issues,
+                "repair_attempt": repair_attempt,
             }
         )
 
@@ -290,6 +317,7 @@ class WayfinderSessionController:
         self._take_control = False
         self._pr_url = None
         self._focus_trail = []
+        self._max_progress_pct = 0
         self._payload = payload
 
         self._run_task = asyncio.create_task(self._run_pipeline(payload))
@@ -353,6 +381,7 @@ class WayfinderSessionController:
 
             browser = await self._ensure_browser()
             await self._set_phase(PhaseId.EXPERIENCE, "Loading target page in headless Chromium…")
+            await self._emit_progress(stage="experience", substep="Loading target page…", percent=5, started_at=t_start)
             await browser.navigate(payload.target_url)
             await self._push_inspector()
 
@@ -372,12 +401,23 @@ class WayfinderSessionController:
                 await self._set_phase(PhaseId.IDLE, "Stopped at anti-bot gate.")
                 return
 
+            before_total = len(initial_probe.issues)
+            await self._emit_progress(
+                stage="experience",
+                substep=f"Initial DOM scan found {before_total} flag(s)",
+                percent=12,
+                started_at=t_start,
+                before_issues=before_total,
+            )
+
             # --- PHASE 1: EXPERIENCE (BEFORE PATCH) ---
             before_status, before_steps, last_probe, before_goal_conf = await self._execute_agent_pass(
                 browser=browser,
                 payload=payload,
                 phase_tag="before",
                 max_steps=payload.max_steps,
+                started_at=t_start,
+                before_issues=before_total,
             )
 
             if self._cancel_event.is_set():
@@ -393,6 +433,13 @@ class WayfinderSessionController:
                     PhaseId.HEAL,
                     f"Diagnosing {len(last_probe.issues)} DOM finding{'s' if len(last_probe.issues) != 1 else ''} & testing live Tab order…",
                 )
+                await self._emit_progress(
+                    stage="heal",
+                    substep="Running live keyboard Tab-order audit…",
+                    percent=42,
+                    started_at=t_start,
+                    before_issues=before_total,
+                )
                 try:
                     last_probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=12)
                 except Exception:
@@ -400,6 +447,13 @@ class WayfinderSessionController:
                 failing_jpeg = await browser.capture_jpeg(quality=70)
                 self._before_wipe_b64 = base64.b64encode(failing_jpeg).decode("ascii")
 
+                await self._emit_progress(
+                    stage="heal",
+                    substep="Gemini 4 Neon synthesizing surgical patch…",
+                    percent=52,
+                    started_at=t_start,
+                    before_issues=before_total,
+                )
                 patch = await self._engine.synthesize_patch(
                     persona=payload.persona,
                     goal=payload.goal,
@@ -412,6 +466,13 @@ class WayfinderSessionController:
                 await self._set_phase(
                     PhaseId.HEAL,
                     "Injecting live CSS + ARIA patch & running 50ms JS zero-error self-check…",
+                )
+                await self._emit_progress(
+                    stage="heal",
+                    substep="Safety check & live patch injection…",
+                    percent=66,
+                    started_at=t_start,
+                    before_issues=before_total,
                 )
                 # Live Surgery injection directly on the stuck page + 50ms self-check (1 fast retry on JS error)
                 ok, notes, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
@@ -434,6 +495,13 @@ class WayfinderSessionController:
                 self._patch_enabled = True
 
                 await self._set_phase(PhaseId.HEAL, "Capturing Before / After Wipe frames & surgery callouts…")
+                await self._emit_progress(
+                    stage="heal",
+                    substep="Capturing Before/After proof & callouts…",
+                    percent=72,
+                    started_at=t_start,
+                    before_issues=before_total,
+                )
 
                 # Capture Live Surgery pin rects + After Wipe frame right on the healed page!
                 selectors = [b.selector for b in patch.barriers if b.selector]
@@ -489,12 +557,23 @@ class WayfinderSessionController:
                 p3_ok, _, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
                 self._patch_enabled = p3_ok
                 after_initial_probe = await browser.probe_dom()
+                await self._emit_progress(
+                    stage="verify",
+                    substep=f"Re-checking patched page ({before_total} → {len(after_initial_probe.issues)} DOM flags)…",
+                    percent=76,
+                    started_at=t_start,
+                    before_issues=before_total,
+                    after_issues=len(after_initial_probe.issues),
+                )
 
                 after_status, after_steps, after_last_probe, after_goal_conf = await self._execute_agent_pass(
                     browser=browser,
                     payload=payload,
                     phase_tag="after",
                     max_steps=max(payload.max_steps + 5, 11),
+                    started_at=t_start,
+                    before_issues=before_total,
+                    after_issues=len(after_initial_probe.issues),
                 )
 
                 # --- OPTIONAL TARGETED REPAIR PASS 2 (strictly capped at 1 retry!) ---
@@ -515,6 +594,15 @@ class WayfinderSessionController:
                     await self._set_phase(
                         PhaseId.HEAL,
                         f"Repair Pass 2/2: fixing remaining barriers ({len(remaining_by_key)} DOM flags)…",
+                    )
+                    await self._emit_progress(
+                        stage="heal",
+                        substep=f"Repair Pass 2/2 ({len(remaining_by_key)} remaining flags)…",
+                        percent=84,
+                        started_at=t_start,
+                        before_issues=before_total,
+                        after_issues=len(after_initial_probe.issues),
+                        repair_attempt=1,
                     )
                     try:
                         after_last_probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=12)
@@ -561,6 +649,10 @@ class WayfinderSessionController:
                             payload=payload,
                             phase_tag="after",
                             max_steps=max(payload.max_steps + 5, 11),
+                            started_at=t_start,
+                            before_issues=before_total,
+                            after_issues=len(after_initial_probe.issues),
+                            repair_attempt=1,
                         )
                         after_steps = r2_steps
                         after_goal_conf = max(after_goal_conf, r2_conf)
@@ -597,6 +689,15 @@ class WayfinderSessionController:
                 repair_attempts=repair_attempts,
                 total_duration_s=total_s,
             )
+            await self._emit_progress(
+                stage="complete",
+                substep=f"Complete · {before_count} → {after_count} DOM flags",
+                percent=100,
+                started_at=t_start,
+                before_issues=before_count,
+                after_issues=after_count,
+                repair_attempt=repair_attempts,
+            )
             await self._set_phase(PhaseId.COMPLETE, "Closed-loop verification complete. Toggle patch or take control to test live!")
             await self._sink.send_json(
                 {
@@ -629,6 +730,10 @@ class WayfinderSessionController:
         payload: StartRunPayload,
         phase_tag: str,
         max_steps: int,
+        started_at: float | None = None,
+        before_issues: int | None = None,
+        after_issues: int | None = None,
+        repair_attempt: int = 0,
     ) -> tuple[str, int, DOMProbeFacts, float]:
         """Run one complete persona pass (Before or After) with parallel Decision 2 + 3.8 Flash TTS."""
         prev_interaction_id: str | None = None
@@ -647,6 +752,29 @@ class WayfinderSessionController:
                 return "blocked", steps_taken, probe, best_goal_conf
 
             steps_taken = step_num
+            if started_at is not None:
+                if phase_tag == "before":
+                    pct = 12 + int((step_num / max(1, max_steps)) * 26)
+                    await self._emit_progress(
+                        stage="experience",
+                        substep=f"Before step {step_num}/{max_steps}…",
+                        percent=min(38, pct),
+                        started_at=started_at,
+                        before_issues=before_issues,
+                    )
+                else:
+                    base_pct = 86 if repair_attempt > 0 else 76
+                    span = 10 if repair_attempt > 0 else 18
+                    pct = base_pct + int((step_num / max(1, max_steps)) * span)
+                    await self._emit_progress(
+                        stage="verify",
+                        substep=f"Verify{' (Pass 2)' if repair_attempt > 0 else ''} step {step_num}/{max_steps}…",
+                        percent=min(96, pct),
+                        started_at=started_at,
+                        before_issues=before_issues,
+                        after_issues=after_issues,
+                        repair_attempt=repair_attempt,
+                    )
             visual_jpeg: bytes | None = None
             is_keyboard_only = payload.persona in (PersonaId.SCREEN_READER, PersonaId.SWITCH_ACCESS)
             if not is_keyboard_only:

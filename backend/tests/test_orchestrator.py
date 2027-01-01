@@ -358,3 +358,29 @@ async def test_orchestrator_repair_pass2_rejected_keeps_patch1():
     assert browser.patched is True  # Patch 1 remained active cleanly!
     assert ctrl._patch is not None and "patch-1" in ctrl._patch.css_patch
 
+
+@pytest.mark.asyncio
+async def test_orchestrator_emits_monotonic_structured_progress_updates():
+    sink = FakeSink()
+    browser = FakeBrowserSession()
+    driver = FakeBrowserDriver(browser)
+    engine = _RepairTestEngine(complete_on_call=3)
+    sem = asyncio.Semaphore(1)
+
+    ctrl = WayfinderSessionController(session_id="t7", sink=sink, driver=driver, engine=engine, semaphore=sem)
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Place order", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    assert ctrl._run_task is not None
+    await ctrl._run_task
+    await ctrl.close()
+
+    updates = [e for e in sink.events if e.get("type") == "progress_update"]
+    assert len(updates) >= 7, updates
+    percents = [u["percent"] for u in updates]
+    assert percents[0] == 5 and percents[-1] == 100, percents
+    assert percents == sorted(percents), f"Progress regressed: {percents}"
+    assert any(u.get("before_issues") == 3 for u in updates)
+    assert any(u.get("after_issues") == 1 for u in updates)
+    assert any(u.get("repair_attempt") == 1 for u in updates)
+    assert all(u.get("elapsed_ms", -1) >= 0 for u in updates)
+
+

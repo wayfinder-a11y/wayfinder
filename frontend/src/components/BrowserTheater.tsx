@@ -14,7 +14,7 @@ import {
   SplitSquareHorizontal,
   Wrench,
 } from "lucide-react";
-import type { CaptionState, OverlayTelemetry, PersonaId, PhaseId, StudioMode } from "../types";
+import type { CaptionState, OverlayTelemetry, PersonaId, PhaseId, ProgressUpdate, StudioMode } from "../types";
 
 interface BrowserTheaterProps {
   studioMode: StudioMode;
@@ -31,6 +31,7 @@ interface BrowserTheaterProps {
   takeControl: boolean;
   beforeWipeSrc: string | null;
   afterWipeSrc: string | null;
+  progress?: ProgressUpdate | null;
   scrubStep?: { stepId: string; frameSrc: string; overlay: OverlayTelemetry | null; label: string } | null;
   onExitScrub?: () => void;
   onToggleControl: (enabled: boolean) => void;
@@ -69,6 +70,7 @@ export function BrowserTheater({
   takeControl,
   beforeWipeSrc,
   afterWipeSrc,
+  progress,
   scrubStep,
   onExitScrub,
   onToggleControl,
@@ -799,6 +801,18 @@ export function BrowserTheater({
 
       {/* Bottom Synced Caption & Voice Bar */}
       <div className="caption-bar" aria-label="Live narration and slip feedback">
+        {studioMode === "audit" && progress && (
+          <div
+            className="audit-progress-track"
+            role="progressbar"
+            aria-valuenow={progress.percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Accessibility audit progress"
+          >
+            <div className="audit-progress-fill" style={{ width: `${progress.percent}%` }} />
+          </div>
+        )}
         <div className="caption-main">
           <div className="caption-meta">
             <span>
@@ -810,6 +824,15 @@ export function BrowserTheater({
                     ? `FEEL MODE · ${PERSONA_SHORT[persona].toUpperCase()}`
                     : phase.toUpperCase()}
             </span>
+            {studioMode === "audit" && progress && (
+              <span className="progress-meta mono">
+                {progress.percent}% · {(progress.elapsed_ms / 1000).toFixed(1)}s
+                {progress.repair_attempt ? " · Pass 2" : ""}
+                {typeof progress.before_issues === "number"
+                  ? ` · ${progress.before_issues}${typeof progress.after_issues === "number" ? `→${progress.after_issues}` : ""} flags`
+                  : ""}
+              </span>
+            )}
           </div>
           <p className="caption-text">
             {phase === "heal" ? (

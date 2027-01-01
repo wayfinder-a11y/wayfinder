@@ -2039,3 +2039,36 @@ dialog.pr-dialog::backdrop { background: rgba(8, 11, 16, 0.72); backdrop-filter:
     font-size: 11px;
   }
 }
+
+/* Iter 06: Structured audit progress bar inside caption bar (zero stage height cost in Feel Mode) */
+.caption-bar {
+  position: relative;
+  overflow: hidden;
+}
+.audit-progress-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--border-subtle);
+}
+.audit-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-cobalt), var(--accent-emerald));
+  transition: width 260ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .audit-progress-fill { transition: none; }
+}
+.caption-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.progress-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+}

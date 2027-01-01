@@ -142,6 +142,16 @@ export interface CaptionState {
   targetSlip?: string | null;
 }
 
+export interface ProgressUpdate {
+  stage: string;
+  substep: string;
+  percent: number;
+  elapsed_ms: number;
+  before_issues?: number | null;
+  after_issues?: number | null;
+  repair_attempt?: number;
+}
+
 export interface SourceDiffResponse {
   file_path: string;
   unified_diff: string;
