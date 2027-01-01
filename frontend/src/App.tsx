@@ -86,7 +86,7 @@ const FALLBACK_PERSONAS: PersonaOption[] = [
     category: "vision",
     label: "Color Blindness (Deuteranopia)",
     short_label: "Color Blind",
-    description: "Real Viénot/Machado red-green color deficiency matrix.",
+    description: "Published Machado 2009 red-green color deficiency model.",
     who_it_helps: "Users with red-green color vision deficiency (~300M globally).",
     try_it_prompt: "Open Metro Civic Portal and drag Split Peek to watch red & green dots merge!",
     wcag_focus: ["1.4.1 Use of Color", "3.3.1 Error Identification"],
@@ -228,7 +228,9 @@ export default function App() {
   const [targetUrl, setTargetUrl] = useState(startPreset.url);
   const [goal, setGoal] = useState(startPreset.default_goal);
   const [persona, setPersona] = useState<PersonaId>(startPersona);
-  const [severity, setSeverity] = useState(0.8);
+  const [chosenSeverity, setSeverity] = useState<number | null>(null);
+  // Deuteranopia, protanopia, and tritanopia are full deficiencies, so this lens starts at 100%
+  const severity = chosenSeverity ?? (persona === "color_blind" ? 1 : 0.8);
   const [colorMode, setColorMode] = useState<ColorVisionMode>("deuteranopia");
   const [device, setDevice] = useState<DeviceProfile>("desktop");
   const [authDialogOpen, setAuthDialogOpen] = useState(false);

@@ -75,7 +75,7 @@ const BARRIER_FIX_GUIDE: {
     barrier: "Color-Only Status & Error Cues",
     prevalence: "~300M people (1 in 12 men, 1 in 200 women)",
     wcag: "1.4.1 / 3.3.1 (A)",
-    detect: "Viénot/Machado Deuteranopia, Protanopia, and Tritanopia matrices collapse red/green dots and borders live.",
+    detect: "Machado 2009 models of Deuteranopia, Protanopia, and Tritanopia collapse red/green dots and borders live.",
     fix: "Adds ✓/✕ icons, hatching patterns, and text labels in PRs; Extension v2.0 applies inverse Daltonization SVG filters on any site.",
     persona: "color_blind",
     preset: "civic-portal",

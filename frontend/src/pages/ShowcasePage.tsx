@@ -104,7 +104,7 @@ const DISABILITIES: DisabilityItem[] = [
     category: "Vision",
     title: "Color Blindness (Deut / Prot / Trit)",
     reach: "~300M people worldwide",
-    detail: "Selectable Viénot/Machado RGB matrices for Deuteranopia, Protanopia, and Tritanopia collapsing color-only cues.",
+    detail: "Published Machado 2009 models for Deuteranopia, Protanopia, and Tritanopia, collapsing color-only cues.",
     wcag: "1.4.1 · 3.3.1",
     wcagDetails: [
       {

@@ -15,6 +15,7 @@ import {
   Wrench,
 } from "lucide-react";
 import type { CaptionState, ColorVisionMode, OverlayTelemetry, PersonaId, PhaseId, ProgressUpdate, StudioMode } from "../types";
+import { colorVisionFilter } from "../utils/colorVision";
 
 interface BrowserTheaterProps {
   studioMode: StudioMode;
@@ -164,24 +165,6 @@ export function BrowserTheater({
     return () => window.clearInterval(id);
   }, [autoScanning, onBrowserInput, persona, severity]);
 
-  const buildColorMatrix = (target: number[], amt: number) => {
-    const ident = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-    const m = ident.map((v, i) => Number((v + (target[i] - v) * amt).toFixed(3)));
-    return `${m[0]} ${m[1]} ${m[2]} 0 0  ${m[3]} ${m[4]} ${m[5]} 0 0  ${m[6]} ${m[7]} ${m[8]} 0 0  0 0 0 1 0`;
-  };
-  const deutMatrixValues = useMemo(
-    () => buildColorMatrix([0.625, 0.375, 0, 0.7, 0.3, 0, 0, 0.3, 0.7], severity),
-    [severity],
-  );
-  const protMatrixValues = useMemo(
-    () => buildColorMatrix([0.567, 0.433, 0, 0.558, 0.442, 0, 0, 0.242, 0.758], severity),
-    [severity],
-  );
-  const tritMatrixValues = useMemo(
-    () => buildColorMatrix([0.95, 0.05, 0, 0, 0.433, 0.567, 0, 0.475, 0.525], severity),
-    [severity],
-  );
-
   const lensFilterStyle = useMemo((): string => {
     if (persona === "low_vision") {
       const blurPx = (1.1 + severity * 2.6).toFixed(2);
@@ -293,14 +276,14 @@ export function BrowserTheater({
       {/* Hidden GPU SVG optical filters (0ms server overhead, 60 FPS) */}
       <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
         <defs>
-          <filter id="wf-deuteranopia">
-            <feColorMatrix type="matrix" values={deutMatrixValues} />
+          <filter id="wf-deuteranopia" colorInterpolationFilters="linearRGB">
+            <feColorMatrix type="matrix" values={colorVisionFilter("deuteranopia", severity)} />
           </filter>
-          <filter id="wf-protanopia">
-            <feColorMatrix type="matrix" values={protMatrixValues} />
+          <filter id="wf-protanopia" colorInterpolationFilters="linearRGB">
+            <feColorMatrix type="matrix" values={colorVisionFilter("protanopia", severity)} />
           </filter>
-          <filter id="wf-tritanopia">
-            <feColorMatrix type="matrix" values={tritMatrixValues} />
+          <filter id="wf-tritanopia" colorInterpolationFilters="linearRGB">
+            <feColorMatrix type="matrix" values={colorVisionFilter("tritanopia", severity)} />
           </filter>
           <filter id="wf-cognitive-crowd">
             <feOffset in="SourceGraphic" dx={Math.round(1 + severity * 3.5)} dy="0" result="ghost" />

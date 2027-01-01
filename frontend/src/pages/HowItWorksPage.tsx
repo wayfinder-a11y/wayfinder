@@ -50,7 +50,7 @@ const PHYSICS_ROWS = [
   },
   {
     lens: "Color Blindness (Deut / Prot / Trit)",
-    aiInput: "Selectable Viénot/Machado 3×3 RGB matrices per deficiency",
+    aiInput: "Machado 2009 matrices in linear RGB, one per deficiency",
     clientFeel: "GPU SVG <feColorMatrix> sub-mode toggle + live Split Peek curtain",
   },
   {

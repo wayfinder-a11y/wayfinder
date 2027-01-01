@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import io
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Literal
 
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
@@ -57,7 +58,7 @@ PERSONA_SPECS: dict[PersonaId, PersonaSpec] = {
         category="vision",
         label="Color Blindness (Deuteranopia)",
         short_label="Color Blind",
-        description="Applies a real Viénot/Machado red-green color-deficiency matrix so color-only statuses collapse together.",
+        description="Applies the published Machado 2009 red-green deficiency model, so color-only statuses look the same.",
         who_it_helps="Users with red-green color vision deficiency (~1 in 12 men, ~300M people worldwide).",
         try_it_prompt="Try picking an Open green date on Metro Civic Portal — drag Split Peek to watch red & green merge!",
         wcag_focus=["1.4.1 Use of Color", "1.4.3 Contrast (Minimum)", "3.3.1 Error Identification"],
@@ -180,24 +181,51 @@ def degrade_for_low_vision(jpeg_bytes: bytes, severity: float = 0.7) -> bytes:
     return out.getvalue()
 
 
-# Standard Viénot/Machado linear RGB 3×3 color vision deficiency simulation matrices
+# Machado, Oliveira & Fernandes (2009), severity 1.0. The matrices apply to linear RGB, not to sRGB values.
 COLOR_VISION_MATRICES: dict[str, tuple[float, ...]] = {
     "deuteranopia": (
-        0.625, 0.375, 0.0,
-        0.700, 0.300, 0.0,
-        0.0,   0.300, 0.700,
+        0.367322, 0.860646, -0.227968,
+        0.280085, 0.672501, 0.047413,
+        -0.01182, 0.04294, 0.968881,
     ),
     "protanopia": (
-        0.567, 0.433, 0.0,
-        0.558, 0.442, 0.0,
-        0.0,   0.242, 0.758,
+        0.152286, 1.05258, -0.204868,
+        0.114503, 0.786281, 0.099216,
+        -0.003882, -0.048116, 1.052,
     ),
     "tritanopia": (
-        0.950, 0.050, 0.0,
-        0.0,   0.433, 0.567,
-        0.0,   0.475, 0.525,
+        1.25553, -0.076749, -0.178779,
+        -0.078411, 0.930809, 0.147602,
+        0.004733, 0.691367, 0.3039,
     ),
 }
+
+
+def _to_linear(v: float) -> float:
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def _to_srgb(v: float) -> float:
+    v = min(1.0, max(0.0, v))
+    return v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+
+
+@lru_cache(maxsize=24)
+def _color_vision_table(color_mode: str, severity: float) -> ImageFilter.Color3DLUT:
+    """Lookup table for the whole conversion: sRGB to linear RGB, deficiency matrix, and back to sRGB."""
+    target = COLOR_VISION_MATRICES.get(color_mode, COLOR_VISION_MATRICES["deuteranopia"])
+    identity = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+    m = [i + (t - i) * severity for i, t in zip(identity, target)]
+
+    def convert(r: float, g: float, b: float) -> tuple[float, float, float]:
+        r, g, b = _to_linear(r), _to_linear(g), _to_linear(b)
+        return (
+            _to_srgb(m[0] * r + m[1] * g + m[2] * b),
+            _to_srgb(m[3] * r + m[4] * g + m[5] * b),
+            _to_srgb(m[6] * r + m[7] * g + m[8] * b),
+        )
+
+    return ImageFilter.Color3DLUT.generate(33, convert)
 
 
 def degrade_for_color_blind(
@@ -205,24 +233,9 @@ def degrade_for_color_blind(
     severity: float = 0.7,
     color_mode: str = "deuteranopia",
 ) -> bytes:
-    """Apply a real Viénot/Machado 3×3 RGB color deficiency matrix (deuteranopia/protanopia/tritanopia) blended by severity."""
-    s = _clamp_severity(severity)
+    """Show the page as a person with a color vision deficiency sees it (Machado 2009), blended by severity."""
     img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
-
-    target = COLOR_VISION_MATRICES.get(color_mode, COLOR_VISION_MATRICES["deuteranopia"])
-    ident = (
-        1.0, 0.0, 0.0,
-        0.0, 1.0, 0.0,
-        0.0, 0.0, 1.0,
-    )
-    # Blend identity -> selected deficiency matrix by severity
-    m = [ident[i] + (target[i] - ident[i]) * s for i in range(9)]
-    matrix12 = (
-        m[0], m[1], m[2], 0.0,
-        m[3], m[4], m[5], 0.0,
-        m[6], m[7], m[8], 0.0,
-    )
-    converted = img.convert("RGB", matrix12)
+    converted = img.filter(_color_vision_table(color_mode, round(_clamp_severity(severity), 2)))
 
     out = io.BytesIO()
     converted.save(out, format="JPEG", quality=72, optimize=True)

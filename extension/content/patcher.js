@@ -441,25 +441,26 @@
 
     const styleEl = document.createElement("style");
     styleEl.id = "wf-ext-lens-style";
+    // Color lenses: Machado, Oliveira & Fernandes (2009), in linear RGB (the SVG default). Same values as the studio.
     if (lens === "color_blind" || lens === "deuteranopia") {
       mountColorMatrixLens(
         "wf-ext-deut-filter",
         "wf-lens-deut",
-        "0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0",
+        "0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.01182 0.04294 0.968881 0 0  0 0 0 1 0",
         styleEl
       );
     } else if (lens === "protanopia") {
       mountColorMatrixLens(
         "wf-ext-prot-filter",
         "wf-lens-prot",
-        "0.567 0.433 0 0 0  0.558 0.442 0 0 0  0 0.242 0.758 0 0  0 0 0 1 0",
+        "0.152286 1.05258 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.052 0 0  0 0 0 1 0",
         styleEl
       );
     } else if (lens === "tritanopia") {
       mountColorMatrixLens(
         "wf-ext-trit-filter",
         "wf-lens-trit",
-        "0.95 0.05 0 0 0  0 0.433 0.567 0 0  0 0.475 0.525 0 0  0 0 0 1 0",
+        "1.25553 -0.076749 -0.178779 0 0  -0.078411 0.930809 0.147602 0 0  0.004733 0.691367 0.3039 0 0  0 0 0 1 0",
         styleEl
       );
     } else if (lens === "reduced_motion") {
@@ -600,11 +601,12 @@
   }
 
   function mountDaltonizeSvg(mode) {
-    // Error-redistribution (Daltonization) matrices enhance contrast between confused channels instead of simulating loss
+    // Daltonization: find the color difference that the Machado 2009 model loses, and move it to channels that stay visible.
+    // Matrix = I + E(I - S), E = [[0,0,0],[0.7,1,0],[0.7,0,1]], S = the lens matrix of the same mode.
     const matrices = {
-      deuteranopia: "1 0 0 0 0  0.7 1 -0.7 0 0  0.7 0 1 0 0  0 0 0 1 0",
-      protanopia: "1 0 0 0 0  0.35 1 -0.35 0 0  0.75 -0.25 1 0 0  0 0 0 1 0",
-      tritanopia: "1 0 0.7 0 0  0 1 0.7 0 0  0 0 1 0 0  0 0 0 1 0",
+      deuteranopia: "1 0 0 0 0  0.1628 0.725 0.1122 0 0  0.4547 -0.6454 1.1907 0 0  0 0 0 1 0",
+      protanopia: "1 0 0 0 0  0.4789 0.4769 0.0442 0 0  0.5973 -0.6887 1.0914 0 0  0 0 0 1 0",
+      tritanopia: "1 0 0 0 0  -0.1005 1.1229 -0.0225 0 0  -0.1836 -0.6376 1.8212 0 0  0 0 0 1 0",
     };
     const vals = matrices[mode] || matrices.deuteranopia;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
