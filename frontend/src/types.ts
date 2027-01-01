@@ -14,6 +14,18 @@ export type PersonaCategory = "vision" | "hearing" | "motor" | "cognitive";
 
 export type ColorVisionMode = "deuteranopia" | "protanopia" | "tritanopia";
 
+export type DeviceProfile = "desktop" | "mobile";
+
+export interface AuthConfig {
+  headers: Record<string, string>;
+  basic_username: string;
+  basic_password: string;
+  cookie_header: string;
+  local_storage: Record<string, string>;
+  session_storage: Record<string, string>;
+  secrets: Record<string, string>;
+}
+
 export type PhaseId = "idle" | "experience" | "heal" | "verify" | "complete";
 
 export type StudioMode = "feel" | "audit";

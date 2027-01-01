@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Awaitable, Callable, Protocol
 
-from app.models import DOMProbeFacts, KeyboardAuditSummary, PersonaId, Point, Rect
+from app.models import DOMProbeFacts, DeviceProfile, KeyboardAuditSummary, PersonaId, Point, Rect
 
 FrameCallback = Callable[[str, int, int], Awaitable[None]]
 
@@ -53,7 +53,13 @@ class BrowserDriver(Protocol):
 
     async def stop(self) -> None: ...
 
-    async def new_session(self) -> BrowserSession: ...
+    async def new_session(
+        self,
+        *,
+        device: DeviceProfile = "desktop",
+        auth_vault: Any = None,
+        target_origin: str = "",
+    ) -> BrowserSession: ...
 
     @property
     def is_ready(self) -> bool: ...

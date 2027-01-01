@@ -286,6 +286,8 @@ export function BrowserTheater({
   const tunnelCy = mouseLocal ? mouseLocal.by : overlay?.cursor_pos?.y ?? vh / 2;
   const severityPct = Math.round(severity * 100);
 
+  const isPortraitMobile = Boolean(frameSize.width && frameSize.height && frameSize.width < frameSize.height);
+
   return (
     <section className="theater-column" aria-label="Live browser theater and Empathy Lab">
       {/* Hidden GPU SVG optical filters (0ms server overhead, 60 FPS) */}
@@ -447,16 +449,16 @@ export function BrowserTheater({
         </div>
       </div>
 
-      {/* Outer theater bay centers the exact 16:10 Browser Bezel cleanly */}
+      {/* Outer theater bay centers the exact 16:10 or 390×844 Mobile Browser Bezel cleanly */}
       <div className="browser-stage-wrap">
         {displayFrame ? (
-          <div className={`browser-bezel ${takeControl && !scrubStep ? "take-control" : ""}`}>
+          <div className={`browser-bezel ${isPortraitMobile ? "mobile-bezel" : ""} ${takeControl && !scrubStep ? "take-control" : ""}`}>
             {/* Dedicated 32px Bezel Bar OUTSIDE target website pixels — ZERO navbar overlap! */}
             <div className="bezel-bar">
               <div className="bezel-left">
                 <span className="live-rec-dot" aria-hidden="true" />
                 <span className="mono bezel-status">
-                  {scrubStep ? "TIMELINE FRAME" : studioMode === "feel" ? "FEEL LIVE" : "LIVE CDP"}
+                  {scrubStep ? "TIMELINE FRAME" : isPortraitMobile ? `MOBILE ${vw}×${vh}` : studioMode === "feel" ? "FEEL LIVE" : "LIVE CDP"}
                 </span>
                 <span className="bezel-sep" aria-hidden="true">·</span>
                 <span className="bezel-lens">

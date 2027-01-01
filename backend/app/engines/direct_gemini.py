@@ -129,6 +129,8 @@ class DirectGeminiEngine:
         previous_call: AgentAction | None,
         action_feedback: str,
         history: list[str],
+        device: str = "desktop",
+        secret_names: list[str] | tuple[str, ...] = (),
         on_activity: ModelActivityCallback | None = None,
     ) -> AgentAction:
         if persona in (PersonaId.SCREEN_READER, PersonaId.SWITCH_ACCESS):
@@ -141,6 +143,8 @@ class DirectGeminiEngine:
                 previous_interaction_id=previous_interaction_id,
                 action_feedback=action_feedback,
                 history=history,
+                device=device,
+                secret_names=secret_names,
                 on_activity=on_activity,
             )
         return await self._next_visual_computer_use_action(
@@ -153,6 +157,8 @@ class DirectGeminiEngine:
             previous_interaction_id=previous_interaction_id,
             previous_call=previous_call,
             action_feedback=action_feedback,
+            device=device,
+            secret_names=secret_names,
             on_activity=on_activity,
         )
 
@@ -167,6 +173,8 @@ class DirectGeminiEngine:
         previous_interaction_id: str | None,
         action_feedback: str,
         history: list[str],
+        device: str = "desktop",
+        secret_names: list[str] | tuple[str, ...] = (),
         on_activity: ModelActivityCallback | None,
     ) -> AgentAction:
         client = self._get_client()
@@ -216,6 +224,18 @@ class DirectGeminiEngine:
                 "2) If a popup/modal/cookie banner traps focus, or required controls (like close, menu, toggle, or submit) "
                 "are missing from the focusable tree / unresponsive after 2-3 attempts, return action='blocked' and explain why in monologue. "
                 "3) Be honest and realistic: never invent mouse clicks."
+            )
+
+        if device == "mobile":
+            sys_instruction += (
+                " You are testing a 390×844 mobile touch viewport — pay extra attention to <44px tap targets, "
+                "horizontal overflow, hover-only menus, and tiny input text."
+            )
+        if secret_names:
+            placeholders = ", ".join(f"{{{{{n}}}}}" for n in secret_names)
+            sys_instruction += (
+                f" Auth placeholders available for typing into login forms: {placeholders}. "
+                "Type the literal placeholder token (never guess real credentials); the browser substitutes it securely."
             )
 
         focus_desc = (
@@ -318,6 +338,8 @@ class DirectGeminiEngine:
         previous_interaction_id: str | None,
         previous_call: AgentAction | None,
         action_feedback: str,
+        device: str = "desktop",
+        secret_names: list[str] | tuple[str, ...] = (),
         on_activity: ModelActivityCallback | None,
     ) -> AgentAction:
         client = self._get_client()
@@ -361,6 +383,17 @@ class DirectGeminiEngine:
             ),
         }
         extra_hint = persona_hints.get(persona, "")
+        if device == "mobile":
+            extra_hint += (
+                " You are using a 390×844 mobile touch viewport (taps instead of mouse hover). "
+                "Call out <44px tap targets, horizontal overflow, hover-only controls, and unreadable small text."
+            )
+        if secret_names:
+            placeholders = ", ".join(f"{{{{{n}}}}}" for n in secret_names)
+            extra_hint += (
+                f" Available auth secret placeholders to type verbatim when logging in: {placeholders}. "
+                "Never guess credentials — emit the placeholder token and the browser injects it privately."
+            )
 
         sys_instruction = (
             f"You are simulating a real user with {spec.label} trying to complete a task in a web browser. "

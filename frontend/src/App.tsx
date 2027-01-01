@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { A2UIRenderer } from "./components/A2UIRenderer";
+import { AuthSecretsDialog } from "./components/AuthSecretsDialog";
 import { BrowserTheater } from "./components/BrowserTheater";
 import { LaunchStrip } from "./components/LaunchStrip";
 import { PullRequestDialog } from "./components/PullRequestDialog";
@@ -12,7 +13,7 @@ import { ExtensionPage } from "./pages/ExtensionPage";
 import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { ImpactPage } from "./pages/ImpactPage";
 import { ShowcasePage } from "./pages/ShowcasePage";
-import type { ColorVisionMode, DemoPreset, PersonaId, PersonaOption } from "./types";
+import type { AuthConfig, ColorVisionMode, DemoPreset, DeviceProfile, PersonaId, PersonaOption } from "./types";
 import { buildMarkdownReport, downloadHtmlReport, downloadJsonReport } from "./utils/exportReport";
 
 const FALLBACK_PRESETS: DemoPreset[] = [
@@ -220,6 +221,17 @@ export default function App() {
   const [persona, setPersona] = useState<PersonaId>(startPersona);
   const [severity, setSeverity] = useState(0.8);
   const [colorMode, setColorMode] = useState<ColorVisionMode>("deuteranopia");
+  const [device, setDevice] = useState<DeviceProfile>("desktop");
+  const [authDialogOpen, setAuthDialogOpen] = useState(false);
+  const [authConfig, setAuthConfig] = useState<AuthConfig>({
+    headers: {},
+    basic_username: "",
+    basic_password: "",
+    cookie_header: "",
+    local_storage: {},
+    session_storage: {},
+    secrets: {},
+  });
   const [prDialogOpen, setPrDialogOpen] = useState(false);
   const [scrubStepId, setScrubStepId] = useState<string | null>(null);
 
@@ -282,12 +294,12 @@ export default function App() {
   useEffect(() => {
     if (isStudio && session.connected && !didAutoPreviewRef.current) {
       didAutoPreviewRef.current = true;
-      session.previewUrl(targetUrl, persona, severity, colorMode);
+      session.previewUrl(targetUrl, persona, severity, colorMode, device);
     }
     if (!isStudio) {
       didAutoPreviewRef.current = false;
     }
-  }, [colorMode, isStudio, persona, session, severity, targetUrl]);
+  }, [colorMode, device, isStudio, persona, session, severity, targetUrl]);
 
   // Keep Feel Mode lens synced to server telemetry immediately without page reload
   useEffect(() => {
@@ -312,7 +324,31 @@ export default function App() {
     const nextPersona = preset.id === "civic-portal" ? persona : preset.recommended_persona;
     setPersona(nextPersona);
     if (session.connected) {
-      session.previewUrl(preset.url, nextPersona, severity, colorMode);
+      session.previewUrl(preset.url, nextPersona, severity, colorMode, device);
+    }
+  };
+
+  const handleChangeDevice = (nextDevice: DeviceProfile) => {
+    setDevice(nextDevice);
+    if (session.connected && !session.isRunning) {
+      session.previewUrl(targetUrl, persona, severity, colorMode, nextDevice);
+    }
+  };
+
+  const handleSaveAuth = (next: AuthConfig | null) => {
+    const empty: AuthConfig = {
+      headers: {},
+      basic_username: "",
+      basic_password: "",
+      cookie_header: "",
+      local_storage: {},
+      session_storage: {},
+      secrets: {},
+    };
+    setAuthConfig(next || empty);
+    session.setAuth(next);
+    if (session.connected && !session.isRunning) {
+      session.previewUrl(targetUrl, persona, severity, colorMode, device, next);
     }
   };
 
@@ -324,6 +360,7 @@ export default function App() {
       persona,
       severity,
       colorMode,
+      device,
       enableTts: !session.muted,
     });
   };
@@ -395,6 +432,11 @@ export default function App() {
             goal={goal}
             persona={persona}
             severity={severity}
+            device={device}
+            onChangeDevice={handleChangeDevice}
+            authConfigured={session.authConfigured}
+            authSummary={session.authSummary}
+            onOpenAuth={() => setAuthDialogOpen(true)}
             colorMode={colorMode}
             onChangeColorMode={setColorMode}
             takeControl={session.takeControl}
@@ -412,7 +454,7 @@ export default function App() {
             onApplyGoalSuggestion={(g) => setGoal(g)}
             onChangePersona={setPersona}
             onChangeSeverity={setSeverity}
-            onPreview={() => session.previewUrl(targetUrl, persona, severity, colorMode)}
+            onPreview={() => session.previewUrl(targetUrl, persona, severity, colorMode, device)}
             onStart={handleStart}
             onStop={session.stopRun}
           />
@@ -474,7 +516,7 @@ export default function App() {
                 await navigator.clipboard.writeText(buildMarkdownReport(reportPayload));
               }}
               onStartAudit={handleStart}
-              onQuickScan={() => session.quickScan(targetUrl, persona, severity)}
+              onQuickScan={() => session.quickScan(targetUrl, persona, severity, device)}
               onAction={session.sendA2UIAction}
               onOpenPRDialog={() => setPrDialogOpen(true)}
               onReplayAudio={session.replayStepAudio}
@@ -488,6 +530,16 @@ export default function App() {
             patch={session.patch}
             summary={session.summary}
             onPRCreated={(prUrl) => session.sendA2UIAction("pr_created", { pr_url: prUrl })}
+          />
+
+          <AuthSecretsDialog
+            open={authDialogOpen}
+            onClose={() => setAuthDialogOpen(false)}
+            value={authConfig}
+            onSave={handleSaveAuth}
+            onInsertPlaceholder={(token) => {
+              setGoal((prev) => (prev.includes(token) ? prev : `${prev.trim()} ${token}`.trim()));
+            }}
           />
         </>
       )}

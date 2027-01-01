@@ -25,6 +25,7 @@ from app.models import (
     AssistSimplifyResponse,
     AssistTTSRequest,
     AssistTTSResponse,
+    AuthConfig,
     CreatePRRequest,
     CreatePRResponse,
     PreviewRequestPayload,
@@ -259,6 +260,14 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
             msg_type = msg.get("type")
 
             if msg_type == "pong":
+                continue
+            elif msg_type == "set_auth":
+                try:
+                    raw_auth = (msg.get("payload") or {}).get("auth")
+                    parsed_auth = AuthConfig.model_validate(raw_auth) if raw_auth is not None else None
+                    await controller.set_auth(parsed_auth)
+                except Exception as exc:
+                    await sink.send_json({"type": "error", "code": "bad_auth", "message": f"Invalid auth config: {exc}"})
                 continue
             elif msg_type == "preview_url":
                 try:

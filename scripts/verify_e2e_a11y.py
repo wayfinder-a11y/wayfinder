@@ -286,6 +286,30 @@ async def main() -> int:
                 if ovf > 2:
                     total_overflows += 1
                     print(f"ISSUE lens_cycle@{theme}: overflow={ovf}px")
+
+                # 3b. Open Auth & Secrets dialog + verify 0 axe violations & Esc close
+                auth_btn = page.locator("button.auth-trigger-btn")
+                await auth_btn.click()
+                await page.locator("dialog.auth-dialog[open]").wait_for(state="visible", timeout=4000)
+                auth_viol = await page.evaluate("""async () => {
+                    const res = await axe.run(document, {
+                        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
+                    });
+                    return res.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, target: v.nodes[0]?.target }));
+                }""")
+                if auth_viol:
+                    total_violations += len(auth_viol)
+                    print(f"ISSUE auth_dialog@{theme}: {auth_viol}")
+                await page.keyboard.press("Escape")
+                await page.wait_for_function("() => document.querySelectorAll('dialog.auth-dialog[open]').length === 0", timeout=4000)
+
+                # 3c. Toggle Mobile 390x844 touch device emulation & verify portrait phone bezel
+                await page.get_by_role("button", name="Mobile 390×844 Touch").click()
+                await page.locator(".browser-bezel.mobile-bezel").wait_for(state="visible", timeout=8000)
+                await page.get_by_role("button", name="Desktop 1280×800").click()
+                await page.wait_for_function("() => !document.querySelector('.browser-bezel.mobile-bezel')", timeout=8000)
+                interactive_checks.append(f"auth_and_mobile_dev@{theme} (viol={len(auth_viol)})")
+
                 if errs:
                     total_errors += len(errs)
                     print(f"ISSUE interactive@{theme}: errs={errs}")

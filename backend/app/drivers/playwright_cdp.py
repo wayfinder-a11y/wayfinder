@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
 import socket
 import time
 from typing import Any
@@ -9,11 +10,32 @@ from urllib.parse import urlparse
 
 from playwright.async_api import Browser, BrowserContext, CDPSession, Page, Playwright, async_playwright
 
+from app.auth_secrets import SecretVault, origin_string, origin_tuple
 from app.config import settings
-from app.models import DOMProbeFacts, DOMProbeIssue, KeyboardAuditSummary, PersonaId, Point, Rect
+from app.models import DOMProbeFacts, DOMProbeIssue, DeviceProfile, KeyboardAuditSummary, PersonaId, Point, Rect
 from app.patch_safety import validate_patch_safety
 from app.personas import apply_motor_tremor
 from app.protocols.browser import FrameCallback
+
+DEVICE_PROFILES: dict[str, dict[str, Any]] = {
+    "desktop": {
+        "width": settings.viewport_width,
+        "height": settings.viewport_height,
+        "is_mobile": False,
+        "has_touch": False,
+        "user_agent": None,
+    },
+    "mobile": {
+        "width": 390,
+        "height": 844,
+        "is_mobile": True,
+        "has_touch": True,
+        "user_agent": (
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+            "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        ),
+    },
+}
 
 
 ALLOWED_DEMO_PATHS = {"/demo/checkout", "/demo/civic-portal", "/demo/saas-billing", "/demo/media-hub"}
@@ -411,6 +433,8 @@ DOM_PROBE_SCRIPT = r"""
   }
 
   // 16. Reflow overflow & zoom lock (WCAG 1.4.4 / 1.4.10)
+  const devW = Math.min(vw, (window.screen && window.screen.width) || vw);
+  const isMobileLike = vw <= 480 || (navigator.maxTouchPoints > 0 && devW <= 480);
   const vpMeta = document.querySelector('meta[name="viewport"]');
   if (vpMeta) {
     const content = (vpMeta.getAttribute("content") || "").toLowerCase();
@@ -418,11 +442,12 @@ DOM_PROBE_SCRIPT = r"""
       addIssue(document.documentElement, "reflow_or_zoom_lock", `Viewport meta disables pinch-to-zoom ("${content.slice(0, 80)}") (WCAG 1.4.4).`);
     }
   }
-  if (document.documentElement.scrollWidth > window.innerWidth + 4) {
+  const reflowLimit = isMobileLike ? devW : window.innerWidth;
+  if (document.documentElement.scrollWidth > reflowLimit + 4) {
     addIssue(
       document.documentElement,
       "reflow_or_zoom_lock",
-      `Horizontal overflow detected: scrollWidth=${document.documentElement.scrollWidth}px exceeds viewport=${window.innerWidth}px (WCAG 1.4.10).`,
+      `Horizontal overflow detected: scrollWidth=${document.documentElement.scrollWidth}px exceeds viewport=${reflowLimit}px (WCAG 1.4.10).`,
     );
   }
 
@@ -538,6 +563,59 @@ DOM_PROBE_SCRIPT = r"""
     }
   }
 
+  // 21–24. Mobile touch & readability usability checks (run on mobile viewports even when wide body zooms layout viewport)
+  if (isMobileLike) {
+    for (const el of Array.from(document.querySelectorAll("a, button, input, select, textarea, [role='button'], [onclick]")).slice(0, 160)) {
+      if (!isVisible(el)) continue;
+      const tag = el.tagName.toLowerCase();
+      const st = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const isInlineLink = tag === "a" && st.display === "inline" && Boolean(el.closest("p, li, dd, td, blockquote"));
+      if (!isInlineLink && (r.width >= 24 && r.height >= 24) && (r.width < 44 || r.height < 44)) {
+        addIssue(
+          el,
+          "mobile_tiny_target",
+          `Mobile tap target ${selectorFor(el)} is ${Math.round(r.width)}×${Math.round(r.height)}px (<44×44px recommended touch area, WCAG 2.5.5).`,
+        );
+      }
+      if (tag === "input" || tag === "select" || tag === "textarea") {
+        const type = (el.getAttribute("type") || "").toLowerCase();
+        if (type !== "hidden" && type !== "checkbox" && type !== "radio") {
+          const fs = parseFloat(st.fontSize || "16");
+          if (fs > 0 && fs < 16) {
+            addIssue(
+              el,
+              "mobile_input_zoom",
+              `Mobile <${tag}> (${selectorFor(el)}) uses ${fs.toFixed(1)}px font-size (<16px triggers iOS Safari auto-zoom).`,
+            );
+          }
+          if (tag === "input" && (type === "text" || !type)) {
+            const hint = `${el.getAttribute("name") || ""} ${el.getAttribute("id") || ""} ${el.getAttribute("placeholder") || ""}`.toLowerCase();
+            const im = (el.getAttribute("inputmode") || "").toLowerCase();
+            if (!im && /email|e-mail/.test(hint)) {
+              addIssue(el, "mobile_keyboard_hint", `Email-like input ${selectorFor(el)} uses type="text" without inputmode="email".`);
+            } else if (!im && /\b(phone|tel|mobile|zip|postal)\b/.test(hint)) {
+              addIssue(el, "mobile_keyboard_hint", `Numeric/phone input ${selectorFor(el)} uses type="text" without inputmode="tel"/"numeric".`);
+            }
+          }
+        }
+      }
+    }
+    for (const txtEl of Array.from(document.querySelectorAll("p, li, label, span, a, button, small")).slice(0, 180)) {
+      if (!isVisible(txtEl)) continue;
+      const t = (txtEl.innerText || "").trim();
+      if (!t || t.length < 3) continue;
+      const fs = parseFloat(getComputedStyle(txtEl).fontSize || "14");
+      if (fs > 0 && fs < 12) {
+        addIssue(
+          txtEl,
+          "mobile_small_text",
+          `Mobile text in ${selectorFor(txtEl)} is ${fs.toFixed(1)}px (<12px readability floor).`,
+        );
+      }
+    }
+  }
+
   // Active element telemetry
   const active = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
   let activeRect = null;
@@ -609,9 +687,24 @@ DOM_PROBE_SCRIPT = r"""
 class PlaywrightCDPSession:
     """Isolated Playwright BrowserContext + CDP Screencast session."""
 
-    def __init__(self, context: BrowserContext, page: Page) -> None:
+    def __init__(
+        self,
+        context: BrowserContext,
+        page: Page,
+        *,
+        device: DeviceProfile = "desktop",
+        viewport_width: int | None = None,
+        viewport_height: int | None = None,
+        is_mobile: bool = False,
+        auth_vault: SecretVault | None = None,
+    ) -> None:
         self._context = context
         self._page = page
+        self.device: DeviceProfile = device
+        self.viewport_width: int = viewport_width or (390 if device == "mobile" else settings.viewport_width)
+        self.viewport_height: int = viewport_height or (844 if device == "mobile" else settings.viewport_height)
+        self.is_mobile: bool = is_mobile or device == "mobile"
+        self._vault: SecretVault | None = auth_vault
         self._cdp: CDPSession | None = None
         self._streaming = False
         self._frame_inflight = False
@@ -705,8 +798,8 @@ class PlaywrightCDPSession:
                 {
                     "format": "jpeg",
                     "quality": 62,
-                    "maxWidth": settings.viewport_width,
-                    "maxHeight": settings.viewport_height,
+                    "maxWidth": self.viewport_width,
+                    "maxHeight": self.viewport_height,
                     "everyNthFrame": 2,
                 },
             )
@@ -729,8 +822,8 @@ class PlaywrightCDPSession:
         try:
             data = params.get("data", "")
             meta = params.get("metadata") or {}
-            w = int(meta.get("deviceWidth") or settings.viewport_width)
-            h = int(meta.get("deviceHeight") or settings.viewport_height)
+            w = int(meta.get("deviceWidth") or self.viewport_width)
+            h = int(meta.get("deviceHeight") or self.viewport_height)
             if data:
                 await self._on_frame(data, w, h)
         except Exception:
@@ -781,8 +874,8 @@ class PlaywrightCDPSession:
 
     async def audit_reflow_overflow(self, narrow_width: int = 640) -> list[dict[str, Any]]:
         """Temporarily resize to 200%-zoom equivalent width (640px) and detect horizontal overflow or zoom lock."""
-        orig_w = settings.viewport_width
-        orig_h = settings.viewport_height
+        orig_w = self.viewport_width
+        orig_h = self.viewport_height
         await self._page.set_viewport_size({"width": narrow_width, "height": orig_h})
         try:
             await asyncio.sleep(0.06)
@@ -1024,12 +1117,12 @@ class PlaywrightCDPSession:
         )
 
     def _denorm_x(self, x: float) -> int:
-        val = int(round((float(x) / 1000.0) * settings.viewport_width))
-        return max(1, min(settings.viewport_width - 2, val))
+        val = int(round((float(x) / 1000.0) * self.viewport_width))
+        return max(1, min(self.viewport_width - 2, val))
 
     def _denorm_y(self, y: float) -> int:
-        val = int(round((float(y) / 1000.0) * settings.viewport_height))
-        return max(1, min(settings.viewport_height - 2, val))
+        val = int(round((float(y) / 1000.0) * self.viewport_height))
+        return max(1, min(self.viewport_height - 2, val))
 
     async def _inspect_point(self, x: int, y: int) -> dict[str, Any]:
         return await self._page.evaluate(
@@ -1082,8 +1175,8 @@ class PlaywrightCDPSession:
                         ix,
                         iy,
                         step_seed,
-                        settings.viewport_width,
-                        settings.viewport_height,
+                        self.viewport_width,
+                        self.viewport_height,
                         severity=severity,
                     )
                     after_el = await self._inspect_point(ax, ay)
@@ -1108,10 +1201,15 @@ class PlaywrightCDPSession:
             if is_click and actual is not None:
                 if "double" in norm_name:
                     await self._page.mouse.dblclick(actual.x, actual.y)
+                elif self.is_mobile:
+                    try:
+                        await self._page.touchscreen.tap(actual.x, actual.y)
+                    except Exception:
+                        await self._page.mouse.click(actual.x, actual.y)
                 else:
                     await self._page.mouse.click(actual.x, actual.y)
                 await asyncio.sleep(0.15)
-                feedback = slip_msg or f"Clicked at ({actual.x}, {actual.y})."
+                feedback = slip_msg or f"{'Tapped' if self.is_mobile else 'Clicked'} at ({actual.x}, {actual.y})."
                 return feedback, intended, actual, undersized, slip_msg
 
             if is_hover and actual is not None:
@@ -1120,18 +1218,28 @@ class PlaywrightCDPSession:
 
             if is_type:
                 if actual is not None:
-                    await self._page.mouse.click(actual.x, actual.y)
+                    if self.is_mobile:
+                        try:
+                            await self._page.touchscreen.tap(actual.x, actual.y)
+                        except Exception:
+                            await self._page.mouse.click(actual.x, actual.y)
+                    else:
+                        await self._page.mouse.click(actual.x, actual.y)
                     if arguments.get("clear_before_typing", True):
                         await self._page.keyboard.press("Control+A")
                         await self._page.keyboard.press("Backspace")
-                text = str(arguments.get("text", ""))
-                if text:
-                    await self._page.keyboard.type(text, delay=18)
+                raw_text = str(arguments.get("text", ""))
+                if self._vault is not None:
+                    resolved_text, _had_secret, display_text = self._vault.resolve_text(raw_text)
+                else:
+                    resolved_text, display_text = raw_text, raw_text
+                if resolved_text:
+                    await self._page.keyboard.type(resolved_text, delay=18)
                 if arguments.get("press_enter", False):
                     await self._page.keyboard.press("Enter")
                 await asyncio.sleep(0.2)
                 loc_str = f" at ({actual.x}, {actual.y})" if actual else ""
-                feedback = slip_msg or f"Typed '{text}'{loc_str}."
+                feedback = slip_msg or f"Typed '{display_text}'{loc_str}."
                 return feedback, intended, actual, undersized, slip_msg
 
         if norm_name in ("key_combination", "key_press", "press_key", "press_keys", "key"):
@@ -1173,10 +1281,14 @@ class PlaywrightCDPSession:
         act = action.strip()
         lower = act.lower()
         if lower == "type_text":
-            if text:
-                await self._page.keyboard.type(text, delay=15)
+            if self._vault is not None:
+                resolved_text, _had_secret, display_text = self._vault.resolve_text(text)
+            else:
+                resolved_text, display_text = text, text
+            if resolved_text:
+                await self._page.keyboard.type(resolved_text, delay=15)
             await asyncio.sleep(0.18)
-            return f"Typed '{text}' via keyboard."
+            return f"Typed '{display_text}' via keyboard."
 
         if lower in ("shift+tab", "shift_tab"):
             await self._page.keyboard.press("Shift+Tab")
@@ -1192,8 +1304,8 @@ class PlaywrightCDPSession:
         """Forward live interactive user keyboard/click events ('Feel It Yourself' & 'Take Control' modes)."""
         kind = payload.get("kind")
         if kind == "click":
-            x = max(1, min(settings.viewport_width - 2, int(payload.get("x", 0))))
-            y = max(1, min(settings.viewport_height - 2, int(payload.get("y", 0))))
+            x = max(1, min(self.viewport_width - 2, int(payload.get("x", 0))))
+            y = max(1, min(self.viewport_height - 2, int(payload.get("y", 0))))
             intended_x = payload.get("intended_x")
             intended_y = payload.get("intended_y")
             telemetry: dict[str, Any] = {
@@ -1208,8 +1320,8 @@ class PlaywrightCDPSession:
             }
 
             if payload.get("persona") == PersonaId.MOTOR_TREMOR.value and intended_x is not None and intended_y is not None:
-                ix = max(1, min(settings.viewport_width - 2, int(intended_x)))
-                iy = max(1, min(settings.viewport_height - 2, int(intended_y)))
+                ix = max(1, min(self.viewport_width - 2, int(intended_x)))
+                iy = max(1, min(self.viewport_height - 2, int(intended_y)))
                 before_el = await self._inspect_point(ix, iy)
                 after_el = await self._inspect_point(x, y)
                 if before_el.get("found"):
@@ -1227,7 +1339,13 @@ class PlaywrightCDPSession:
                                 f"'{after_el.get('text') or after_el.get('tag', 'empty space')}'!"
                             )
 
-            await self._page.mouse.click(x, y)
+            if self.is_mobile:
+                try:
+                    await self._page.touchscreen.tap(x, y)
+                except Exception:
+                    await self._page.mouse.click(x, y)
+            else:
+                await self._page.mouse.click(x, y)
             await asyncio.sleep(0.08)
             return telemetry
         elif kind == "key":
@@ -1502,15 +1620,77 @@ class PlaywrightCDPDriver:
                     pass
                 self._pw = None
 
-    async def new_session(self) -> PlaywrightCDPSession:
+    async def new_session(
+        self,
+        *,
+        device: DeviceProfile = "desktop",
+        auth_vault: SecretVault | None = None,
+        target_origin: str = "",
+    ) -> PlaywrightCDPSession:
         if not self.is_ready:
             await self.start()
         assert self._browser is not None
-        context = await self._browser.new_context(
-            viewport={"width": settings.viewport_width, "height": settings.viewport_height},
-            device_scale_factor=1,
-            reduced_motion="reduce",
-        )
+        prof = DEVICE_PROFILES.get(device, DEVICE_PROFILES["desktop"])
+        ctx_kwargs: dict[str, Any] = {
+            "viewport": {"width": prof["width"], "height": prof["height"]},
+            "device_scale_factor": 1,
+            "is_mobile": bool(prof["is_mobile"]),
+            "has_touch": bool(prof["has_touch"]),
+            "reduced_motion": "reduce",
+        }
+        if prof.get("user_agent"):
+            ctx_kwargs["user_agent"] = prof["user_agent"]
+        context = await self._browser.new_context(**ctx_kwargs)
+
+        canonical_origin = origin_string(target_origin)
+        if auth_vault is not None and auth_vault.has_any() and canonical_origin:
+            expected_origin = origin_tuple(canonical_origin)
+
+            # 1. Origin-scoped headers (NEVER use global extra_http_headers — prevents leaks to 3rd parties!)
+            if auth_vault.headers:
+                scoped_headers = dict(auth_vault.headers)
+
+                async def _inject_scoped_headers(route: Any) -> None:
+                    req = route.request
+                    if origin_tuple(req.url) == expected_origin:
+                        merged = {**req.headers, **scoped_headers}
+                        await route.continue_(headers=merged)
+                    else:
+                        await route.continue_()
+
+                await context.route("**/*", _inject_scoped_headers)
+
+            # 2. Origin-scoped cookies
+            cookies = auth_vault.parsed_cookies()
+            if cookies:
+                await context.add_cookies(
+                    [{"name": c["name"], "value": c["value"], "url": canonical_origin} for c in cookies]
+                )
+
+            # 3. Origin-scoped localStorage / sessionStorage
+            if auth_vault.local_storage or auth_vault.session_storage:
+                init_js = (
+                    "(() => {"
+                    f"const targetOrigin = {json.dumps(canonical_origin)};"
+                    f"const lsData = {json.dumps(auth_vault.local_storage)};"
+                    f"const ssData = {json.dumps(auth_vault.session_storage)};"
+                    "if (window.location.origin !== targetOrigin) return;"
+                    "try {"
+                    "for (const [k, v] of Object.entries(lsData || {})) { window.localStorage.setItem(k, String(v)); }"
+                    "for (const [k, v] of Object.entries(ssData || {})) { window.sessionStorage.setItem(k, String(v)); }"
+                    "} catch {}"
+                    "})();"
+                )
+                await context.add_init_script(init_js)
+
         page = await context.new_page()
         page.set_default_timeout(10000)
-        return PlaywrightCDPSession(context=context, page=page)
+        return PlaywrightCDPSession(
+            context=context,
+            page=page,
+            device=device,
+            viewport_width=prof["width"],
+            viewport_height=prof["height"],
+            is_mobile=bool(prof["is_mobile"]),
+            auth_vault=auth_vault,
+        )

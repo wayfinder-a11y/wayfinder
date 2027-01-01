@@ -1571,6 +1571,99 @@ dialog.wcag-dialog {
   text-decoration: none;
 }
 
+/* Mobile 390×844 portrait phone bezel + Auth Secrets Dialog */
+.browser-bezel.mobile-bezel {
+  aspect-ratio: 390 / 844;
+  width: auto;
+  height: 100%;
+  max-height: 100%;
+  max-width: min(390px, 100%);
+  margin: 0 auto;
+  border-radius: 24px;
+  border-width: 2px;
+}
+
+.browser-bezel.mobile-bezel .bezel-hint {
+  display: none;
+}
+
+.device-toggle {
+  flex-shrink: 0;
+}
+
+.auth-trigger-btn {
+  flex-shrink: 0;
+  padding: 0 10px;
+}
+
+.auth-btn-active {
+  border-color: var(--accent-emerald) !important;
+  background: var(--accent-emerald-tint) !important;
+  color: var(--accent-emerald) !important;
+}
+
+dialog.auth-dialog {
+  width: min(640px, 94vw);
+}
+
+.auth-sec-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-emerald-tint);
+  border: 1px solid var(--accent-emerald);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.auth-tabs {
+  width: 100%;
+}
+
+.auth-tabs button {
+  flex: 1;
+  justify-content: center;
+}
+
+.auth-tabs button.active-tab,
+.auth-tabs button[aria-selected="true"] {
+  background: var(--accent-cobalt-tint);
+  color: var(--text-primary);
+}
+
+.auth-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth-kv-row {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.auth-secret-row {
+  grid-template-columns: 1fr 1.3fr auto auto;
+}
+
+@media (max-width: 639px) {
+  .auth-kv-row,
+  .auth-secret-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ============================================================================
    Laptop 1280px–1440px fine-tuning (keep Empathy Ribbon & Command Bar single-line!)
    ============================================================================ */
@@ -1591,6 +1684,19 @@ dialog.wcag-dialog {
   .brand-sub,
   .model-pills {
     display: none;
+  }
+
+  .command-bar {
+    flex-wrap: wrap;
+  }
+
+  .command-inputs {
+    min-width: 220px;
+    flex: 1 1 260px;
+  }
+
+  .goal-input {
+    min-width: 120px;
   }
 
   .workspace-grid {

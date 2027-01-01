@@ -39,6 +39,19 @@ class DemoPreset(BaseModel):
 
 ColorVisionMode = Literal["deuteranopia", "protanopia", "tritanopia"]
 
+DeviceProfile = Literal["desktop", "mobile"]
+
+
+class AuthConfig(BaseModel):
+    """Ephemeral session-only authentication & {{SECRET}} vault config (never persisted)."""
+    headers: dict[str, str] = Field(default_factory=dict)
+    basic_username: str = ""
+    basic_password: str = ""
+    cookie_header: str = ""
+    local_storage: dict[str, str] = Field(default_factory=dict)
+    session_storage: dict[str, str] = Field(default_factory=dict)
+    secrets: dict[str, str] = Field(default_factory=dict)
+
 
 class StartRunPayload(BaseModel):
     target_url: str
@@ -46,6 +59,8 @@ class StartRunPayload(BaseModel):
     persona: PersonaId = PersonaId.SCREEN_READER
     severity: float = Field(default=0.7, ge=0.2, le=1.0)
     color_mode: ColorVisionMode = "deuteranopia"
+    device: DeviceProfile = "desktop"
+    auth: AuthConfig | None = None
     enable_tts: bool = True
     max_steps: int = Field(default=6, ge=2, le=12)
     auto_heal: bool = True
@@ -56,6 +71,8 @@ class PreviewRequestPayload(BaseModel):
     persona: PersonaId = PersonaId.SCREEN_READER
     severity: float = Field(default=0.7, ge=0.2, le=1.0)
     color_mode: ColorVisionMode = "deuteranopia"
+    device: DeviceProfile = "desktop"
+    auth: AuthConfig | None = None
 
 
 class Rect(BaseModel):

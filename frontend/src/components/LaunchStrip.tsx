@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Globe, Hand, Play, RefreshCw, SlidersHorizontal, Square, X } from "lucide-react";
-import type { ColorVisionMode, DemoPreset, PersonaCategory, PersonaId, PersonaOption } from "../types";
+import { ChevronDown, Globe, Hand, KeyRound, Monitor, Play, RefreshCw, SlidersHorizontal, Smartphone, Square, X } from "lucide-react";
+import type { ColorVisionMode, DemoPreset, DeviceProfile, PersonaCategory, PersonaId, PersonaOption } from "../types";
 import { DisabilityIcon, EmpathyPicker } from "./EmpathyPicker";
 
 interface LaunchStripProps {
@@ -11,6 +11,11 @@ interface LaunchStripProps {
   goal: string;
   persona: PersonaId;
   severity: number;
+  device?: DeviceProfile;
+  onChangeDevice?: (device: DeviceProfile) => void;
+  authConfigured?: boolean;
+  authSummary?: string;
+  onOpenAuth?: () => void;
   colorMode?: ColorVisionMode;
   onChangeColorMode?: (mode: ColorVisionMode) => void;
   takeControl?: boolean;
@@ -82,6 +87,11 @@ export function LaunchStrip({
   goal,
   persona,
   severity,
+  device = "desktop",
+  onChangeDevice,
+  authConfigured = false,
+  authSummary = "",
+  onOpenAuth,
   colorMode = "deuteranopia",
   onChangeColorMode,
   takeControl = true,
@@ -282,6 +292,47 @@ export function LaunchStrip({
                 </button>
               )}
             </div>
+
+            {onChangeDevice && (
+              <div className="mobile-sheet-section">
+                <span className="mobile-sheet-label">Target Device Viewport</span>
+                <div className="segmented-toggle" role="group" aria-label="Target device viewport" style={{ width: "100%" }}>
+                  <button
+                    type="button"
+                    style={{ flex: 1, justifyContent: "center" }}
+                    aria-pressed={device === "desktop"}
+                    onClick={() => onChangeDevice("desktop")}
+                  >
+                    <Monitor size={14} aria-hidden="true" />
+                    <span>Desktop</span>
+                  </button>
+                  <button
+                    type="button"
+                    style={{ flex: 1, justifyContent: "center" }}
+                    aria-pressed={device === "mobile"}
+                    onClick={() => onChangeDevice("mobile")}
+                  >
+                    <Smartphone size={14} aria-hidden="true" />
+                    <span>Mobile 390px</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {onOpenAuth && (
+              <button
+                type="button"
+                className={`icon-btn mobile-sheet-action ${authConfigured ? "auth-btn-active" : ""}`}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  siteDialogRef.current?.close();
+                  onOpenAuth();
+                }}
+              >
+                <KeyRound size={15} aria-hidden="true" />
+                <span>{authConfigured ? `Auth Active (${authSummary || "set"})` : "Auth & Secrets (Optional)"}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -486,6 +537,42 @@ export function LaunchStrip({
             </button>
           )}
         </div>
+
+        {onChangeDevice && (
+          <div className="segmented-toggle device-toggle" role="group" aria-label="Target device viewport">
+            <button
+              type="button"
+              aria-pressed={device === "desktop"}
+              aria-label="Desktop 1280×800"
+              title="Desktop 1280×800"
+              onClick={() => onChangeDevice("desktop")}
+            >
+              <Monitor size={13} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-pressed={device === "mobile"}
+              aria-label="Mobile 390×844 Touch"
+              title="Mobile 390×844 Touch"
+              onClick={() => onChangeDevice("mobile")}
+            >
+              <Smartphone size={13} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {onOpenAuth && (
+          <button
+            type="button"
+            className={`icon-btn auth-trigger-btn ${authConfigured ? "auth-btn-active" : ""}`}
+            aria-haspopup="dialog"
+            title={authConfigured ? `Auth active: ${authSummary}` : "Configure session-only headers, cookies, storage, or {{SECRET}} values"}
+            onClick={onOpenAuth}
+          >
+            <KeyRound size={14} aria-hidden="true" />
+            <span>{authConfigured ? "Auth ON" : "Auth"}</span>
+          </button>
+        )}
 
         {isRunning ? (
           <button type="button" className="primary-cta danger" onClick={onStop}>

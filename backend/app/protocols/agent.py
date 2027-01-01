@@ -33,6 +33,8 @@ class AgentEngine(Protocol):
         previous_call: AgentAction | None,
         action_feedback: str,
         history: list[str],
+        device: str = "desktop",
+        secret_names: list[str] | tuple[str, ...] = (),
         on_activity: ModelActivityCallback | None = None,
     ) -> AgentAction: ...
 

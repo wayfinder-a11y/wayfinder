@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   A2UIComponent,
+  AuthConfig,
   CaptionState,
+  DeviceProfile,
   ModelActivityState,
   OverlayTelemetry,
   PatchProposal,
@@ -60,6 +62,9 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const [afterWipeSrc, setAfterWipeSrc] = useState<string | null>(null);
   const [activeDemoId, setActiveDemoId] = useState<string | null>("checkout");
   const [takeControl, setTakeControl] = useState(true);
+  const [authConfigured, setAuthConfigured] = useState(false);
+  const [authSummary, setAuthSummary] = useState("");
+  const [authSecretNames, setAuthSecretNames] = useState<string[]>([]);
 
   // Audio queue for Gemini 3.8 Flash TTS
   const [muted, setMuted] = useState(false);
@@ -199,6 +204,11 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             break;
           case "connected":
             setGeminiConfigured(Boolean(msg.gemini_configured));
+            break;
+          case "auth_updated":
+            setAuthConfigured(Boolean(msg.configured));
+            setAuthSummary(String(msg.summary || ""));
+            setAuthSecretNames(Array.isArray(msg.secret_names) ? msg.secret_names : []);
             break;
           case "preview_ready":
             setStudioMode("feel");
@@ -392,8 +402,15 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     [sendWS],
   );
 
+  const setAuth = useCallback(
+    (auth: AuthConfig | null) => {
+      sendWS({ type: "set_auth", payload: { auth } });
+    },
+    [sendWS],
+  );
+
   const quickScan = useCallback(
-    (targetUrl: string, persona: PersonaId, severity: number) => {
+    (targetUrl: string, persona: PersonaId, severity: number, device: DeviceProfile = "desktop") => {
       setErrorMessage(null);
       sendWS({
         type: "quick_scan",
@@ -401,6 +418,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
           target_url: targetUrl,
           persona,
           severity,
+          device,
         },
       });
     },
@@ -408,7 +426,14 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   );
 
   const previewUrl = useCallback(
-    (targetUrl: string, persona: PersonaId, severity: number, colorMode: "deuteranopia" | "protanopia" | "tritanopia" = "deuteranopia") => {
+    (
+      targetUrl: string,
+      persona: PersonaId,
+      severity: number,
+      colorMode: "deuteranopia" | "protanopia" | "tritanopia" = "deuteranopia",
+      device: DeviceProfile = "desktop",
+      auth?: AuthConfig | null,
+    ) => {
       setPreviewSlipMessage(null);
       setGoalSuggestion(null);
       setCaption(null);
@@ -419,14 +444,17 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       setStepOverlays({});
       setStepAudioMap({});
       setStudioMode("feel");
+      const payload: Record<string, unknown> = {
+        target_url: targetUrl,
+        persona,
+        severity,
+        color_mode: colorMode,
+        device,
+      };
+      if (auth !== undefined) payload.auth = auth;
       sendWS({
         type: "preview_url",
-        payload: {
-          target_url: targetUrl,
-          persona,
-          severity,
-          color_mode: colorMode,
-        },
+        payload,
       });
     },
     [sendWS],
@@ -439,24 +467,29 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       persona: PersonaId;
       severity: number;
       colorMode?: "deuteranopia" | "protanopia" | "tritanopia";
+      device?: DeviceProfile;
+      auth?: AuthConfig | null;
       enableTts: boolean;
       maxSteps?: number;
     }) => {
       setErrorMessage(null);
       setPreviewSlipMessage(null);
       setStudioMode("audit");
+      const payload: Record<string, unknown> = {
+        target_url: opts.targetUrl,
+        goal: opts.goal,
+        persona: opts.persona,
+        severity: opts.severity,
+        color_mode: opts.colorMode ?? "deuteranopia",
+        device: opts.device ?? "desktop",
+        enable_tts: opts.enableTts,
+        max_steps: opts.maxSteps ?? 6,
+        auto_heal: true,
+      };
+      if (opts.auth !== undefined) payload.auth = opts.auth;
       sendWS({
         type: "start_run",
-        payload: {
-          target_url: opts.targetUrl,
-          goal: opts.goal,
-          persona: opts.persona,
-          severity: opts.severity,
-          color_mode: opts.colorMode ?? "deuteranopia",
-          enable_tts: opts.enableTts,
-          max_steps: opts.maxSteps ?? 6,
-          auto_heal: true,
-        },
+        payload,
       });
     },
     [sendWS],
@@ -516,6 +549,10 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     afterWipeSrc,
     activeDemoId,
     takeControl,
+    authConfigured,
+    authSummary,
+    authSecretNames,
+    setAuth,
     muted,
     isSpeaking,
     toggleMute,

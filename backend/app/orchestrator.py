@@ -8,13 +8,16 @@ import uuid
 from typing import Any
 
 from app.a2ui import compile_inspector_surface, compile_quick_scan_surface
+from app.auth_secrets import SecretVault, origin_string
 from app.config import settings
 from app.models import (
     A2UIUserAction,
     AgentAction,
+    AuthConfig,
     DOMProbeFacts,
     DOMProbeIssue,
     DecisionMetrics,
+    DeviceProfile,
     OverlayTelemetry,
     PatchProposal,
     PersonaId,
@@ -83,6 +86,10 @@ class WayfinderSessionController:
         self._focus_trail: list[Point] = []
         self._preview_persona: PersonaId = PersonaId.SCREEN_READER
         self._preview_severity: float = 0.7
+        self._device: DeviceProfile = "desktop"
+        self._auth_config: AuthConfig | None = None
+        self._vault: SecretVault | None = None
+        self._active_session_key: tuple[str, str] = ("desktop", "")
         self._last_activity_ts: float = time.monotonic()
         self._idle_timeout_s: float = 240.0
         self._idle_task: asyncio.Task[None] | None = None
@@ -219,26 +226,63 @@ class WayfinderSessionController:
         except Exception:
             pass
 
+    async def set_auth(self, auth: AuthConfig | None) -> None:
+        """Store ephemeral auth credentials in session memory only (never echo raw values)."""
+        vault = SecretVault(auth) if auth is not None else None
+        if vault is not None and vault.has_any():
+            self._auth_config = auth
+            self._vault = vault
+            await self._sink.send_json(
+                {
+                    "type": "auth_updated",
+                    "configured": True,
+                    "summary": vault.summary(),
+                    "secret_names": vault.placeholder_names(),
+                }
+            )
+        else:
+            self._auth_config = None
+            self._vault = None
+            await self._sink.send_json(
+                {
+                    "type": "auth_updated",
+                    "configured": False,
+                    "summary": "",
+                    "secret_names": [],
+                }
+            )
+
+    def _safe_redact(self, text: str) -> str:
+        return self._vault.redact(text) if self._vault is not None else text
+
+    def _safe_redact_probe(self, probe: DOMProbeFacts) -> DOMProbeFacts:
+        return self._vault.redact_probe(probe) if self._vault is not None else probe
+
     async def preview_url(self, payload: PreviewRequestPayload) -> None:
         """Load target URL immediately in warm Chromium for zero-AI-wait interactive 'Feel It Yourself' mode."""
         await self.stop_run()
         self._touch_activity()
         self._preview_persona = payload.persona
         self._preview_severity = payload.severity
+        self._device = payload.device
+        if payload.auth is not None:
+            await self.set_auth(payload.auth)
         self._focus_trail = []
         self._take_control = True
         try:
             from app.drivers.playwright_cdp import validate_and_resolve_url
             validate_and_resolve_url(payload.target_url)
-            browser = await self._ensure_browser()
+            browser = await self._ensure_browser(device=payload.device, target_url=payload.target_url)
             await browser.navigate(payload.target_url)
+            vw = getattr(browser, "viewport_width", settings.viewport_width)
+            vh = getattr(browser, "viewport_height", settings.viewport_height)
             first_jpeg = await browser.capture_jpeg(quality=68)
             await self._sink.send_frame(
                 base64.b64encode(first_jpeg).decode("ascii"),
-                settings.viewport_width,
-                settings.viewport_height,
+                vw,
+                vh,
             )
-            probe = await browser.probe_dom()
+            probe = self._safe_redact_probe(await browser.probe_dom())
         except ValueError as exc:
             await self._sink.send_json(
                 {
@@ -282,6 +326,7 @@ class WayfinderSessionController:
                 "target_url": payload.target_url,
                 "persona": payload.persona.value,
                 "severity": payload.severity,
+                "device": payload.device,
                 "issues_count": len(probe.issues),
                 "title": probe.title,
             }
@@ -323,12 +368,14 @@ class WayfinderSessionController:
 
         t0 = time.perf_counter()
         self._touch_activity()
+        if payload.auth is not None:
+            await self.set_auth(payload.auth)
         try:
-            browser = await self._ensure_browser()
+            browser = await self._ensure_browser(device=payload.device, target_url=payload.target_url)
             current_url = getattr(browser, "_current_url", "")
             if current_url != resolved_url:
                 await browser.navigate(payload.target_url)
-            probe = await browser.probe_dom()
+            probe = self._safe_redact_probe(await browser.probe_dom())
             if probe.is_bot_challenge:
                 await self._sink.send_json(
                     {
@@ -430,8 +477,23 @@ class WayfinderSessionController:
             t.cancel()
         self._bg_tasks.clear()
 
-    async def _ensure_browser(self) -> BrowserSession:
+    async def _ensure_browser(self, *, device: DeviceProfile | None = None, target_url: str = "") -> BrowserSession:
         self._touch_activity()
+        desired_device: DeviceProfile = device or self._device
+        target_origin = ""
+        if target_url:
+            try:
+                from app.drivers.playwright_cdp import validate_and_resolve_url
+                target_origin = origin_string(validate_and_resolve_url(target_url))
+            except Exception:
+                target_origin = ""
+        vault = self._vault if (self._vault is not None and self._vault.has_any()) else None
+        desired_key = (desired_device, vault.fingerprint(target_origin) if vault else "")
+
+        if self._browser is not None and desired_key != self._active_session_key:
+            await self._browser.close()
+            self._browser = None
+
         if self._browser is None:
             if not self._semaphore_acquired:
                 if self._semaphore.locked():
@@ -445,13 +507,21 @@ class WayfinderSessionController:
                 await self._semaphore.acquire()
                 self._semaphore_acquired = True
             try:
-                browser = await self._driver.new_session()
+                try:
+                    browser = await self._driver.new_session(
+                        device=desired_device,
+                        auth_vault=vault,
+                        target_origin=target_origin,
+                    )
+                except TypeError:
+                    browser = await self._driver.new_session()
                 try:
                     await browser.start_stream(self._sink.send_frame)
                 except BaseException:
                     await browser.close()
                     raise
                 self._browser = browser
+                self._active_session_key = desired_key
             except BaseException:
                 if self._semaphore_acquired:
                     self._semaphore.release()
@@ -474,6 +544,9 @@ class WayfinderSessionController:
                 return
 
             preset = get_preset_by_url(payload.target_url)
+            self._device = payload.device
+            if payload.auth is not None:
+                await self.set_auth(payload.auth)
             await self._sink.send_json(
                 {
                     "type": "run_started",
@@ -481,18 +554,19 @@ class WayfinderSessionController:
                     "target_url": payload.target_url,
                     "goal": payload.goal,
                     "persona": payload.persona.value,
+                    "device": payload.device,
                     "demo_id": preset.id if preset else None,
                 }
             )
 
-            browser = await self._ensure_browser()
+            browser = await self._ensure_browser(device=payload.device, target_url=payload.target_url)
             await self._set_phase(PhaseId.EXPERIENCE, "Loading target page in headless Chromium…")
             await self._emit_progress(stage="experience", substep="Loading target page…", percent=5, started_at=t_start)
             await browser.navigate(payload.target_url)
             await self._push_inspector()
 
             # Check for bot/CAPTCHA gate before starting
-            initial_probe = await browser.probe_dom()
+            initial_probe = self._safe_redact_probe(await browser.probe_dom())
             if initial_probe.is_bot_challenge:
                 await self._sink.send_json(
                     {
@@ -886,7 +960,10 @@ class WayfinderSessionController:
         consecutive_blockers = 0
         steps_taken = 0
         best_goal_conf = 0.0
-        probe = await browser.probe_dom()
+        vw = getattr(browser, "viewport_width", settings.viewport_width)
+        vh = getattr(browser, "viewport_height", settings.viewport_height)
+        secret_names = self._vault.placeholder_names() if self._vault is not None else []
+        probe = self._safe_redact_probe(await browser.probe_dom())
         last_cursor: Point | None = None
 
         for step_num in range(1, max_steps + 1):
@@ -927,12 +1004,12 @@ class WayfinderSessionController:
                     raw_jpeg,
                     focus_point=step_focus,
                     severity=payload.severity,
-                    viewport_width=settings.viewport_width,
-                    viewport_height=settings.viewport_height,
+                    viewport_width=vw,
+                    viewport_height=vh,
                     color_mode=payload.color_mode,
                 )
 
-            action = await self._engine.next_action(
+            next_kwargs: dict[str, Any] = dict(
                 persona=payload.persona,
                 goal=payload.goal,
                 step_number=step_num,
@@ -941,10 +1018,22 @@ class WayfinderSessionController:
                 visual_jpeg=visual_jpeg,
                 previous_interaction_id=prev_interaction_id,
                 previous_call=prev_call,
-                action_feedback=action_feedback,
+                action_feedback=self._safe_redact(action_feedback),
                 history=history,
                 on_activity=self._emit_activity,
             )
+            if payload.device != "desktop" or secret_names:
+                next_kwargs["device"] = payload.device
+                next_kwargs["secret_names"] = secret_names
+            try:
+                action = await self._engine.next_action(**next_kwargs)
+            except TypeError:
+                next_kwargs.pop("device", None)
+                next_kwargs.pop("secret_names", None)
+                action = await self._engine.next_action(**next_kwargs)
+
+            action.monologue = self._safe_redact(action.monologue)
+            action.summary = self._safe_redact(action.summary)
 
             prev_interaction_id = action.interaction_id or prev_interaction_id
             prev_call = action if action.kind == "computer_use" else None
@@ -967,8 +1056,8 @@ class WayfinderSessionController:
                         exec_args["y"],
                         focus_point=step_focus,
                         severity=payload.severity,
-                        viewport_width=settings.viewport_width,
-                        viewport_height=settings.viewport_height,
+                        viewport_width=vw,
+                        viewport_height=vh,
                     )
                     exec_args["x"] = mx
                     exec_args["y"] = my
@@ -988,19 +1077,20 @@ class WayfinderSessionController:
                     and action.name.lower().strip() in ("scroll", "scroll_document", "scroll_at")
                 ):
                     direction = str(exec_args.get("direction", "down")).lower()
-                    base_x = last_cursor.x if last_cursor else settings.viewport_width // 2
-                    base_y = last_cursor.y if last_cursor else settings.viewport_height // 2
+                    base_x = last_cursor.x if last_cursor else vw // 2
+                    base_y = last_cursor.y if last_cursor else vh // 2
                     dx = -260 if direction == "left" else (260 if direction == "right" else 0)
                     dy = -180 if direction == "up" else (180 if direction == "down" else 0)
                     last_cursor = Point(
-                        x=max(0, min(settings.viewport_width, base_x + dx)),
-                        y=max(0, min(settings.viewport_height, base_y + dy)),
+                        x=max(0, min(vw, base_x + dx)),
+                        y=max(0, min(vh, base_y + dy)),
                     )
             else:
                 action_feedback = action.summary
 
+            action_feedback = self._safe_redact(action_feedback)
             # Re-probe immediately after action (~5ms)
-            probe = await browser.probe_dom()
+            probe = self._safe_redact_probe(await browser.probe_dom())
             history.append(f"Step {step_num}: {action.summary} -> {action_feedback}")
 
             if probe.active_rect:
@@ -1235,3 +1325,5 @@ class WayfinderSessionController:
             self._idle_task.cancel()
         self._idle_task = None
         await self._release_browser()
+        self._auth_config = None
+        self._vault = None
