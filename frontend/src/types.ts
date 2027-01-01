@@ -184,3 +184,62 @@ export interface CreatePRResponse {
   branch: string;
   title: string;
 }
+
+export type VCSProviderType = "github" | "gitlab" | "bitbucket";
+
+export interface SavedSiteDTO {
+  id: string;
+  name: string;
+  url: string;
+  default_goal: string;
+  default_device: DeviceProfile;
+  default_persona: PersonaId;
+  has_auth: boolean;
+  auth_summary: string;
+  secret_names: string[];
+  vcs_connection_id: string | null;
+  repo_full_name: string;
+  repo_branch: string;
+  repo_file_path: string;
+  last_run_at: number | null;
+  last_before_issues: number | null;
+  last_after_issues: number | null;
+  last_status: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface SavedRunDTO {
+  id: string;
+  site_id: string;
+  kind: "audit" | "quick_scan";
+  persona: string;
+  device: DeviceProfile;
+  before_status: string;
+  after_status: string;
+  before_issues_count: number;
+  after_issues_count: number;
+  barriers_fixed: number;
+  wcag_criteria_fixed: string[];
+  pr_url: string;
+  total_duration_s: number;
+  created_at: number;
+}
+
+export interface VCSConnectionDTO {
+  id: string;
+  provider: VCSProviderType;
+  label: string;
+  account_handle: string;
+  base_url: string;
+  username: string;
+  last_verified_at: number | null;
+  created_at: number;
+}
+
+export interface VCSRepoItem {
+  full_name: string;
+  default_branch: string;
+  private: boolean;
+  url: string;
+}

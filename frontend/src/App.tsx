@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { A2UIRenderer } from "./components/A2UIRenderer";
+import { AuthModal } from "./components/AuthModal";
 import { AuthSecretsDialog } from "./components/AuthSecretsDialog";
 import { BrowserTheater } from "./components/BrowserTheater";
 import { LaunchStrip } from "./components/LaunchStrip";
 import { PullRequestDialog } from "./components/PullRequestDialog";
 import { StudioHeader, type RoutePath } from "./components/StudioHeader";
+import { useAuth } from "./hooks/useAuth";
 import { useTheme } from "./hooks/useTheme";
 import { useWayfinderSession } from "./hooks/useWayfinderSession";
 import { BrandPage } from "./pages/BrandPage";
+import { CabinetPage } from "./pages/CabinetPage";
 import { ExtensionPage } from "./pages/ExtensionPage";
 import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { ImpactPage } from "./pages/ImpactPage";
@@ -168,12 +171,13 @@ const FALLBACK_PERSONAS: PersonaOption[] = [
   },
 ];
 
-const VALID_ROUTES = new Set<RoutePath>(["/", "/studio", "/impact", "/how-it-works", "/extension", "/brand"]);
+const VALID_ROUTES = new Set<RoutePath>(["/", "/studio", "/cabinet", "/impact", "/how-it-works", "/extension", "/brand"]);
 const VALID_PERSONAS = new Set<PersonaId>(FALLBACK_PERSONAS.map((p) => p.id));
 
 const ROUTE_TITLES: Record<RoutePath, string> = {
   "/": "Wayfinder — Experience the Web in First Person",
   "/studio": "Wayfinder Studio — Live Accessibility Simulator & Auto-Heal",
+  "/cabinet": "Private Cabinet | Wayfinder — Saved Sites & Source Code Connections",
   "/impact": "Why It Matters | Wayfinder — Business Case, Legal Deadlines & Fix Guide",
   "/how-it-works": "How It Works | Wayfinder — 4-Model Gemini Architecture",
   "/extension": "Chrome Extension | Wayfinder Accessibility Shield v2.0",
@@ -203,8 +207,13 @@ export default function App() {
     }
   }, []);
 
+  const { user, getIdToken } = useAuth();
   const isStudio = route === "/studio";
   const session = useWayfinderSession(announce, isStudio);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [pendingSiteId, setPendingSiteId] = useState<string | null>(() =>
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("siteId") : null,
+  );
 
   const [presets, setPresets] = useState<DemoPreset[]>(FALLBACK_PRESETS);
   const [personas, setPersonas] = useState<PersonaOption[]>(FALLBACK_PERSONAS);
@@ -261,18 +270,24 @@ export default function App() {
     }
     if (path === "/studio" && query) {
       const params = new URLSearchParams(query);
-      const pid = params.get("persona") as PersonaId | null;
-      const prId = params.get("preset");
-      const matched = presets.find((p) => p.id === prId);
-      if (matched) {
-        setSelectedPresetId(matched.id);
-        setTargetUrl(matched.url);
-        setGoal(matched.default_goal);
+      const qSiteId = params.get("siteId");
+      if (qSiteId) {
+        setPendingSiteId(qSiteId);
+        didAutoPreviewRef.current = true;
+      } else {
+        const pid = params.get("persona") as PersonaId | null;
+        const prId = params.get("preset");
+        const matched = presets.find((p) => p.id === prId);
+        if (matched) {
+          setSelectedPresetId(matched.id);
+          setTargetUrl(matched.url);
+          setGoal(matched.default_goal);
+        }
+        if (pid && VALID_PERSONAS.has(pid)) {
+          setPersona(pid);
+        }
+        didAutoPreviewRef.current = false;
       }
-      if (pid && VALID_PERSONAS.has(pid)) {
-        setPersona(pid);
-      }
-      didAutoPreviewRef.current = false;
     }
     setRoute(path);
     if (path !== "/studio") {
@@ -290,16 +305,39 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  // Authenticate WS and load saved Cabinet site (with KMS-decrypted auth in server RAM only)
+  useEffect(() => {
+    if (!isStudio || !session.connected || !user) return;
+    getIdToken().then((tok) => {
+      if (!tok) return;
+      session.authenticateWS(tok);
+      if (pendingSiteId) {
+        session.loadSavedSite(pendingSiteId);
+        setPendingSiteId(null);
+      }
+    });
+  }, [isStudio, session.connected, user, getIdToken, pendingSiteId, session]);
+
+  useEffect(() => {
+    if (!session.loadedSite) return;
+    const s = session.loadedSite;
+    setSelectedPresetId(null);
+    setTargetUrl(s.url);
+    if (s.default_goal) setGoal(s.default_goal);
+    setDevice(s.default_device);
+    setPersona(s.default_persona);
+  }, [session.loadedSite]);
+
   // Auto-load live preview ONLY on Studio route when WebSocket connects (0ms AI wait)
   useEffect(() => {
-    if (isStudio && session.connected && !didAutoPreviewRef.current) {
+    if (isStudio && session.connected && !pendingSiteId && !didAutoPreviewRef.current) {
       didAutoPreviewRef.current = true;
       session.previewUrl(targetUrl, persona, severity, colorMode, device);
     }
     if (!isStudio) {
       didAutoPreviewRef.current = false;
     }
-  }, [colorMode, device, isStudio, persona, session, severity, targetUrl]);
+  }, [colorMode, device, isStudio, pendingSiteId, persona, session, severity, targetUrl]);
 
   // Keep Feel Mode lens synced to server telemetry immediately without page reload
   useEffect(() => {
@@ -417,6 +455,9 @@ export default function App() {
       />
 
       {route === "/" && <ShowcasePage onNavigate={navigate} />}
+      {route === "/cabinet" && (
+        <CabinetPage onNavigate={navigate} onOpenAuthModal={() => setAuthModalOpen(true)} />
+      )}
       {route === "/impact" && <ImpactPage onNavigate={navigate} />}
       {route === "/how-it-works" && <HowItWorksPage onNavigate={navigate} />}
       {route === "/extension" && <ExtensionPage onNavigate={navigate} />}
@@ -529,6 +570,10 @@ export default function App() {
             demoId={session.activeDemoId || selectedPresetId}
             patch={session.patch}
             summary={session.summary}
+            linkedVcsId={session.loadedSite?.vcs_connection_id || null}
+            linkedRepo={session.loadedSite?.repo_full_name || ""}
+            linkedBranch={session.loadedSite?.repo_branch || "main"}
+            linkedFilePath={session.loadedSite?.repo_file_path || ""}
             onPRCreated={(prUrl) => session.sendA2UIAction("pr_created", { pr_url: prUrl })}
           />
 
@@ -543,6 +588,8 @@ export default function App() {
           />
         </>
       )}
+
+      <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
     </div>
   );
 }

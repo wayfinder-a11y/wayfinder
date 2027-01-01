@@ -17,7 +17,7 @@ AXE_JS = ROOT / "frontend" / "node_modules" / "axe-core" / "axe.min.js"
 PORT = 18090
 BASE = f"http://127.0.0.1:{PORT}"
 
-ROUTES = ["/", "/studio", "/impact", "/how-it-works", "/extension", "/brand"]
+ROUTES = ["/", "/studio", "/cabinet", "/impact", "/how-it-works", "/extension", "/brand"]
 THEMES = ["dark", "light"]
 VIEWPORTS = [
     ("desktop", 1440, 900),

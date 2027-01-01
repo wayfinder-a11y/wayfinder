@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, useRef } from "react";
-import { Check, Code2, Copy, Download, ExternalLink, FileCode2, GitPullRequest, Loader2, Terminal, X } from "lucide-react";
-import type { CreatePRResponse, PatchProposal, RunSummary, SourceDiffResponse } from "../types";
+import { Check, Code2, Copy, Download, ExternalLink, FileCode2, GitBranch, GitPullRequest, Loader2, Terminal, X } from "lucide-react";
+import { useAuth } from "../hooks/useAuth";
+import type { CreatePRResponse, PatchProposal, RunSummary, SourceDiffResponse, VCSConnectionDTO, VCSRepoItem } from "../types";
 
 interface PullRequestDialogProps {
   open: boolean;
@@ -8,10 +9,14 @@ interface PullRequestDialogProps {
   demoId: string | null;
   patch: PatchProposal | null;
   summary: RunSummary | null;
+  linkedVcsId?: string | null;
+  linkedRepo?: string;
+  linkedBranch?: string;
+  linkedFilePath?: string;
   onPRCreated: (prUrl: string) => void;
 }
 
-type DiffMode = "demo" | "github" | "paste";
+type DiffMode = "demo" | "connected" | "github" | "paste";
 
 export function PullRequestDialog({
   open,
@@ -19,8 +24,13 @@ export function PullRequestDialog({
   demoId,
   patch,
   summary,
+  linkedVcsId = null,
+  linkedRepo = "",
+  linkedBranch = "main",
+  linkedFilePath = "",
   onPRCreated,
 }: PullRequestDialogProps) {
+  const { user, getIdToken } = useAuth();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const repoId = useId();
   const pathId = useId();
@@ -28,14 +38,55 @@ export function PullRequestDialog({
   const pasteCodeId = useId();
   const tokenId = useId();
   const branchId = useId();
+  const connId = useId();
 
-  const [mode, setMode] = useState<DiffMode>(demoId ? "demo" : "paste");
-  const [repo, setRepo] = useState("");
-  const [filePath, setFilePath] = useState("");
+  const [mode, setMode] = useState<DiffMode>(linkedVcsId ? "connected" : demoId ? "demo" : "paste");
+  const [repo, setRepo] = useState(linkedRepo || "");
+  const [filePath, setFilePath] = useState(linkedFilePath || "");
   const [pasteFileName, setPasteFileName] = useState("src/Checkout.tsx");
   const [pastedCode, setPastedCode] = useState("");
-  const [baseBranch, setBaseBranch] = useState("main");
+  const [baseBranch, setBaseBranch] = useState(linkedBranch || "main");
   const [githubToken, setGithubToken] = useState("");
+  const [vcsList, setVcsList] = useState<VCSConnectionDTO[]>([]);
+  const [selectedVcsId, setSelectedVcsId] = useState(linkedVcsId || "");
+  const [vcsRepos, setVcsRepos] = useState<VCSRepoItem[]>([]);
+
+  useEffect(() => {
+    if (open && linkedVcsId) {
+      setMode("connected");
+      setSelectedVcsId(linkedVcsId);
+      if (linkedRepo) setRepo(linkedRepo);
+      if (linkedBranch) setBaseBranch(linkedBranch);
+      if (linkedFilePath) setFilePath(linkedFilePath);
+    }
+  }, [open, linkedVcsId, linkedRepo, linkedBranch, linkedFilePath]);
+
+  useEffect(() => {
+    if (!open || !user) return;
+    getIdToken().then((tok) => {
+      if (!tok) return;
+      fetch("/api/cabinet/vcs", { headers: { Authorization: `Bearer ${tok}` } })
+        .then((r) => (r.ok ? r.json() : []))
+        .then((list) => {
+          if (Array.isArray(list)) {
+            setVcsList(list);
+            if (!selectedVcsId && list.length) setSelectedVcsId(list[0].id);
+          }
+        })
+        .catch(() => {});
+    });
+  }, [open, user, getIdToken, selectedVcsId]);
+
+  useEffect(() => {
+    if (!open || !user || mode !== "connected" || !selectedVcsId) return;
+    getIdToken().then((tok) => {
+      if (!tok) return;
+      fetch(`/api/cabinet/vcs/${selectedVcsId}/repos`, { headers: { Authorization: `Bearer ${tok}` } })
+        .then((r) => (r.ok ? r.json() : []))
+        .then((list) => setVcsRepos(Array.isArray(list) ? list : []))
+        .catch(() => setVcsRepos([]));
+    });
+  }, [open, user, mode, selectedVcsId, getIdToken]);
 
   const [loadingDiff, setLoadingDiff] = useState(false);
   const [diffResult, setDiffResult] = useState<SourceDiffResponse | null>(null);
@@ -63,6 +114,10 @@ export function PullRequestDialog({
 
   const handleGenerateSourceDiff = async () => {
     setError(null);
+    if (mode === "connected" && (!selectedVcsId || !repo.trim())) {
+      setError("Select a connected provider and repository first.");
+      return;
+    }
     if (mode === "github" && !repo.trim()) {
       setError("Enter a GitHub repository in owner/repo format.");
       return;
@@ -81,22 +136,36 @@ export function PullRequestDialog({
               patch,
               summary,
             }
-          : mode === "github"
+          : mode === "connected"
             ? {
+                vcs_connection_id: selectedVcsId,
                 repo: repo.trim(),
+                base_branch: baseBranch.trim() || "main",
                 file_path: filePath.trim() || null,
                 patch,
                 summary,
               }
-            : {
-                demo_id: demoId || "checkout",
-                patch,
-                summary,
-              };
+            : mode === "github"
+              ? {
+                  repo: repo.trim(),
+                  file_path: filePath.trim() || null,
+                  patch,
+                  summary,
+                }
+              : {
+                  demo_id: demoId || "checkout",
+                  patch,
+                  summary,
+                };
 
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (mode === "connected" && user) {
+        const tok = await getIdToken();
+        if (tok) headers.Authorization = `Bearer ${tok}`;
+      }
       const resp = await fetch("/api/pr/diff", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(payload),
       });
       const data = await resp.json();
@@ -117,12 +186,18 @@ export function PullRequestDialog({
     setError(null);
     setCreatingPR(true);
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (mode === "connected" && user) {
+        const tok = await getIdToken();
+        if (tok) headers.Authorization = `Bearer ${tok}`;
+      }
       const resp = await fetch("/api/pr/create", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           repo: repo.trim(),
-          github_token: githubToken.trim(),
+          github_token: mode === "connected" ? "" : githubToken.trim(),
+          vcs_connection_id: mode === "connected" ? selectedVcsId : null,
           base_branch: baseBranch.trim() || "main",
           file_path: diffResult.file_path,
           patched_content: diffResult.patched_content,
@@ -218,6 +293,16 @@ export function PullRequestDialog({
             <Code2 size={13} aria-hidden="true" />
             <span>Paste Code</span>
           </button>
+          {user && (
+            <button
+              type="button"
+              aria-pressed={mode === "connected"}
+              onClick={() => { setMode("connected"); setError(null); }}
+            >
+              <GitBranch size={13} aria-hidden="true" />
+              <span>Connected Repo</span>
+            </button>
+          )}
           <button
             type="button"
             aria-pressed={mode === "github"}
@@ -227,6 +312,55 @@ export function PullRequestDialog({
             <span>GitHub Repo</span>
           </button>
         </div>
+
+        {mode === "connected" && (
+          <div className="form-grid-single" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div className="dialog-form-grid">
+              <div className="form-field">
+                <label htmlFor={connId}>Connected Account (GitHub / GitLab / Bitbucket)</label>
+                <select
+                  id={connId}
+                  className="studio-input"
+                  value={selectedVcsId}
+                  onChange={(e) => setSelectedVcsId(e.target.value)}
+                >
+                  {vcsList.length === 0 && <option value="">No accounts connected in Cabinet</option>}
+                  {vcsList.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label} ({c.provider.toUpperCase()} · @{c.account_handle})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-field">
+                <label htmlFor={repoId}>Repository</label>
+                <input
+                  id={repoId}
+                  list="pr-connected-repos"
+                  className="studio-input"
+                  value={repo}
+                  onChange={(e) => setRepo(e.target.value)}
+                  placeholder="owner/repo or group/project"
+                />
+                <datalist id="pr-connected-repos">
+                  {vcsRepos.map((r) => (
+                    <option key={r.full_name} value={r.full_name} />
+                  ))}
+                </datalist>
+              </div>
+            </div>
+            <div className="dialog-form-grid">
+              <div className="form-field">
+                <label htmlFor={branchId}>Base Branch</label>
+                <input id={branchId} className="studio-input" value={baseBranch} onChange={(e) => setBaseBranch(e.target.value)} />
+              </div>
+              <div className="form-field">
+                <label htmlFor={pathId}>Source File Path (optional)</label>
+                <input id={pathId} className="studio-input" value={filePath} onChange={(e) => setFilePath(e.target.value)} placeholder="src/App.tsx or index.html" />
+              </div>
+            </div>
+          </div>
+        )}
 
         {mode === "demo" && (
           <p className="card-body">
@@ -337,44 +471,54 @@ export function PullRequestDialog({
           </pre>
         </div>
 
-        {diffResult && mode === "github" && repo.trim() && (
+        {diffResult && (mode === "github" || mode === "connected") && repo.trim() && (
           <div className="a2ui-card">
-            <h3 className="card-title">Open Pull Request on GitHub</h3>
-            <p className="card-body">
-              Your Personal Access Token (<code>contents:write</code> + <code>pull_requests:write</code>) is sent
-              in-memory for this single API call and never stored or logged.
-            </p>
-            <div className="dialog-form-grid">
-              <div className="form-field">
-                <label htmlFor={branchId}>Base Branch</label>
-                <input
-                  id={branchId}
-                  className="studio-input"
-                  value={baseBranch}
-                  onChange={(e) => setBaseBranch(e.target.value)}
-                />
-              </div>
-              <div className="form-field">
-                <label htmlFor={tokenId}>GitHub PAT (session-only)</label>
-                <input
-                  id={tokenId}
-                  type="password"
-                  className="studio-input"
-                  value={githubToken}
-                  onChange={(e) => setGithubToken(e.target.value)}
-                  placeholder="github_pat_..."
-                />
-              </div>
-            </div>
+            <h3 className="card-title">
+              {mode === "connected" ? `Open PR / MR via Connected Account (${repo})` : "Open Pull Request on GitHub"}
+            </h3>
+            {mode === "github" ? (
+              <>
+                <p className="card-body">
+                  Your Personal Access Token (<code>contents:write</code> + <code>pull_requests:write</code>) is sent
+                  in-memory for this single API call and never stored or logged.
+                </p>
+                <div className="dialog-form-grid">
+                  <div className="form-field">
+                    <label htmlFor={branchId}>Base Branch</label>
+                    <input
+                      id={branchId}
+                      className="studio-input"
+                      value={baseBranch}
+                      onChange={(e) => setBaseBranch(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor={tokenId}>GitHub PAT (session-only)</label>
+                    <input
+                      id={tokenId}
+                      type="password"
+                      className="studio-input"
+                      value={githubToken}
+                      onChange={(e) => setGithubToken(e.target.value)}
+                      placeholder="github_pat_..."
+                    />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className="card-body">
+                Uses your Cloud KMS–encrypted token on the server to open a branch and Pull / Merge Request without re-pasting credentials.
+              </p>
+            )}
             <div className="card-actions">
               <button
                 type="button"
                 className="btn-emerald"
-                disabled={creatingPR || !githubToken.trim()}
+                disabled={creatingPR || (mode === "github" && !githubToken.trim())}
                 onClick={handleCreatePR}
               >
                 {creatingPR ? <Loader2 size={14} aria-hidden="true" /> : <GitPullRequest size={14} aria-hidden="true" />}
-                <span>{creatingPR ? "Creating Branch & PR…" : `Open PR on ${repo}`}</span>
+                <span>{creatingPR ? "Creating Branch & PR/MR…" : `Open PR/MR on ${repo}`}</span>
               </button>
             </div>
           </div>

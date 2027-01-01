@@ -220,6 +220,8 @@ class SourceDiffRequest(BaseModel):
     repo: str | None = None  # owner/repo
     file_path: str | None = None
     source_code: str | None = None
+    vcs_connection_id: str | None = None
+    base_branch: str = ""
     patch: PatchProposal
     summary: RunSummary | None = None
 
@@ -235,7 +237,8 @@ class SourceDiffResponse(BaseModel):
 
 class CreatePRRequest(BaseModel):
     repo: str  # owner/repo
-    github_token: str
+    github_token: str = ""
+    vcs_connection_id: str | None = None
     base_branch: str = "main"
     file_path: str
     patched_content: str
@@ -373,3 +376,101 @@ class AssistTTSRequest(BaseModel):
 class AssistTTSResponse(BaseModel):
     audio_b64: str | None = None
     mime_type: str = "audio/wav"
+
+
+# --- Private Cabinet: Saved Sites, Encrypted Auth & Multi-Provider VCS ---
+VCSProviderType = Literal["github", "gitlab", "bitbucket"]
+
+
+class SavedSiteCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    url: str = Field(min_length=1, max_length=500)
+    default_goal: str = ""
+    default_device: DeviceProfile = "desktop"
+    default_persona: PersonaId = PersonaId.COLOR_BLIND
+    vcs_connection_id: str | None = None
+    repo_full_name: str = ""
+    repo_branch: str = "main"
+    repo_file_path: str = ""
+
+
+class SavedSiteUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    url: str | None = Field(default=None, min_length=1, max_length=500)
+    default_goal: str | None = None
+    default_device: DeviceProfile | None = None
+    default_persona: PersonaId | None = None
+    vcs_connection_id: str | None = None
+    repo_full_name: str | None = None
+    repo_branch: str | None = None
+    repo_file_path: str | None = None
+
+
+class SavedSiteDTO(BaseModel):
+    id: str
+    name: str
+    url: str
+    default_goal: str = ""
+    default_device: DeviceProfile = "desktop"
+    default_persona: PersonaId = PersonaId.COLOR_BLIND
+    has_auth: bool = False
+    auth_summary: str = ""
+    secret_names: list[str] = Field(default_factory=list)
+    vcs_connection_id: str | None = None
+    repo_full_name: str = ""
+    repo_branch: str = "main"
+    repo_file_path: str = ""
+    last_run_at: int | None = None
+    last_before_issues: int | None = None
+    last_after_issues: int | None = None
+    last_status: str = ""
+    created_at: int = 0
+    updated_at: int = 0
+
+
+class SavedRunDTO(BaseModel):
+    id: str
+    site_id: str
+    kind: Literal["audit", "quick_scan"] = "audit"
+    persona: str = ""
+    device: DeviceProfile = "desktop"
+    before_status: str = ""
+    after_status: str = ""
+    before_issues_count: int = 0
+    after_issues_count: int = 0
+    barriers_fixed: int = 0
+    wcag_criteria_fixed: list[str] = Field(default_factory=list)
+    pr_url: str = ""
+    total_duration_s: float = 0.0
+    created_at: int = 0
+
+
+class VCSConnectionCreate(BaseModel):
+    provider: VCSProviderType
+    label: str = Field(min_length=1, max_length=80)
+    token: str = Field(min_length=1, max_length=500)
+    base_url: str = ""
+    username: str = ""
+
+
+class VCSConnectionDTO(BaseModel):
+    id: str
+    provider: VCSProviderType
+    label: str
+    account_handle: str = ""
+    base_url: str = ""
+    username: str = ""
+    last_verified_at: int | None = None
+    created_at: int = 0
+
+
+class VCSRepoItem(BaseModel):
+    full_name: str
+    default_branch: str = "main"
+    private: bool = False
+    url: str = ""
+
+
+class VCSFileItem(BaseModel):
+    path: str
+    type: Literal["file", "dir"] = "file"

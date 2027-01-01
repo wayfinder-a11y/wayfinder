@@ -59,12 +59,18 @@ class WayfinderSessionController:
         driver: BrowserDriver,
         engine: AgentEngine,
         semaphore: asyncio.Semaphore,
+        cabinet_store: Any = None,
+        vault_crypto: Any = None,
     ) -> None:
         self.session_id = session_id
         self._sink = sink
         self._driver = driver
         self._engine = engine
         self._semaphore = semaphore
+        self._cabinet_store = cabinet_store
+        self._vault_crypto = vault_crypto
+        self._user_uid: str | None = None
+        self._active_site_id: str | None = None
 
         self._browser: BrowserSession | None = None
         self._run_task: asyncio.Task[None] | None = None
@@ -257,6 +263,119 @@ class WayfinderSessionController:
 
     def _safe_redact_probe(self, probe: DOMProbeFacts) -> DOMProbeFacts:
         return self._vault.redact_probe(probe) if self._vault is not None else probe
+
+    async def authenticate(self, id_token: str) -> None:
+        """Bind a verified Firebase UID to this WebSocket session for Cabinet access."""
+        from app.auth_firebase import verify_firebase_token
+
+        try:
+            user = verify_firebase_token(id_token)
+            self._user_uid = user.uid
+            await self._sink.send_json(
+                {
+                    "type": "ws_authenticated",
+                    "uid": user.uid,
+                    "is_anonymous": user.is_anonymous,
+                }
+            )
+        except Exception as exc:
+            await self._sink.send_json(
+                {"type": "error", "code": "auth_failed", "message": f"Session auth failed: {exc}"}
+            )
+
+    async def load_saved_site(self, site_id: str) -> None:
+        """Decrypt a user's saved website auth strictly into session RAM and open live preview."""
+        if not self._user_uid or not self._cabinet_store:
+            await self._sink.send_json(
+                {"type": "error", "code": "unauthorized", "message": "Sign in to load a saved Cabinet website."}
+            )
+            return
+        site = await self._cabinet_store.get_site(self._user_uid, site_id)
+        if not site:
+            await self._sink.send_json(
+                {"type": "error", "code": "not_found", "message": "Saved website not found."}
+            )
+            return
+
+        decrypted_auth: AuthConfig | None = None
+        if site.get("encrypted_auth") and self._vault_crypto:
+            try:
+                aad = f"{self._user_uid}:site:{site_id}"
+                raw_auth = await self._vault_crypto.decrypt_dict(site["encrypted_auth"], aad=aad)
+                decrypted_auth = AuthConfig.model_validate(raw_auth)
+            except Exception as exc:
+                await self._sink.send_json(
+                    {"type": "error", "code": "decrypt_failed", "message": f"Could not decrypt site credentials: {exc}"}
+                )
+                return
+
+        self._active_site_id = site_id
+        await self.set_auth(decrypted_auth)
+        device: DeviceProfile = "mobile" if site.get("default_device") == "mobile" else "desktop"
+        try:
+            persona = PersonaId(site.get("default_persona") or "color_blind")
+        except ValueError:
+            persona = PersonaId.COLOR_BLIND
+
+        await self._sink.send_json(
+            {
+                "type": "site_loaded",
+                "site": {
+                    "id": site_id,
+                    "name": site.get("name", ""),
+                    "url": site.get("url", ""),
+                    "default_goal": site.get("default_goal", ""),
+                    "default_device": device,
+                    "default_persona": persona.value,
+                    "has_auth": bool(site.get("has_auth")),
+                    "auth_summary": site.get("auth_summary", ""),
+                    "secret_names": site.get("secret_names", []),
+                    "vcs_connection_id": site.get("vcs_connection_id"),
+                    "repo_full_name": site.get("repo_full_name", ""),
+                    "repo_branch": site.get("repo_branch", "main"),
+                    "repo_file_path": site.get("repo_file_path", ""),
+                },
+            }
+        )
+        await self.preview_url(
+            PreviewRequestPayload(
+                target_url=str(site.get("url", "")),
+                persona=persona,
+                severity=self._preview_severity,
+                device=device,
+            )
+        )
+
+    async def _persist_run_summary(self, *, kind: str, persona: str, device: str, summary: RunSummary, pr_url: str = "") -> None:
+        if not self._user_uid or not self._active_site_id or not self._cabinet_store:
+            return
+        try:
+            run_doc = {
+                "kind": kind,
+                "persona": persona,
+                "device": device,
+                "before_status": self._safe_redact(summary.before_status),
+                "after_status": self._safe_redact(summary.after_status),
+                "before_issues_count": int(summary.before_issues_count),
+                "after_issues_count": int(summary.after_issues_count),
+                "barriers_fixed": int(summary.barriers_fixed),
+                "wcag_criteria_fixed": [self._safe_redact(c) for c in summary.wcag_criteria_fixed[:20]],
+                "pr_url": pr_url,
+                "total_duration_s": float(summary.total_duration_s),
+            }
+            saved = await self._cabinet_store.add_run(self._user_uid, self._active_site_id, run_doc)
+            await self._cabinet_store.update_site(
+                self._user_uid,
+                self._active_site_id,
+                {
+                    "last_run_at": saved.get("created_at"),
+                    "last_before_issues": int(summary.before_issues_count),
+                    "last_after_issues": int(summary.after_issues_count),
+                    "last_status": summary.after_status,
+                },
+            )
+        except Exception:
+            pass
 
     async def preview_url(self, payload: PreviewRequestPayload) -> None:
         """Load target URL immediately in warm Chromium for zero-AI-wait interactive 'Feel It Yourself' mode."""
@@ -925,6 +1044,13 @@ class WayfinderSessionController:
                 }
             )
             await self._push_inspector()
+            await self._persist_run_summary(
+                kind="audit",
+                persona=payload.persona.value,
+                device=payload.device,
+                summary=self._summary,
+                pr_url=self._pr_url or "",
+            )
 
         except asyncio.CancelledError:
             await self._set_phase(PhaseId.IDLE, "Audit stopped.")
@@ -1327,3 +1453,5 @@ class WayfinderSessionController:
         await self._release_browser()
         self._auth_config = None
         self._vault = None
+        self._user_uid = None
+        self._active_site_id = None

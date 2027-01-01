@@ -22,6 +22,16 @@ class Settings(BaseSettings):
     port: int = 8080
     chromium_path: str = ""
 
+    # Private Cabinet: Firebase Auth + Firestore + Cloud KMS Envelope Encryption
+    gcp_project_id: str = "wayfinder-2027"
+    kms_location: str = "us-central1"
+    kms_keyring: str = "wayfinder-vault"
+    kms_key: str = "cabinet-secrets"
+    firebase_api_key: str = ""
+    firebase_auth_domain: str = ""
+    firebase_app_id: str = ""
+    cabinet_local_fallback_key: str = ""
+
     # Current 2026 Gemini API models (no deprecated models)
     model_agent: str = "gemini-helium"
     model_decision: str = "gemini-decision-2"

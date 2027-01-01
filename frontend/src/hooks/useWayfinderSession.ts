@@ -65,6 +65,18 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const [authConfigured, setAuthConfigured] = useState(false);
   const [authSummary, setAuthSummary] = useState("");
   const [authSecretNames, setAuthSecretNames] = useState<string[]>([]);
+  const [loadedSite, setLoadedSite] = useState<{
+    id: string;
+    name: string;
+    url: string;
+    default_goal: string;
+    default_device: DeviceProfile;
+    default_persona: PersonaId;
+    vcs_connection_id: string | null;
+    repo_full_name: string;
+    repo_branch: string;
+    repo_file_path: string;
+  } | null>(null);
 
   // Audio queue for Gemini 3.8 Flash TTS
   const [muted, setMuted] = useState(false);
@@ -209,6 +221,9 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setAuthConfigured(Boolean(msg.configured));
             setAuthSummary(String(msg.summary || ""));
             setAuthSecretNames(Array.isArray(msg.secret_names) ? msg.secret_names : []);
+            break;
+          case "site_loaded":
+            if (msg.site) setLoadedSite(msg.site);
             break;
           case "preview_ready":
             setStudioMode("feel");
@@ -409,6 +424,20 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     [sendWS],
   );
 
+  const authenticateWS = useCallback(
+    (idToken: string) => {
+      sendWS({ type: "authenticate", payload: { id_token: idToken } });
+    },
+    [sendWS],
+  );
+
+  const loadSavedSite = useCallback(
+    (siteId: string) => {
+      sendWS({ type: "load_saved_site", payload: { site_id: siteId } });
+    },
+    [sendWS],
+  );
+
   const quickScan = useCallback(
     (targetUrl: string, persona: PersonaId, severity: number, device: DeviceProfile = "desktop") => {
       setErrorMessage(null);
@@ -552,7 +581,10 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     authConfigured,
     authSummary,
     authSecretNames,
+    loadedSite,
     setAuth,
+    authenticateWS,
+    loadSavedSite,
     muted,
     isSpeaking,
     toggleMute,

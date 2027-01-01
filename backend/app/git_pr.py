@@ -126,14 +126,21 @@ async def fetch_github_file(repo: str, file_path: str | None, token: str | None 
         return target_path, content
 
 
-async def build_source_diff(req: SourceDiffRequest, engine: AgentEngine) -> SourceDiffResponse:
-    """Resolve source file (local demo, pasted code, or GitHub repo) and produce a real git-applyable diff."""
+async def build_source_diff(
+    req: SourceDiffRequest,
+    engine: AgentEngine,
+    *,
+    vcs_provider: object | None = None,
+) -> SourceDiffResponse:
+    """Resolve source file (local demo, pasted code, or connected GitHub/GitLab/Bitbucket repo) and produce a real git-applyable diff."""
     file_path = "index.html"
     source_code = ""
 
     if req.source_code and req.source_code.strip():
         file_path = (req.file_path or "component.html").strip()
         source_code = req.source_code
+    elif vcs_provider is not None and req.repo and req.repo.strip():
+        file_path, source_code = await vcs_provider.fetch_file(req.repo, req.file_path, req.base_branch)  # type: ignore[attr-defined]
     elif req.repo and req.repo.strip():
         file_path, source_code = await fetch_github_file(req.repo, req.file_path)
     elif req.demo_id:
@@ -163,8 +170,22 @@ async def build_source_diff(req: SourceDiffRequest, engine: AgentEngine) -> Sour
     )
 
 
-async def create_github_pull_request(req: CreatePRRequest) -> CreatePRResponse:
-    """Create a branch, commit the patched file, and open a real GitHub Pull Request (token used in-memory only)."""
+async def create_github_pull_request(
+    req: CreatePRRequest,
+    *,
+    vcs_provider: object | None = None,
+) -> CreatePRResponse:
+    """Create a branch, commit the patched file, and open a real PR/MR (token used in-memory only)."""
+    if vcs_provider is not None:
+        return await vcs_provider.create_pull_request(  # type: ignore[attr-defined]
+            repo=req.repo,
+            base_branch=req.base_branch,
+            file_path=req.file_path,
+            patched_content=req.patched_content,
+            commit_message=req.commit_message,
+            pr_title=req.pr_title,
+            pr_body=req.pr_body,
+        )
     clean_repo = req.repo.strip().removeprefix("https://github.com/").removeprefix("http://github.com/").strip("/")
     if clean_repo.count("/") != 1:
         raise ValueError("Repository must be in 'owner/repo' format.")

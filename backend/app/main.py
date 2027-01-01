@@ -6,11 +6,14 @@ import json
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.auth_firebase import FirebaseUser, get_current_user, get_optional_user
+from app.auth_secrets import SecretVault
+from app.cabinet_store import CabinetStore, FirestoreCabinetStore
 from app.config import DEMOS_DIR, STATIC_DIR, settings
 from app.drivers.playwright_cdp import PlaywrightCDPDriver
 from app.engines.direct_gemini import DirectGeminiEngine
@@ -29,20 +32,87 @@ from app.models import (
     CreatePRRequest,
     CreatePRResponse,
     PreviewRequestPayload,
+    SavedRunDTO,
+    SavedSiteCreate,
+    SavedSiteDTO,
+    SavedSiteUpdate,
     SourceDiffRequest,
     SourceDiffResponse,
     StartRunPayload,
     TabHealRequest,
     TabHealResponse,
+    VCSConnectionCreate,
+    VCSConnectionDTO,
+    VCSFileItem,
+    VCSRepoItem,
 )
 from app.orchestrator import WayfinderSessionController
 from app.personas import PERSONA_SPECS
 from app.presets import DEMO_PRESETS, get_preset_by_id
+from app.vault_crypto import EnvelopeCrypto
+from app.vcs import get_vcs_provider
 
 
 browser_driver = PlaywrightCDPDriver()
 agent_engine = DirectGeminiEngine()
 session_semaphore = asyncio.Semaphore(settings.max_concurrent_sessions)
+cabinet_store: CabinetStore = FirestoreCabinetStore()
+vault_crypto = EnvelopeCrypto()
+
+
+def _site_to_dto(doc: dict[str, Any]) -> SavedSiteDTO:
+    """Project Firestore site record to a safe DTO — NEVER includes encrypted_auth ciphertext or secrets."""
+    return SavedSiteDTO(
+        id=str(doc.get("id", "")),
+        name=str(doc.get("name", "")),
+        url=str(doc.get("url", "")),
+        default_goal=str(doc.get("default_goal", "")),
+        default_device="mobile" if doc.get("default_device") == "mobile" else "desktop",
+        default_persona=doc.get("default_persona") or "color_blind",
+        has_auth=bool(doc.get("has_auth", False)),
+        auth_summary=str(doc.get("auth_summary", "")),
+        secret_names=list(doc.get("secret_names") or []),
+        vcs_connection_id=doc.get("vcs_connection_id"),
+        repo_full_name=str(doc.get("repo_full_name", "")),
+        repo_branch=str(doc.get("repo_branch", "main")),
+        repo_file_path=str(doc.get("repo_file_path", "")),
+        last_run_at=doc.get("last_run_at"),
+        last_before_issues=doc.get("last_before_issues"),
+        last_after_issues=doc.get("last_after_issues"),
+        last_status=str(doc.get("last_status", "")),
+        created_at=int(doc.get("created_at") or 0),
+        updated_at=int(doc.get("updated_at") or 0),
+    )
+
+
+def _vcs_to_dto(doc: dict[str, Any]) -> VCSConnectionDTO:
+    """Project Firestore VCS record to a safe DTO — NEVER includes encrypted_token."""
+    return VCSConnectionDTO(
+        id=str(doc.get("id", "")),
+        provider=doc["provider"],
+        label=str(doc.get("label", "")),
+        account_handle=str(doc.get("account_handle", "")),
+        base_url=str(doc.get("base_url", "")),
+        username=str(doc.get("username", "")),
+        last_verified_at=doc.get("last_verified_at"),
+        created_at=int(doc.get("created_at") or 0),
+    )
+
+
+async def _load_vcs_provider(uid: str, conn_id: str) -> tuple[dict[str, Any], Any]:
+    doc = await cabinet_store.get_vcs(uid, conn_id)
+    if not doc or not doc.get("encrypted_token"):
+        raise HTTPException(status_code=404, detail="Connected source code account not found.")
+    aad = f"{uid}:vcs:{conn_id}"
+    payload = await vault_crypto.decrypt_dict(doc["encrypted_token"], aad=aad)
+    token = str(payload.get("token") or "")
+    provider = get_vcs_provider(
+        doc["provider"],
+        token=token,
+        base_url=str(doc.get("base_url") or ""),
+        username=str(doc.get("username") or ""),
+    )
+    return doc, provider
 
 
 @asynccontextmanager
@@ -140,12 +210,221 @@ async def list_presets() -> dict[str, Any]:
     }
 
 
+@app.get("/api/firebase-config")
+async def firebase_config() -> dict[str, Any]:
+    enabled = bool(settings.firebase_api_key and settings.firebase_auth_domain and settings.firebase_app_id)
+    return {
+        "enabled": enabled,
+        "apiKey": settings.firebase_api_key,
+        "authDomain": settings.firebase_auth_domain,
+        "projectId": settings.gcp_project_id,
+        "appId": settings.firebase_app_id,
+    }
+
+
+@app.get("/api/cabinet/me")
+async def cabinet_me(user: FirebaseUser = Depends(get_current_user)) -> dict[str, Any]:
+    return user.model_dump()
+
+
+@app.get("/api/cabinet/sites", response_model=list[SavedSiteDTO])
+async def list_cabinet_sites(user: FirebaseUser = Depends(get_current_user)) -> list[SavedSiteDTO]:
+    docs = await cabinet_store.list_sites(user.uid)
+    return [_site_to_dto(d) for d in docs]
+
+
+@app.post("/api/cabinet/sites", response_model=SavedSiteDTO, status_code=201)
+async def create_cabinet_site(req: SavedSiteCreate, user: FirebaseUser = Depends(get_current_user)) -> SavedSiteDTO:
+    data = req.model_dump()
+    data["default_persona"] = req.default_persona.value
+    data["has_auth"] = False
+    data["auth_summary"] = ""
+    data["secret_names"] = []
+    doc = await cabinet_store.create_site(user.uid, data)
+    return _site_to_dto(doc)
+
+
+@app.patch("/api/cabinet/sites/{site_id}", response_model=SavedSiteDTO)
+async def update_cabinet_site(
+    site_id: str,
+    req: SavedSiteUpdate,
+    user: FirebaseUser = Depends(get_current_user),
+) -> SavedSiteDTO:
+    patch = {k: v for k, v in req.model_dump(exclude_unset=True).items()}
+    if "default_persona" in patch and patch["default_persona"] is not None:
+        patch["default_persona"] = patch["default_persona"].value
+    doc = await cabinet_store.update_site(user.uid, site_id, patch)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Saved website not found.")
+    return _site_to_dto(doc)
+
+
+@app.delete("/api/cabinet/sites/{site_id}")
+async def delete_cabinet_site(site_id: str, user: FirebaseUser = Depends(get_current_user)) -> dict[str, bool]:
+    ok = await cabinet_store.delete_site(user.uid, site_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Saved website not found.")
+    return {"deleted": True}
+
+
+@app.put("/api/cabinet/sites/{site_id}/auth", response_model=SavedSiteDTO)
+async def save_site_auth(
+    site_id: str,
+    auth: AuthConfig,
+    user: FirebaseUser = Depends(get_current_user),
+) -> SavedSiteDTO:
+    existing = await cabinet_store.get_site(user.uid, site_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Saved website not found.")
+    vault = SecretVault(auth)
+    if not vault.has_any():
+        doc = await cabinet_store.update_site(
+            user.uid,
+            site_id,
+            {"encrypted_auth": None, "has_auth": False, "auth_summary": "", "secret_names": []},
+        )
+        return _site_to_dto(doc or existing)
+    aad = f"{user.uid}:site:{site_id}"
+    envelope = await vault_crypto.encrypt_dict(auth.model_dump(), aad=aad)
+    doc = await cabinet_store.update_site(
+        user.uid,
+        site_id,
+        {
+            "encrypted_auth": envelope,
+            "has_auth": True,
+            "auth_summary": vault.summary(),
+            "secret_names": vault.placeholder_names(),
+        },
+    )
+    return _site_to_dto(doc or existing)
+
+
+@app.delete("/api/cabinet/sites/{site_id}/auth", response_model=SavedSiteDTO)
+async def clear_site_auth(site_id: str, user: FirebaseUser = Depends(get_current_user)) -> SavedSiteDTO:
+    existing = await cabinet_store.get_site(user.uid, site_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Saved website not found.")
+    doc = await cabinet_store.update_site(
+        user.uid,
+        site_id,
+        {"encrypted_auth": None, "has_auth": False, "auth_summary": "", "secret_names": []},
+    )
+    return _site_to_dto(doc or existing)
+
+
+@app.get("/api/cabinet/sites/{site_id}/runs", response_model=list[SavedRunDTO])
+async def list_site_runs(site_id: str, user: FirebaseUser = Depends(get_current_user)) -> list[SavedRunDTO]:
+    existing = await cabinet_store.get_site(user.uid, site_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Saved website not found.")
+    docs = await cabinet_store.list_runs(user.uid, site_id)
+    return [SavedRunDTO(**d) for d in docs]
+
+
+@app.get("/api/cabinet/vcs", response_model=list[VCSConnectionDTO])
+async def list_vcs_connections(user: FirebaseUser = Depends(get_current_user)) -> list[VCSConnectionDTO]:
+    docs = await cabinet_store.list_vcs(user.uid)
+    return [_vcs_to_dto(d) for d in docs]
+
+
+@app.post("/api/cabinet/vcs", response_model=VCSConnectionDTO, status_code=201)
+async def create_vcs_connection(
+    req: VCSConnectionCreate,
+    user: FirebaseUser = Depends(get_current_user),
+) -> VCSConnectionDTO:
+    provider = get_vcs_provider(
+        req.provider,
+        token=req.token,
+        base_url=req.base_url,
+        username=req.username,
+    )
+    try:
+        account_handle = await provider.verify_token()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    import uuid as _uuid, time as _time
+    conn_id = f"vcs_{_uuid.uuid4().hex[:12]}"
+    aad = f"{user.uid}:vcs:{conn_id}"
+    envelope = await vault_crypto.encrypt_dict({"token": req.token.strip()}, aad=aad)
+    doc = await cabinet_store.create_vcs(
+        user.uid,
+        {
+            "id": conn_id,
+            "provider": req.provider,
+            "label": req.label.strip(),
+            "account_handle": account_handle,
+            "base_url": req.base_url.strip().rstrip("/"),
+            "username": req.username.strip(),
+            "encrypted_token": envelope,
+            "last_verified_at": int(_time.time() * 1000),
+        },
+    )
+    return _vcs_to_dto(doc)
+
+
+@app.post("/api/cabinet/vcs/{conn_id}/test", response_model=VCSConnectionDTO)
+async def test_vcs_connection(conn_id: str, user: FirebaseUser = Depends(get_current_user)) -> VCSConnectionDTO:
+    import time as _time
+    doc, provider = await _load_vcs_provider(user.uid, conn_id)
+    try:
+        handle = await provider.verify_token()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    updated = await cabinet_store.update_vcs(
+        user.uid,
+        conn_id,
+        {"account_handle": handle, "last_verified_at": int(_time.time() * 1000)},
+    )
+    return _vcs_to_dto(updated or doc)
+
+
+@app.get("/api/cabinet/vcs/{conn_id}/repos", response_model=list[VCSRepoItem])
+async def list_vcs_repos(conn_id: str, user: FirebaseUser = Depends(get_current_user)) -> list[VCSRepoItem]:
+    _doc, provider = await _load_vcs_provider(user.uid, conn_id)
+    try:
+        return await provider.list_repos()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/cabinet/vcs/{conn_id}/files", response_model=list[VCSFileItem])
+async def list_vcs_files(
+    conn_id: str,
+    repo: str = Query(..., min_length=1),
+    branch: str = Query(default=""),
+    path: str = Query(default=""),
+    user: FirebaseUser = Depends(get_current_user),
+) -> list[VCSFileItem]:
+    _doc, provider = await _load_vcs_provider(user.uid, conn_id)
+    try:
+        return await provider.list_files(repo=repo, branch=branch, path=path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/api/cabinet/vcs/{conn_id}")
+async def delete_vcs_connection(conn_id: str, user: FirebaseUser = Depends(get_current_user)) -> dict[str, bool]:
+    ok = await cabinet_store.delete_vcs(user.uid, conn_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Connected source code account not found.")
+    return {"deleted": True}
+
+
 @app.post("/api/pr/diff", response_model=SourceDiffResponse)
-async def generate_pr_diff(req: SourceDiffRequest) -> SourceDiffResponse:
+async def generate_pr_diff(
+    req: SourceDiffRequest,
+    user: FirebaseUser | None = Depends(get_optional_user),
+) -> SourceDiffResponse:
     if not agent_engine.is_configured:
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not configured on the server.")
+    vcs_provider = None
+    if req.vcs_connection_id:
+        if user is None:
+            raise HTTPException(status_code=401, detail="Sign in to use a connected source code account.")
+        _doc, vcs_provider = await _load_vcs_provider(user.uid, req.vcs_connection_id)
     try:
-        return await build_source_diff(req, agent_engine)
+        return await build_source_diff(req, agent_engine, vcs_provider=vcs_provider)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
@@ -153,13 +432,21 @@ async def generate_pr_diff(req: SourceDiffRequest) -> SourceDiffResponse:
 
 
 @app.post("/api/pr/create", response_model=CreatePRResponse)
-async def create_pr(req: CreatePRRequest) -> CreatePRResponse:
+async def create_pr(
+    req: CreatePRRequest,
+    user: FirebaseUser | None = Depends(get_optional_user),
+) -> CreatePRResponse:
+    vcs_provider = None
+    if req.vcs_connection_id:
+        if user is None:
+            raise HTTPException(status_code=401, detail="Sign in to open a PR/MR with a connected account.")
+        _doc, vcs_provider = await _load_vcs_provider(user.uid, req.vcs_connection_id)
     try:
-        return await create_github_pull_request(req)
+        return await create_github_pull_request(req, vcs_provider=vcs_provider)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"GitHub PR creation failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail=f"PR/MR creation failed: {exc}") from exc
 
 
 @app.post("/api/heal/tab", response_model=TabHealResponse)
@@ -233,6 +520,8 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
         driver=browser_driver,
         engine=agent_engine,
         semaphore=session_semaphore,
+        cabinet_store=cabinet_store,
+        vault_crypto=vault_crypto,
     )
 
     async def heartbeat() -> None:
@@ -260,6 +549,12 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
             msg_type = msg.get("type")
 
             if msg_type == "pong":
+                continue
+            elif msg_type == "authenticate":
+                await controller.authenticate(str((msg.get("payload") or {}).get("id_token") or ""))
+                continue
+            elif msg_type == "load_saved_site":
+                await controller.load_saved_site(str((msg.get("payload") or {}).get("site_id") or ""))
                 continue
             elif msg_type == "set_auth":
                 try:
@@ -323,6 +618,11 @@ ROUTE_META: dict[str, tuple[str, str, str]] = {
     "/studio": (
         "Wayfinder Studio — Live Accessibility Simulator & Auto-Heal",
         "Experience any site through 10 real disability lenses, scan 20 WCAG 2.2 checks instantly, heal the DOM safely with Gemini 4 Neon, and open a real GitHub PR.",
+        "/brand/og-card.png",
+    ),
+    "/cabinet": (
+        "Private Cabinet | Wayfinder — Saved Sites, Encrypted Auth & VCS Repos",
+        "Save websites with Cloud KMS envelope-encrypted credentials, connect GitHub, GitLab, or Bitbucket, and track verified WCAG 2.2 run history.",
         "/brand/og-card.png",
     ),
     "/impact": (

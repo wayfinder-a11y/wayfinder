@@ -3,7 +3,7 @@ import { Menu, Moon, Sun, Volume2, VolumeX, Wifi, WifiOff, X } from "lucide-reac
 import type { ModelActivityState } from "../types";
 import { WayfinderLogo } from "./WayfinderLogo";
 
-export type RoutePath = "/" | "/studio" | "/impact" | "/how-it-works" | "/extension" | "/brand";
+export type RoutePath = "/" | "/studio" | "/cabinet" | "/impact" | "/how-it-works" | "/extension" | "/brand";
 
 interface StudioHeaderProps {
   route: RoutePath;
@@ -19,6 +19,7 @@ interface StudioHeaderProps {
 const NAV_ITEMS: { path: RoutePath; label: string }[] = [
   { path: "/", label: "Showcase" },
   { path: "/studio", label: "Studio" },
+  { path: "/cabinet", label: "Cabinet" },
   { path: "/impact", label: "Impact" },
   { path: "/how-it-works", label: "How It Works" },
   { path: "/extension", label: "Extension" },

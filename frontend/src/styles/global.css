@@ -1686,6 +1686,11 @@ dialog.auth-dialog {
     display: none;
   }
 
+  .nav-link {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+
   .command-bar {
     flex-wrap: wrap;
   }
@@ -2351,6 +2356,118 @@ dialog.auth-dialog {
 .impact-source-card:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* Private Cabinet & Firebase Auth Modal */
+dialog.auth-modal {
+  width: min(440px, 94vw);
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.link-inline-btn {
+  background: transparent;
+  border: none;
+  color: var(--accent-cobalt);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px;
+  align-self: center;
+}
+
+.link-inline-btn:hover {
+  text-decoration: underline;
+}
+
+.spin {
+  animation: wfSpin 0.9s linear infinite;
+}
+
+@keyframes wfSpin {
+  to { transform: rotate(360deg); }
+}
+
+.cabinet-head-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.cabinet-user-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.cabinet-section-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.cabinet-section-bar h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.cabinet-section-bar p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.cabinet-card-actions {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.cabinet-runs-box {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cabinet-run-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
 }
 .table-scroll {
   overflow-x: auto;
