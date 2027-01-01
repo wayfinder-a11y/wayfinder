@@ -33,7 +33,7 @@ const MODELS = [
     api: "GenerateContent · 24kHz WAV",
     badge: "VOICE NARRATION",
     tone: "cobalt",
-    desc: "Non-blocking first-person inner monologue with 7 persona-specific prebuilt voices, inline prosody cues (<sigh>, <short pause>), and in-memory caching so audio never stalls navigation.",
+    desc: "Non-blocking first-person inner monologue with 10 persona-specific prebuilt voices, inline prosody cues (<sigh>, <short pause>), and in-memory caching so audio never stalls navigation.",
   },
 ];
 
@@ -49,9 +49,19 @@ const PHYSICS_ROWS = [
     clientFeel: "Live CSS blur/contrast + 200% cursor-following Optical Magnifier Loupe",
   },
   {
-    lens: "Color Blindness (Deuteranopia)",
-    aiInput: "Viénot/Machado 3×3 RGB matrix (R–G hue delta 230 → 16)",
-    clientFeel: "GPU SVG <feColorMatrix> interpolated by intensity + live Split Peek curtain",
+    lens: "Color Blindness (Deut / Prot / Trit)",
+    aiInput: "Selectable Viénot/Machado 3×3 RGB matrices per deficiency",
+    clientFeel: "GPU SVG <feColorMatrix> sub-mode toggle + live Split Peek curtain",
+  },
+  {
+    lens: "200% Magnifier & Reflow",
+    aiInput: "1.35×–2.2× crop with remapped click coords + 640px overflow audit",
+    clientFeel: "Cursor-panned 200% zoom viewport + clipped-edge inspection HUD",
+  },
+  {
+    lens: "Deaf / Hard of Hearing",
+    aiInput: "Muted media context + uncaptioned <video>/<audio> probe",
+    clientFeel: "MUTED bezel HUD + caption/transcript/visual-alert verification",
   },
   {
     lens: "Tunnel Vision (Glaucoma)",
@@ -67,6 +77,11 @@ const PHYSICS_ROWS = [
     lens: "Cognitive & Dyslexia Load",
     aiInput: "Horizontal visual-crowding ghosting + contrast fatigue",
     clientFeel: "SVG offset ghost filter + toggleable Focus Ruler reading guide",
+  },
+  {
+    lens: "Vestibular & Motion Sensitivity",
+    aiInput: "emulate_media(reduced_motion='reduce') ignoring-animation audit",
+    clientFeel: "MOTION bezel HUD + reduced-motion CSS healing verification",
   },
 ];
 
@@ -134,13 +149,13 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
               </article>
               <article className="promo-card">
                 <Zap size={20} className="cobalt-icon" aria-hidden="true" />
-                <h3>5ms Deterministic Probe</h3>
-                <p>Tags interactive controls with stable <code>data-wf-id</code> selectors and computes WCAG contrast, bounding boxes, labels, and focus traps before patching.</p>
+                <h3>Deterministic WCAG 2.2 Probe</h3>
+                <p>19 zero-AI checks (including iframe &amp; open Shadow-DOM) + empirical Tab-order, reduced-motion, and 640px reflow audits powering instant Quick Scan.</p>
               </article>
               <article className="promo-card">
                 <ShieldCheck size={20} className="emerald-icon" aria-hidden="true" />
-                <h3>Safety &amp; Security</h3>
-                <p>DNS-validated SSRF blocking on external URLs, bot/CAPTCHA gate detection (never bypassed), server-side API keys, and zero-storage GitHub PATs.</p>
+                <h3>Patch Safety &amp; Recovery</h3>
+                <p>Static CSS/JS sanitizer blocks destructive rules &amp; sinks, rolls back visibility regressions automatically, and runs capped Repair Pass 2 when needed.</p>
               </article>
               <article className="promo-card">
                 <Volume2 size={20} className="amber-icon" aria-hidden="true" />

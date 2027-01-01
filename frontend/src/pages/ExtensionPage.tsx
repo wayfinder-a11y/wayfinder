@@ -14,7 +14,7 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
           <div className="promo-hero-inner">
             <div className="promo-hero-copy">
               <span className="status-chip success promo-eyebrow">
-                MANIFEST V3 COMPANION
+                MANIFEST V3 COMPANION · v1.1.0
               </span>
               <h1 className="promo-h1">
                 Carry Wayfinder onto every tab you visit.
@@ -74,11 +74,11 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
               </article>
               <article className="promo-card">
                 <RefreshCw size={22} className="cobalt-icon" aria-hidden="true" />
-                <h3>Live Empathy Lenses + Auto-Heal</h3>
+                <h3>Live Empathy Lenses + SPA Sync</h3>
                 <p>
-                  Preview <strong>Color Blindness</strong>, <strong>Low Vision</strong>, <strong>Tunnel Vision</strong>,
-                  or a <strong>Cognitive Focus Ruler</strong> right on any live tab, download the CSS patch, or toggle{" "}
-                  <strong>Always auto-heal this site</strong> in <code>chrome.storage.local</code>.
+                  Preview <strong>Deuteranopia</strong>, <strong>Protanopia</strong>, <strong>Tritanopia</strong>,{" "}
+                  <strong>Reduced Motion</strong>, <strong>Low Vision</strong>, <strong>Tunnel Vision</strong>, or a{" "}
+                  <strong>Focus Ruler</strong> on any live tab, run 6 mirrored WCAG 2.2 checks, and keep fixes synced on dynamic SPA updates via a throttled observer.
                 </p>
               </article>
               <article className="promo-card">

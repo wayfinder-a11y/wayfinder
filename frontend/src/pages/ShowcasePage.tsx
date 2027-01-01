@@ -10,7 +10,10 @@ import {
   Palette,
   Play,
   ToggleRight,
+  VolumeX,
+  Wind,
   Wrench,
+  ZoomIn,
 } from "lucide-react";
 import { SiteFooter } from "../components/SiteFooter";
 import type { RoutePath } from "../components/StudioHeader";
@@ -53,9 +56,9 @@ const DISABILITIES: {
   {
     id: "color_blind",
     category: "Vision",
-    title: "Color Blindness (Deuteranopia)",
+    title: "Color Blindness (Deut / Prot / Trit)",
     reach: "~300M people worldwide",
-    detail: "Real Viénot/Machado RGB color matrix collapsing red & green status dots and date cells together.",
+    detail: "Selectable Viénot/Machado RGB matrices for Deuteranopia, Protanopia, and Tritanopia collapsing color-only cues.",
     wcag: "1.4.1 · 3.3.1",
     preset: "civic-portal",
     icon: Palette,
@@ -69,6 +72,26 @@ const DISABILITIES: {
     wcag: "1.4.10 · 2.4.11",
     preset: "checkout",
     icon: CircleDot,
+  },
+  {
+    id: "magnifier_reflow",
+    category: "Vision",
+    title: "200% Magnifier & Reflow",
+    reach: "Low-vision & split-screen users",
+    detail: "Real 640px reflow overflow audit + 1.35×–2.2× zoomed viewport with coordinate-mapped interaction.",
+    wcag: "1.4.10 · 1.4.4",
+    preset: "media-hub",
+    icon: ZoomIn,
+  },
+  {
+    id: "deaf_hard_of_hearing",
+    category: "Hearing",
+    title: "Deaf / Hard of Hearing",
+    reach: "~430M with disabling hearing loss",
+    detail: "Zero audio perceived — flags uncaptioned autoplay video, missing controls, and sound-only alert chimes.",
+    wcag: "1.2.2 · 1.4.2",
+    preset: "media-hub",
+    icon: VolumeX,
   },
   {
     id: "motor_tremor",
@@ -100,6 +123,16 @@ const DISABILITIES: {
     preset: "checkout",
     icon: Brain,
   },
+  {
+    id: "vestibular_motion",
+    category: "Cognitive",
+    title: "Vestibular & Motion Sensitivity",
+    reach: "Vertigo, migraine & seizure risk",
+    detail: "Tests prefers-reduced-motion: reduce live to catch infinite tickers and animations that ignore OS settings.",
+    wcag: "2.3.3 · 2.2.2",
+    preset: "media-hub",
+    icon: Wind,
+  },
 ];
 
 const BENCHMARKS = [
@@ -107,9 +140,9 @@ const BENCHMARKS = [
     site: "Aurora Goods Checkout",
     persona: "Screen Reader",
     before: "Blocked · 0.4%",
-    after: "Completed · 98.5%",
-    fixed: "7 WCAG barriers",
-    note: "60.8s total · 210ms Decision 2 · 6/6 TTS clips",
+    after: "Completed · 98.1%",
+    fixed: "DOM 11 → 2 (−9)",
+    note: "71.1s total · 267ms Decision 2 · self-check passed",
   },
   {
     site: "Metro Civic Portal",
@@ -117,15 +150,23 @@ const BENCHMARKS = [
     before: "Blocked · 1.3%",
     after: "Completed · 99.1%",
     fixed: "6 WCAG barriers",
-    note: "Hatching + ✓/✕ badges · 36px targets · visible labels",
+    note: "Hatching + ✓/✕ badges · 36px targets · Deut/Prot/Trit",
   },
   {
     site: "Nimbus SaaS Billing",
-    persona: "Screen Reader",
-    before: "Blocked · 0.4%",
+    persona: "Switch Access",
+    before: "Blocked · 0.5%",
     after: "Completed · 92.0%",
-    fixed: "5 WCAG barriers",
-    note: "Cookie trap removed · hover menu & switch healed",
+    fixed: "6 WCAG barriers",
+    note: "Active Tab audit caught cookie trap · hover menu healed",
+  },
+  {
+    site: "Pulse Media Hub",
+    persona: "Deaf / Motion / Reflow",
+    before: "Blocked · 0.4%",
+    after: "Completed · 98.7%",
+    fixed: "DOM 9 → 1 (−8)",
+    note: "3/3 new personas verified · 0 Repair Pass 2 retries",
   },
 ];
 
@@ -151,9 +192,9 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
               </h1>
               <p className="promo-lead">
                 Static accessibility linters print checklists. Wayfinder lets you physically{" "}
-                <strong>feel 7 disabilities</strong> inside a live Chromium stream, scores barriers in{" "}
-                <strong>~210ms</strong> with Gemini Decision 2, patches the live DOM with Gemini 4 Neon, and proves
-                the fix — or opens a real GitHub Pull Request.
+                <strong>feel 10 disabilities</strong> inside a live Chromium stream, run an instant{" "}
+                <strong>0-AI Quick WCAG 2.2 Scan</strong>, score barriers with Gemini Decision 2, patch the live DOM
+                with Gemini 4 Neon, and prove the fix — or open a real GitHub Pull Request.
               </p>
 
               <div className="promo-cta-row">
@@ -172,9 +213,9 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
               </div>
 
               <div className="proof-pill-row" aria-label="Verified live metrics">
-                <span className="status-chip amber">210ms Decision 2</span>
-                <span className="status-chip success">0.4% → 98.5% verified</span>
-                <span className="status-chip cobalt">7 disability lenses</span>
+                <span className="status-chip amber">10 disability lenses</span>
+                <span className="status-chip success">DOM 9 → 1 verified</span>
+                <span className="status-chip cobalt">4 built-in demos</span>
               </div>
             </div>
 
@@ -237,9 +278,9 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Seven real accessibility lenses — try any one live</h2>
+              <h2>Ten real accessibility lenses — try any one live</h2>
               <p>
-                Click any lens below to jump straight into the live Empathy Lab with that disability pre-selected.
+                Click any Vision, Hearing, Motor, or Cognitive lens below to jump straight into the live Empathy Lab.
               </p>
             </div>
 
@@ -280,12 +321,12 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
             <div className="promo-section-head">
               <h2>Measured live on real Gemini 2026 models</h2>
               <p>
-                All <strong>7/7 disability lenses</strong> verified end-to-end (0 JS patch errors), and Wayfinder
-                itself passes <strong>0 axe-core violations</strong> across 40 route×theme×viewport checks.
+                All <strong>10/10 disability lenses</strong> verified end-to-end (0 JS patch errors), and Wayfinder
+                itself passes <strong>0 axe-core violations</strong> across 40 matrix cells + 7 interactive E2E checks.
               </p>
             </div>
 
-            <div className="three-col-grid">
+            <div className="two-col-grid">
               {BENCHMARKS.map((b) => (
                 <article key={b.site} className="promo-card benchmark-card">
                   <div className="card-top-row">
@@ -320,7 +361,7 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
           <div className="promo-container promo-cta-band-inner">
             <div>
               <h2>Ready to see what your users actually experience?</h2>
-              <p>Test one of our three built-in apps or paste any public URL — no sign-up, zero paywall.</p>
+              <p>Test one of our four built-in apps or paste any public URL — no sign-up, zero paywall.</p>
             </div>
             <div className="promo-cta-row">
               <a href="/studio" className="primary-cta promo-btn-lg" onClick={(e) => go(e, "/studio")}>
