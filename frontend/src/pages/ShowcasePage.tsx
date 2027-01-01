@@ -190,7 +190,7 @@ const DISABILITIES: DisabilityItem[] = [
         name: "Captions (Prerecorded)",
         level: "A",
         summary:
-          "Video and audio must provide synchronized captions or transcripts for spoken content. Wayfinder flags uncaptioned media and sound-only alerts, then injects visible captions and visual banners.",
+          "Video and audio must provide synchronized captions or transcripts for spoken content. Wayfinder flags uncaptioned media and sound-only alerts, then restores the media controls and adds visual alerts. Real captions always need a person, and Wayfinder says so.",
       },
       {
         code: "1.4.2",

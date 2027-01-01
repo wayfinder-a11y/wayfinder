@@ -435,12 +435,27 @@ DOM_PROBE_SCRIPT = r"""
     }
   }
 
+  // A track counts only when it can hold real captions. An empty inline file would hide the problem, not solve it.
+  function hasCaptions(media) {
+    return Array.from(media.querySelectorAll('track[kind="captions"], track[kind="subtitles"]')).some((track) => {
+      const src = (track.getAttribute("src") || "").trim();
+      if (!src) return false;
+      if (!/^data:/i.test(src)) return true;
+      let body = src.slice(src.indexOf(",") + 1);
+      try {
+        body = /^data:[^,]*;base64,/i.test(src) ? atob(body) : decodeURIComponent(body);
+      } catch {
+        return false;
+      }
+      return body.includes("-->");
+    });
+  }
+
   // 14. Uncaptioned or unmuted autoplay media (WCAG 1.2.2 / 1.4.2)
   for (const vid of Array.from(document.querySelectorAll("video")).slice(0, 20)) {
     if (!isVisible(vid)) continue;
-    const hasTrack = Boolean(vid.querySelector('track[kind="captions"], track[kind="subtitles"]'));
-    if (!hasTrack) {
-      addIssue(vid, "uncaptioned_media", `<video> (${selectorFor(vid)}) lacks a <track kind="captions"> or subtitles track (WCAG 1.2.2).`);
+    if (!hasCaptions(vid)) {
+      addIssue(vid, "uncaptioned_media", `<video> (${selectorFor(vid)}) has no real captions. A person must write or check them (WCAG 1.2.2).`);
     }
     if (vid.hasAttribute("autoplay") && !vid.hasAttribute("muted") && !vid.muted) {
       addIssue(vid, "uncaptioned_media", `<video> (${selectorFor(vid)}) autoplays without muted attribute (WCAG 1.4.2).`);

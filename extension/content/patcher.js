@@ -70,6 +70,22 @@
     return el.tagName.toLowerCase();
   }
 
+  // A track counts only when it can hold real captions. An empty inline file would hide the problem, not solve it.
+  function hasCaptions(media) {
+    return Array.from(media.querySelectorAll('track[kind="captions"], track[kind="subtitles"]')).some((track) => {
+      const src = (track.getAttribute("src") || "").trim();
+      if (!src) return false;
+      if (!/^data:/i.test(src)) return true;
+      let body = src.slice(src.indexOf(",") + 1);
+      try {
+        body = /^data:[^,]*;base64,/i.test(src) ? atob(body) : decodeURIComponent(body);
+      } catch {
+        return false;
+      }
+      return body.includes("-->");
+    });
+  }
+
   function probePage() {
     const issues = [];
     let counter = 1;
@@ -192,7 +208,7 @@
     for (const media of Array.from(document.querySelectorAll("video, audio")).slice(0, 30)) {
       const r = media.getBoundingClientRect();
       if (media.tagName.toLowerCase() === "video" && (r.width <= 2 || r.height <= 2)) continue;
-      const hasTrack = Boolean(media.querySelector("track[kind='captions'], track[kind='subtitles']"));
+      const hasTrack = hasCaptions(media);
       const hasControls = media.hasAttribute("controls");
       if ((!hasTrack || !hasControls) && issues.length < MAX_ISSUES) {
         if (!media.id && !media.getAttribute("data-wf-ext-id")) media.setAttribute("data-wf-ext-id", `wfe-${counter++}`);

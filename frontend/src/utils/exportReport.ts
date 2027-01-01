@@ -226,6 +226,10 @@ export function buildMarkdownReport({
         `- **Deterministic DOM Checks:** ${summary.before_issues_count} → ${summary.after_issues_count ?? 0} (${summary.resolved_issues_count ?? 0} resolved)`,
       );
     }
+    const captionsLeft = summary.after_issues_by_kind?.uncaptioned_media ?? 0;
+    if (captionsLeft > 0) {
+      lines.push(`- **Needs a person:** ${captionsLeft} media item${captionsLeft === 1 ? "" : "s"} without real captions (WCAG 1.2.2)`);
+    }
     if ((summary.repair_attempts ?? 0) > 0) {
       lines.push(`- **Targeted Repair Passes:** ${summary.repair_attempts}`);
     }
@@ -443,6 +447,7 @@ export function buildHtmlReport(payload: ReportPayload): string {
       <div class="kpi"><div class="lbl">After Live Heal</div><div class="val ok-txt">${escHtml(summary.after_status.toUpperCase())} (${summary.after_steps} steps · ${Math.round(summary.after_goal_confidence * 100)}%)</div></div>
       <div class="kpi"><div class="lbl">Barriers Fixed</div><div class="val">${summary.barriers_fixed} WCAG items</div></div>
       ${typeof summary.before_issues_count === "number" && summary.before_issues_count > 0 ? `<div class="kpi"><div class="lbl">DOM Check Delta</div><div class="val mono ok-txt">${summary.before_issues_count} → ${summary.after_issues_count ?? 0} (−${summary.resolved_issues_count ?? 0})</div></div>` : ""}
+      ${(summary.after_issues_by_kind?.uncaptioned_media ?? 0) > 0 ? `<div class="kpi"><div class="lbl">Needs a Person</div><div class="val">Real captions</div></div>` : ""}
       <div class="kpi"><div class="lbl">Total Duration</div><div class="val mono">${summary.total_duration_s.toFixed(1)}s</div></div>
     </div>` : ""}
   </section>

@@ -283,6 +283,9 @@ export function A2UIRenderer({
                         </span>
                       </>
                     )}
+                    {p.afterIssuesByKind?.uncaptioned_media > 0 && (
+                      <> · {p.afterIssuesByKind.uncaptioned_media} needs a person: real captions</>
+                    )}
                     {p.repairAttempts > 0 && (
                       <> · Auto-repaired (Pass {p.repairAttempts + 1})</>
                     )}

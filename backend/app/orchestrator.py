@@ -8,7 +8,7 @@ import time
 import uuid
 from typing import Any
 
-from app.a2ui import compile_inspector_surface, compile_quick_scan_surface
+from app.a2ui import compile_inspector_surface, compile_quick_scan_surface, confirmed_fixes
 from app.auth_secrets import SecretVault, origin_string
 from app.config import settings
 from app.models import (
@@ -1018,9 +1018,9 @@ class WayfinderSessionController:
 
             # Wait briefly for any in-flight Decision 2 tasks (do not block on slow TTS)
             total_s = time.perf_counter() - t_start
-            wcag_fixed = sorted({b.wcag_criterion for b in (self._patch.barriers if self._patch else [])})
             before_by_kind = dict(Counter(i.kind for i in initial_probe.issues))
             after_by_kind = dict(Counter(i.kind for i in after_initial_probe.issues))
+            fixed = confirmed_fixes(self._patch.barriers if self._patch else [], after_by_kind)
             before_count = len(initial_probe.issues)
             after_count = len(after_initial_probe.issues)
             self._summary = RunSummary(
@@ -1028,8 +1028,8 @@ class WayfinderSessionController:
                 after_status=after_status,  # type: ignore[arg-type]
                 before_steps=before_steps,
                 after_steps=after_steps,
-                barriers_fixed=len(self._patch.barriers) if self._patch else 0,
-                wcag_criteria_fixed=wcag_fixed,
+                barriers_fixed=len(fixed),
+                wcag_criteria_fixed=sorted({b.wcag_criterion for b in fixed}),
                 before_goal_confidence=before_goal_conf,
                 after_goal_confidence=after_goal_conf,
                 before_issues_count=before_count,

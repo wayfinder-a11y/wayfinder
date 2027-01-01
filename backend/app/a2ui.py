@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable
+
 from app.models import (
     A2UIComponent,
     A2UISurfaceUpdate,
+    BarrierItem,
     DOMProbeFacts,
     PatchProposal,
     PhaseId,
@@ -31,6 +35,13 @@ WCAG_KIND_META: dict[str, tuple[str, str, str]] = {
     "hover_only_content": ("1.4.13 Content on Hover/Focus", "AA", "serious"),
     "uncontrolled_motion": ("2.3.3 Animation from Interactions", "AAA", "serious"),
 }
+
+
+def confirmed_fixes(barriers: list[BarrierItem], open_kinds: Iterable[str]) -> list[BarrierItem]:
+    """Keep only the repairs that the checks support: drop a criterion that still has an open finding."""
+    number = re.compile(r"\d+\.\d+\.\d+")
+    still_open = {n for kind in open_kinds if kind in WCAG_KIND_META for n in number.findall(WCAG_KIND_META[kind][0])}
+    return [b for b in barriers if not still_open.intersection(number.findall(b.wcag_criterion)[:1])]
 
 
 def compile_quick_scan_surface(

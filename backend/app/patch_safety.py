@@ -41,6 +41,10 @@ _FORBIDDEN_JS_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bdocument\.cookie\b"), "document.cookie access is forbidden"),
     (re.compile(r"\b(?:localStorage|sessionStorage)\.clear\s*\("), "clearing web storage is forbidden"),
     (re.compile(r"\bwindow\.open\s*\("), "window.open() popups are forbidden"),
+    (
+        re.compile(r"createElement\s*\(\s*['\"`]track|WEBVTT", re.IGNORECASE),
+        "invented caption tracks are forbidden (nobody has listened to the audio, so real captions need a person)",
+    ),
 ]
 
 
