@@ -501,20 +501,26 @@ export default function App() {
           />
 
           {!session.geminiConfigured && (
-            <div className="alert-banner warn" style={{ margin: "10px 16px 0" }}>
+            <section
+              className="alert-banner warn"
+              aria-label="Server configuration notice"
+              style={{ margin: "10px 16px 0" }}
+            >
               <AlertTriangle size={16} aria-hidden="true" />
               <span>
                 <strong>GEMINI_API_KEY not configured on server.</strong> Interactive Empathy Lab works live — add your
                 key to run AI audits.
               </span>
-            </div>
+            </section>
           )}
 
           {session.errorMessage && (
-            <div className="alert-banner" role="alert" style={{ margin: "10px 16px 0" }}>
-              <AlertTriangle size={16} aria-hidden="true" />
-              <span>{session.errorMessage}</span>
-            </div>
+            <section aria-label="Session status alert" style={{ margin: "10px 16px 0" }}>
+              <div className="alert-banner" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" />
+                <span>{session.errorMessage}</span>
+              </div>
+            </section>
           )}
 
           <main id="main-stage" tabIndex={-1} className="workspace-grid">
