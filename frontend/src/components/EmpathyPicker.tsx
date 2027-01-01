@@ -6,6 +6,7 @@ import {
   Hand,
   Keyboard,
   Mic,
+  Zap,
   Palette,
   SlidersHorizontal,
   ToggleRight,
@@ -45,6 +46,8 @@ export function DisabilityIcon({ id }: { id: PersonaId }) {
       return <Mic size={13} aria-hidden="true" />;
     case "cognitive_dyslexia":
       return <Brain size={13} aria-hidden="true" />;
+    case "photosensitive_epilepsy":
+      return <Zap size={13} aria-hidden="true" />;
     case "vestibular_motion":
       return <Wind size={13} aria-hidden="true" />;
   }

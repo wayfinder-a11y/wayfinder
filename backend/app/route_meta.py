@@ -10,12 +10,12 @@ SITE_URL = "https://wayfinder.cloud.run"
 ROUTE_META: dict[str, tuple[str, str, str]] = {
     "/": (
         "Wayfinder — Experience the Web in First Person",
-        "Eleven real sensory, hearing, motor & cognitive disability simulations, 0-AI Quick WCAG 2.2 Scan, live Chromium CDP streaming, Gemini auto-healing, and verified GitHub PRs.",
+        "Twelve real sensory, hearing, motor & cognitive disability simulations, 0-AI Quick WCAG 2.2 Scan, live Chromium CDP streaming, Gemini auto-healing, and verified GitHub PRs.",
         "/brand/og-card.png",
     ),
     "/studio": (
         "Wayfinder Studio — Live Accessibility Simulator & Auto-Heal",
-        "Experience any site through 11 real disability lenses, scan 21 WCAG 2.2 checks instantly, heal the DOM safely with Gemini 4 Neon, and open a real GitHub PR.",
+        "Experience any site through 12 real disability lenses, scan 22 WCAG 2.2 checks instantly, heal the DOM safely with Gemini 4 Neon, and open a real GitHub PR.",
         "/brand/og-card.png",
     ),
     "/cabinet": (

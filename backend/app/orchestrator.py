@@ -57,6 +57,16 @@ def _infer_goal_from_probe(probe: DOMProbeFacts) -> str:
 RUN_LIMIT_S = 420.0
 
 
+def leave_flashing_page(rate: float) -> AgentAction:
+    """A person with photosensitive epilepsy cannot look at the page to do a task, so no model is necessary."""
+    return AgentAction(
+        kind="blocked",
+        name="blocked",
+        monologue=f"This page flashes {rate:g} times in one second. I must look away and close it now.",
+        summary="Left the page: dangerous flashes",
+    )
+
+
 def describe_run_error(exc: Exception) -> str:
     """Plain message for a visitor. The technical cause goes to the server log."""
     text = str(exc).lower()
@@ -247,6 +257,7 @@ class WayfinderSessionController:
                         focused_rect=probe.active_rect,
                         a11y_announcement=announcement,
                         focus_trail=list(self._focus_trail),
+                        flash_areas=probe.flash_areas(),
                     ).model_dump(),
                 }
             )
@@ -487,6 +498,7 @@ class WayfinderSessionController:
                     phase=PhaseId.IDLE,
                     focused_rect=probe.active_rect,
                     a11y_announcement=announcement,
+                    flash_areas=probe.flash_areas(),
                 ).model_dump(),
             }
         )
@@ -1197,12 +1209,16 @@ class WayfinderSessionController:
             if payload.device != "desktop" or secret_names:
                 next_kwargs["device"] = payload.device
                 next_kwargs["secret_names"] = secret_names
-            try:
-                action = await self._engine.next_action(**next_kwargs)
-            except TypeError:
-                next_kwargs.pop("device", None)
-                next_kwargs.pop("secret_names", None)
-                action = await self._engine.next_action(**next_kwargs)
+            flash_areas = probe.flash_areas()
+            if payload.persona == PersonaId.PHOTOSENSITIVE_EPILEPSY and flash_areas:
+                action = leave_flashing_page(max(f["rate"] for f in flash_areas))
+            else:
+                try:
+                    action = await self._engine.next_action(**next_kwargs)
+                except TypeError:
+                    next_kwargs.pop("device", None)
+                    next_kwargs.pop("secret_names", None)
+                    action = await self._engine.next_action(**next_kwargs)
 
             action.monologue = self._safe_redact(action.monologue)
             action.summary = self._safe_redact(action.summary)
@@ -1296,6 +1312,7 @@ class WayfinderSessionController:
                 cursor_pos=actual_pos,
                 intended_pos=intended_pos,
                 undersized_rect=undersized_rect,
+                flash_areas=probe.flash_areas(),
             )
 
             step_id = f"{phase_tag}-{step_num}-{uuid.uuid4().hex[:6]}"
@@ -1510,6 +1527,7 @@ class WayfinderSessionController:
                     cursor_pos=cursor_pos,
                     intended_pos=intended_pos,
                     undersized_rect=undersized,
+                    flash_areas=probe.flash_areas(),
                 ).model_dump(),
             }
         )

@@ -532,6 +532,10 @@ class DirectGeminiEngine:
                 "bouncing, parallax, scrolling tickers, or infinite animations that ignore prefers-reduced-motion: reduce "
                 "and lack a pause/stop control!"
             ),
+            PersonaId.PHOTOSENSITIVE_EPILEPSY: (
+                "You have photosensitive epilepsy. The page no longer flashes, or you could not look at it. "
+                "Do the task in a calm way, and say whether anything blinks or pulses."
+            ),
             PersonaId.MAGNIFIER_REFLOW: (
                 "You are viewing at 200% browser zoom / magnification. Fixed-width layouts clip off the right edge "
                 "and force awkward horizontal scrolling. Call out horizontal overflow, clipped controls, or disabled pinch-zoom."
@@ -770,6 +774,7 @@ class DirectGeminiEngine:
                     "low_contrast": "Low contrast or blurry text is hard to read.",
                     "color_only": "Availability, status, or validation error relies solely on color (e.g. red vs green) without text or icon.",
                     "uncaptioned_media": "Video/audio lacks captions, subtitles, transcripts, controls, or visual alert alternatives.",
+                    "flash_hazard": "Content flashes more than three times in one second and can cause a seizure.",
                     "uncontrolled_motion": "Unstoppable infinite animation, ticker, marquee, or motion ignoring prefers-reduced-motion: reduce.",
                     "reflow_overflow": "At 200% zoom/magnification, content overflows horizontally, clips off-edge, or locks pinch-to-zoom.",
                     "tiny_target": "Interactive control is smaller than 24x24px causing misclicks.",
@@ -901,6 +906,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
    - For COGNITIVE/DYSLEXIA clarity (WCAG 3.3.2 & 1.4.12): inject persistent visible `<label for="...">` elements directly above placeholder-only inputs (guarded with `dataset.wfLabelAdded`) and improve line-height (`1.6`) and contrast on muted helper text.
    - For TUNNEL VISION & SWITCH ACCESS: keep error feedback and dismiss buttons high-contrast and near the main focal content, preserve natural linear `Tab` order with zero positive `tabindex` or traps.
    - For UNCAPTIONED MEDIA / DEAF & HARD OF HEARING (WCAG 1.2.2 / 1.4.2): regardless of persona, pause or mute unmuted `autoplay` media, call `media.setAttribute("controls", "")`, and surface high-contrast visual `role="status"` alerts for sound-only notifications. You have NOT heard the audio: NEVER add a `<track>` element, and NEVER invent captions or a transcript. Instead add one visible note directly below the media (`document.createElement` + `textContent`, guarded by `dataset.wfCaptionNoteAdded`) that says "Captions are not available for this media yet." Do not list WCAG 1.2.2 as fixed in `barriers`; in `pr_body`, say that a person must add real captions.
+   - FLASHES (WCAG 2.3.1): for each `flash_hazard` finding, set `animation: none !important` on that selector, for ALL users and never only inside `@media (prefers-reduced-motion)`. Keep the content visible and readable (contrast of 4.5:1 or more) in its static state.
    - For VESTIBULAR / MOTION SENSITIVITY (WCAG 2.2.2 / 2.3.3): neutralize infinite CSS animations/transitions/smooth-scroll globally under `@media (prefers-reduced-motion: reduce)` AND pause offending infinite tickers/spinners (`animation: none !important; animation-play-state: paused !important; transition: none !important;`), keeping a calm static layout without hiding text/controls.
    - For 200% MAGNIFIER / REFLOW (WCAG 1.4.10 / 1.4.4): enforce `max-width: 100% !important; box-sizing: border-box; flex-wrap: wrap;` on wide containers/tables, wrap fixed-width tables in `overflow-x: auto`, avoid clipping text, and remove `user-scalable=no` / `maximum-scale=1` from `<meta name="viewport">` via safe DOM `setAttribute`.
    - For HEADING HIERARCHY skips (e.g. h1 -> h3, WCAG 1.3.1 / 2.4.6): set `role="heading"` and `aria-level="2"` (or sequential level) via `setAttribute` without replacing DOM nodes.

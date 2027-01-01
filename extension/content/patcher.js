@@ -86,6 +86,97 @@
     });
   }
 
+  // Same flash meter as backend/app/flash_guard.py (a test compares them)
+  const FLASH_MIN_AREA = 21824;
+  function flashesPerSecond(animation) {
+    const effect = animation.effect;
+    const el = effect && effect.target;
+    if (!el || !effect.getKeyframes || animation.playState === "finished") return 0;
+    const r = el.getBoundingClientRect();
+    if (r.width * r.height <= FLASH_MIN_AREA) return 0;
+    if (!effect.getKeyframes().some((k) => "opacity" in k || "backgroundColor" in k || "visibility" in k || "filter" in k)) return 0;
+
+    const ctx = (flashesPerSecond.ctx ||= document.createElement("canvas").getContext("2d", { willReadFrequently: true }));
+    const rgba = (color) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      return [d[0] / 255, d[1] / 255, d[2] / 255, d[3] / 255];
+    };
+    const over = (top, under, alpha) => [0, 1, 2].map((i) => top[i] * alpha + under[i] * (1 - alpha));
+    const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const light = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+
+    let under = [1, 1, 1];
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const c = rgba(getComputedStyle(p).backgroundColor);
+      if (c[3] > 0.9) {
+        under = c;
+        break;
+      }
+    }
+    // The color that the element paints: its background, a large child, or (picture) the opposite of the page
+    const style = getComputedStyle(el, effect.pseudoElement || null);
+    let paint = null;
+    if (style.backgroundImage !== "none" || el.matches("img, video, canvas, svg")) {
+      paint = light(under) > 0.5 ? [0, 0, 0] : [1, 1, 1];
+    } else if (!effect.pseudoElement) {
+      for (const child of Array.from(el.querySelectorAll("*")).slice(0, 40)) {
+        const q = child.getBoundingClientRect();
+        const c = rgba(getComputedStyle(child).backgroundColor);
+        if (c[3] > 0.9 && q.width * q.height > FLASH_MIN_AREA) {
+          paint = c;
+          break;
+        }
+      }
+    }
+
+    const level = () => {
+      let c = under;
+      const own = rgba(style.backgroundColor);
+      c = over(own, c, own[3]);
+      if (paint) c = over(paint, c, 1);
+      const bright = /brightness\(([\d.]+)\)/.exec(style.filter);
+      if (bright) c = c.map((v) => Math.min(1, v * parseFloat(bright[1])));
+      return light(over(c, under, style.visibility === "hidden" ? 0 : parseFloat(style.opacity)));
+    };
+
+    const timing = effect.getComputedTiming();
+    const rate = Math.abs(animation.playbackRate) || 1;
+    const cycle = (Number(timing.duration) * (timing.direction.startsWith("alternate") ? 2 : 1)) / rate;
+    const total = Math.min(Number(timing.activeDuration) / rate, Math.min(5000, Math.max(1000, cycle)));
+    if (!(total > 0)) return 0;
+
+    const saved = animation.currentTime;
+    const changes = [];
+    let peak = null;
+    let trend = 0;
+    try {
+      for (let ms = 0; ms <= total; ms += 1000 / 60) {
+        animation.currentTime = timing.delay + ms * rate;
+        const now = level();
+        if (peak === null) peak = now;
+        const step = now - peak;
+        if (Math.sign(step) === trend) {
+          peak = now; // the same change continues
+        } else if (Math.abs(step) >= 0.1 && Math.min(now, peak) < 0.8) {
+          trend = Math.sign(step);
+          peak = now;
+          changes.push(ms);
+        }
+      }
+    } finally {
+      animation.currentTime = saved;
+    }
+    let most = 0;
+    for (let a = 0, b = 0; b < changes.length; b++) {
+      while (changes[b] - changes[a] >= 1000) a++;
+      most = Math.max(most, b - a + 1);
+    }
+    return most > 6 ? Math.round(most / 2) : 0;
+  }
+
   function probePage() {
     const issues = [];
     let counter = 1;
@@ -230,6 +321,15 @@
         if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
         issues.push({ selector: selectorFor(el), kind: "uncontrolled_motion", detail: `Infinite CSS animation "${st.animationName}" (WCAG 2.2.2 / 2.3.3)` });
       }
+    }
+
+    for (const animation of document.getAnimations().slice(0, 200)) {
+      if (issues.length >= MAX_ISSUES) break;
+      const rate = flashesPerSecond(animation);
+      if (!rate) continue;
+      const el = animation.effect.target;
+      if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
+      issues.push({ selector: selectorFor(el), kind: "flash_hazard", detail: `${rate} flashes in one second; the limit is 3 (WCAG 2.3.1)` });
     }
 
     const htmlExcerpt = (document.body?.outerHTML || "").replace(/<!--[\s\S]*?-->/g, "").slice(0, 6500);

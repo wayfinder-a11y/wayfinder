@@ -10,6 +10,7 @@ import {
   Info,
   Keyboard,
   Mic,
+  Zap,
   Palette,
   Play,
   ToggleRight,
@@ -309,6 +310,31 @@ const DISABILITIES: DisabilityItem[] = [
     icon: Brain,
   },
   {
+    id: "photosensitive_epilepsy",
+    category: "Neurological",
+    title: "Photosensitive Epilepsy",
+    reach: "Seizure risk from fast flashes",
+    detail: "Wayfinder measures how fast an animation flashes, and covers the area. It holds these animations in every lens.",
+    wcag: "2.3.1 · 2.2.2",
+    wcagDetails: [
+      {
+        code: "2.3.1",
+        name: "Three Flashes or Below Threshold",
+        level: "A",
+        summary:
+          "Large content must not flash more than three times in one second. Wayfinder reads the animation in memory, counts the changes in light, and holds the animation when it starts. It does not measure videos or GIF files.",
+      },
+      {
+        code: "2.2.2",
+        name: "Pause, Stop, Hide",
+        level: "A",
+        summary: "A person must be able to stop content that blinks for more than five seconds. The repair makes the content static.",
+      },
+    ],
+    preset: "media-hub",
+    icon: Zap,
+  },
+  {
     id: "vestibular_motion",
     category: "Cognitive",
     title: "Vestibular & Motion Sensitivity",
@@ -433,7 +459,7 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
                 See your site as a disabled visitor does. Then watch Gemini repair it.
               </h1>
               <p className="promo-lead">
-                Use a live web page through <strong>11 disability lenses</strong>. Gemini then tries the same task with
+                Use a live web page through <strong>12 disability lenses</strong>. Gemini then tries the same task with
                 the same limits, repairs what blocks it, and does the task again to prove that the repair works. You
                 can send the result to GitHub as a pull request.
               </p>
@@ -515,7 +541,7 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Eleven lenses to try on a live page</h2>
+              <h2>Twelve lenses to try on a live page</h2>
               <p>
                 Each lens opens in the studio with a page that shows the problem. The <strong>WCAG 2.2</strong> button
                 explains the rules behind it.

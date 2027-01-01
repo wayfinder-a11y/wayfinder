@@ -14,6 +14,7 @@ class PersonaId(str, Enum):
     MOTOR_TREMOR = "motor_tremor"
     SWITCH_ACCESS = "switch_access"
     VOICE_CONTROL = "voice_control"
+    PHOTOSENSITIVE_EPILEPSY = "photosensitive_epilepsy"
     COGNITIVE_DYSLEXIA = "cognitive_dyslexia"
     VESTIBULAR_MOTION = "vestibular_motion"
     MAGNIFIER_REFLOW = "magnifier_reflow"
@@ -96,6 +97,7 @@ class DOMProbeIssue(BaseModel):
     detail: str
     rect: Rect | None = None
     text: str = ""
+    flash_rate: float = 0  # flash_hazard only: flashes in one second
     readable_color: str = ""  # low_contrast only: the nearest text color that passes WCAG 1.4.3
 
 
@@ -126,6 +128,10 @@ class DOMProbeFacts(BaseModel):
     keyboard_audit: KeyboardAuditSummary | None = None
     is_bot_challenge: bool = False
     bot_challenge_reason: str = ""
+
+    def flash_areas(self) -> list[dict[str, Any]]:
+        """The areas with more than three flashes in one second (WCAG 2.3.1)."""
+        return [{"rect": i.rect.model_dump(), "rate": i.flash_rate} for i in self.issues if i.kind == "flash_hazard" and i.rect]
 
 
 class DecisionMetrics(BaseModel):
@@ -162,6 +168,7 @@ class OverlayTelemetry(BaseModel):
     undersized_rect: Rect | None = None
     highlighted_rects: list[dict[str, Any]] = Field(default_factory=list)
     surgery_pins: list[dict[str, Any]] = Field(default_factory=list)
+    flash_areas: list[dict[str, Any]] = Field(default_factory=list)  # {"rect", "rate"}: areas that the studio covers
 
 
 class StepRecord(BaseModel):

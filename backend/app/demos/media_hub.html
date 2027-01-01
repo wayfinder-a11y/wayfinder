@@ -38,6 +38,22 @@
       animation: tickerScroll 10s linear infinite;
     }
 
+    /* Intentional barrier: 5 flashes in one second (WCAG 2.3.1). It stays paused, so that no visitor of this demo sees a flash. */
+    @keyframes seatAlert {
+      0%, 49% { background: #fde047; }
+      50%, 100% { background: #7f1d1d; }
+    }
+    .seat-alert {
+      background: #fde047;
+      color: #111827;
+      padding: 12px 28px;
+      text-align: center;
+      font-size: 15px;
+      font-weight: 800;
+      animation: seatAlert 0.2s infinite;
+      animation-play-state: paused;
+    }
+
     .topbar {
       background: #111827;
       border-bottom: 1px solid #1e293b;
@@ -246,6 +262,8 @@
   <div class="motion-ticker" data-wf-barrier="uncontrolled_motion">
     <span class="ticker-track">BREAKING: Live Keynote Starting Now &bull; Listen for the audio chime when Q&amp;A opens &bull; 2,418 attendees watching live &bull; Download slides after registration &bull;</span>
   </div>
+
+  <p class="seat-alert" data-wf-barrier="flash_hazard">Only 12 free seats left. Register now.</p>
 
   <div class="topbar">
     <div class="brand">

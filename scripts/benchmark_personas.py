@@ -29,6 +29,7 @@ CASES = [
     ("voice_control", "/demo/saas-billing", "Dismiss cookies, open Workspace -> Billing & Plans, enable Auto-Renew, and save changes."),
     ("cognitive_dyslexia", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
     ("deaf_hard_of_hearing", "/demo/media-hub", "Enter Jordan Lee and jordan@example.com, select a webinar track, and register for the webinar."),
+    ("photosensitive_epilepsy", "/demo/media-hub", "Enter Jordan Lee and jordan@example.com, select a webinar track, and register for the webinar."),
     ("vestibular_motion", "/demo/media-hub", "Enter Jordan Lee and jordan@example.com, select a webinar track, and register for the webinar."),
     ("magnifier_reflow", "/demo/media-hub", "Enter Jordan Lee and jordan@example.com, select a webinar track, and register for the webinar."),
 ]

@@ -59,8 +59,9 @@ const PERSONA_SHORT: Record<PersonaId, string> = {
   motor_tremor: "Motor Tremor",
   switch_access: "Switch Access",
   voice_control: "Voice Control",
-  cognitive_dyslexia: "Dyslexia & Load",
-  vestibular_motion: "Motion / Vestib.",
+  cognitive_dyslexia: "Dyslexia",
+  photosensitive_epilepsy: "Epilepsy",
+  vestibular_motion: "Motion",
   magnifier_reflow: "Reflow 200%",
 };
 
@@ -263,6 +264,7 @@ export function BrowserTheater({
   const applyLens = perspective !== "dev" && Boolean(frameSrc);
   const isSplit = perspective === "split" && Boolean(frameSrc);
   const showBlindfold = applyLens && (persona === "screen_reader" || persona === "switch_access");
+  const flashAreas = displayOverlay?.flash_areas ?? [];
   const showTunnel = applyLens && persona === "tunnel_vision";
   const showMotorOverlay = persona === "motor_tremor" && Boolean(frameSrc);
   const showLoupe = perspective === "user" && persona === "low_vision" && Boolean(frameSrc) && mouseLocal !== null;
@@ -469,6 +471,11 @@ export function BrowserTheater({
                 <div className="bezel-sr" aria-hidden="true">
                   <span className="bezel-sr-tag">MUTED</span>
                   <span>Zero audio — checking captions, transcripts &amp; visual alerts</span>
+                </div>
+              ) : persona === "photosensitive_epilepsy" && applyLens ? (
+                <div className="bezel-sr" aria-hidden="true">
+                  <span className="bezel-sr-tag">FLASH</span>
+                  <span>{flashAreas.length ? `${flashAreas.length} dangerous area${flashAreas.length > 1 ? "s" : ""} covered` : "No dangerous flashes found"}</span>
                 </div>
               ) : persona === "vestibular_motion" && applyLens ? (
                 <div className="bezel-sr" aria-hidden="true">
@@ -804,6 +811,25 @@ export function BrowserTheater({
                         strokeWidth="2.5"
                       />
                     )}
+
+                    {applyLens &&
+                      persona === "photosensitive_epilepsy" &&
+                      flashAreas.map(({ rect, rate }, i) => (
+                        <g key={i}>
+                          <rect x={rect.x} y={rect.y} width={rect.width} height={rect.height} fill="#111827" stroke="#fbbf24" strokeWidth="3" />
+                          <text
+                            x={rect.x + rect.width / 2}
+                            y={rect.y + rect.height / 2}
+                            fill="#fde68a"
+                            fontSize={vw < 600 ? 14 : 22}
+                            fontWeight="700"
+                            textAnchor="middle"
+                            dominantBaseline="central"
+                          >
+                            Covered: {rate} flashes in one second
+                          </text>
+                        </g>
+                      ))}
 
                     {displayOverlay?.surgery_pins?.map((pin) => (
                       <g key={pin.id} className="surgery-pin-pulse">

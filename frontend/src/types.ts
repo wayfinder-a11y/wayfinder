@@ -7,6 +7,7 @@ export type PersonaId =
   | "motor_tremor"
   | "switch_access"
   | "voice_control"
+  | "photosensitive_epilepsy"
   | "cognitive_dyslexia"
   | "vestibular_motion"
   | "magnifier_reflow";
@@ -84,6 +85,7 @@ export interface OverlayTelemetry {
   intended_pos?: Point | null;
   undersized_rect?: Rect | null;
   surgery_pins?: SurgeryPin[];
+  flash_areas?: { rect: Rect; rate: number }[];
 }
 
 export interface DecisionMetrics {

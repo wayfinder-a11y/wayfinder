@@ -631,6 +631,7 @@ button {
   flex: 1;
   min-width: 0;
   padding: 2px 0;
+  flex-wrap: wrap;
 }
 .empathy-ribbon::-webkit-scrollbar { display: none; }
 

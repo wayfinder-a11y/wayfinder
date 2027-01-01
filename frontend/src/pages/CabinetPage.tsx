@@ -60,6 +60,7 @@ const PERSONA_OPTIONS: { id: PersonaId; label: string }[] = [
   { id: "switch_access", label: "Switch Access" },
   { id: "voice_control", label: "Voice Control" },
   { id: "cognitive_dyslexia", label: "Cognitive & Dyslexia" },
+  { id: "photosensitive_epilepsy", label: "Photosensitive Epilepsy" },
   { id: "vestibular_motion", label: "Vestibular & Motion" },
 ];
 

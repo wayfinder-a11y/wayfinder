@@ -34,6 +34,7 @@ WCAG_KIND_META: dict[str, tuple[str, str, str]] = {
     "focus_outline_hidden": ("2.4.7 Focus Visible", "AA", "critical"),
     "reflow_or_zoom_lock": ("1.4.10 Reflow / 1.4.4 Resize", "AA", "serious"),
     "hover_only_content": ("1.4.13 Content on Hover/Focus", "AA", "serious"),
+    "flash_hazard": ("2.3.1 Three Flashes or Below Threshold", "A", "critical"),
     "uncontrolled_motion": ("2.3.3 Animation from Interactions", "AAA", "serious"),
 }
 

@@ -207,7 +207,7 @@ async def main() -> int:
                         };
                     }""")
                     wcag_btns = page.locator("button.wcag-info-btn")
-                    assert await wcag_btns.count() == 11, f"Expected 11 WCAG info buttons, found {await wcag_btns.count()}"
+                    assert await wcag_btns.count() == 12, f"Expected 12 WCAG info buttons, found {await wcag_btns.count()}"
                     first_wcag_btn = wcag_btns.first
                     await first_wcag_btn.click()
                     dlg = page.locator("dialog.wcag-dialog[open]")
@@ -294,7 +294,7 @@ async def main() -> int:
                     # 3. Cycle all Empathy Picker disability lenses + Color Vision sub-modes
                     lens_btns = page.locator("div.empathy-ribbon button.persona-pill[role='radio']")
                     count = await lens_btns.count()
-                    assert count == 11, f"Expected 11 disability lens radio buttons, found {count}"
+                    assert count == 12, f"Expected 12 disability lens radio buttons, found {count}"
                     for i in range(count):
                         await lens_btns.nth(i).click()
                         await page.wait_for_timeout(60)

@@ -13,6 +13,7 @@ from playwright.async_api import Browser, BrowserContext, CDPSession, Page, Play
 
 from app.auth_secrets import SecretVault, origin_string, origin_tuple
 from app.config import settings
+from app.flash_guard import FLASH_GUARD_JS, FLASH_PROBE_JS
 from app.models import DOMProbeFacts, DOMProbeIssue, DeviceProfile, KeyboardAuditSummary, PersonaId, Point, Rect
 from app.patch_safety import validate_patch_safety
 from app.personas import apply_motor_tremor
@@ -540,6 +541,8 @@ DOM_PROBE_SCRIPT = r"""
     }
   }
 
+  // 14b. Flashes (WCAG 2.3.1)
+/*FLASH_PROBE*/
   // 15. Uncontrolled motion (<marquee>/<blink> or infinite CSS animations) (WCAG 2.3.1 / 2.3.3)
   for (const m of Array.from(document.querySelectorAll("marquee, blink")).slice(0, 10)) {
     if (isVisible(m)) {
@@ -554,7 +557,8 @@ DOM_PROBE_SCRIPT = r"""
       st.animationName !== "none" &&
       st.animationIterationCount === "infinite" &&
       st.animationPlayState !== "paused" &&
-      parseFloat(st.animationDuration || "0") > 0
+      parseFloat(st.animationDuration || "0") > 0 &&
+      !seenIssueKeys.has(`${el.getAttribute("data-wf-id")}:flash_hazard`)
     ) {
       addIssue(el, "uncontrolled_motion", `Element ${selectorFor(el)} runs infinite animation "${st.animationName}" (${st.animationDuration}) without pause control (WCAG 2.2.2 / 2.3.3).`);
     }
@@ -810,7 +814,7 @@ DOM_PROBE_SCRIPT = r"""
     bot_challenge_reason: botReason,
   };
 }
-""".replace("/*STABLE_SELECTOR*/", STABLE_SELECTOR_JS)
+""".replace("/*STABLE_SELECTOR*/", STABLE_SELECTOR_JS).replace("/*FLASH_PROBE*/", FLASH_PROBE_JS)
 
 
 PATCH_OFF_JS = """() => {
@@ -1858,6 +1862,7 @@ class PlaywrightCDPDriver:
                 )
                 await context.add_init_script(init_js)
 
+        await context.add_init_script(FLASH_GUARD_JS)
         page = await context.new_page()
         page.set_default_timeout(10000)
         return PlaywrightCDPSession(
