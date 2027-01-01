@@ -28,6 +28,6 @@ gcloud run deploy "${SERVICE_NAME}" \
   --max-instances=10 \
   --timeout=900 \
   --session-affinity \
-  --set-env-vars="GEMINI_API_KEY=${API_KEY},MAX_CONCURRENT_SESSIONS=3,MAX_STEPS=6"
+  --update-env-vars="GEMINI_API_KEY=${API_KEY},MAX_CONCURRENT_SESSIONS=3,MAX_STEPS=6"
 
 echo "Deployment complete!"
