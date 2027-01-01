@@ -6,6 +6,7 @@ export type PersonaId =
   | "deaf_hard_of_hearing"
   | "motor_tremor"
   | "switch_access"
+  | "voice_control"
   | "cognitive_dyslexia"
   | "vestibular_motion"
   | "magnifier_reflow";

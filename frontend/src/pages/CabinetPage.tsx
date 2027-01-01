@@ -58,6 +58,7 @@ const PERSONA_OPTIONS: { id: PersonaId; label: string }[] = [
   { id: "deaf_hard_of_hearing", label: "Deaf / Hard of Hearing" },
   { id: "motor_tremor", label: "Motor Tremor" },
   { id: "switch_access", label: "Switch Access" },
+  { id: "voice_control", label: "Voice Control" },
   { id: "cognitive_dyslexia", label: "Cognitive & Dyslexia" },
   { id: "vestibular_motion", label: "Vestibular & Motion" },
 ];

@@ -9,6 +9,7 @@ import {
   Hand,
   Info,
   Keyboard,
+  Mic,
   Palette,
   Play,
   ToggleRight,
@@ -256,6 +257,32 @@ const DISABILITIES: DisabilityItem[] = [
     icon: ToggleRight,
   },
   {
+    id: "voice_control",
+    category: "Motor",
+    title: "Voice Control",
+    reach: "Spinal cord injury, RSI & arthritis",
+    detail: "You speak the words that you see. A button ignores you when its hidden name is different from its text.",
+    wcag: "2.5.3 · 4.1.2",
+    wcagDetails: [
+      {
+        code: "2.5.3",
+        name: "Label in Name",
+        level: "A",
+        summary:
+          "The accessible name of a control must contain the text that people see on it. Wayfinder compares the two for each control and corrects the hidden name.",
+      },
+      {
+        code: "4.1.2",
+        name: "Name, Role, Value",
+        level: "A",
+        summary:
+          "Voice control software finds only elements with a control role and a name. Wayfinder gives clickable boxes a real role and a name.",
+      },
+    ],
+    preset: "saas-billing",
+    icon: Mic,
+  },
+  {
     id: "cognitive_dyslexia",
     category: "Cognitive",
     title: "Cognitive & Dyslexia Load",
@@ -406,7 +433,7 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
                 See your site as a disabled visitor does. Then watch Gemini repair it.
               </h1>
               <p className="promo-lead">
-                Use a live web page through <strong>10 disability lenses</strong>. Gemini then tries the same task with
+                Use a live web page through <strong>11 disability lenses</strong>. Gemini then tries the same task with
                 the same limits, repairs what blocks it, and does the task again to prove that the repair works. You
                 can send the result to GitHub as a pull request.
               </p>
@@ -484,11 +511,11 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
           </div>
         </section>
 
-        {/* 10-Disability Empathy Matrix */}
+        {/* Lenses */}
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Ten lenses to try on a live page</h2>
+              <h2>Eleven lenses to try on a live page</h2>
               <p>
                 Each lens opens in the studio with a page that shows the problem. The <strong>WCAG 2.2</strong> button
                 explains the rules behind it.
@@ -591,7 +618,7 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
             <div className="promo-section-head">
               <h2>30 live runs, 30 tasks completed</h2>
               <p>
-                We ran each lens three times on the demo pages with the live Gemini models. Before the repair, Gemini
+                We ran ten lenses three times each on the demo pages with the live Gemini models. Before the repair, Gemini
                 was blocked in 21 of the 30 runs. After the repair, it completed the task in all 30.
               </p>
             </div>

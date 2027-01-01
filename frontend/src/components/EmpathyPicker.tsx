@@ -5,6 +5,7 @@ import {
   Eye,
   Hand,
   Keyboard,
+  Mic,
   Palette,
   SlidersHorizontal,
   ToggleRight,
@@ -40,6 +41,8 @@ export function DisabilityIcon({ id }: { id: PersonaId }) {
       return <Hand size={13} aria-hidden="true" />;
     case "switch_access":
       return <ToggleRight size={13} aria-hidden="true" />;
+    case "voice_control":
+      return <Mic size={13} aria-hidden="true" />;
     case "cognitive_dyslexia":
       return <Brain size={13} aria-hidden="true" />;
     case "vestibular_motion":

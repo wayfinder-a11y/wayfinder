@@ -207,7 +207,7 @@ async def main() -> int:
                         };
                     }""")
                     wcag_btns = page.locator("button.wcag-info-btn")
-                    assert await wcag_btns.count() == 10, f"Expected 10 WCAG info buttons, found {await wcag_btns.count()}"
+                    assert await wcag_btns.count() == 11, f"Expected 11 WCAG info buttons, found {await wcag_btns.count()}"
                     first_wcag_btn = wcag_btns.first
                     await first_wcag_btn.click()
                     dlg = page.locator("dialog.wcag-dialog[open]")
@@ -291,10 +291,10 @@ async def main() -> int:
                         print(f"ISSUE quick_scan@{theme}: {qs_viol}")
                     interactive_checks.append(f"quick_scan_media_hub@{theme} (viol={len(qs_viol)})")
 
-                    # 3. Cycle all 10 Empathy Picker disability lenses + Color Vision sub-modes
+                    # 3. Cycle all Empathy Picker disability lenses + Color Vision sub-modes
                     lens_btns = page.locator("div.empathy-ribbon button.persona-pill[role='radio']")
                     count = await lens_btns.count()
-                    assert count == 10, f"Expected 10 disability lens radio buttons, found {count}"
+                    assert count == 11, f"Expected 11 disability lens radio buttons, found {count}"
                     for i in range(count):
                         await lens_btns.nth(i).click()
                         await page.wait_for_timeout(60)

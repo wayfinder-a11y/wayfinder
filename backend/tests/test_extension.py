@@ -75,6 +75,7 @@ async def test_extension_content_script_probes_parity_checks_and_lenses():
       <video width="160" height="90"></video>
       <div class="pulse"></div>
       <div id="dyn-host"></div>
+      <button aria-label="Submit form">Save changes</button>
     </body></html>"""
 
     async with async_playwright() as p:
@@ -97,7 +98,7 @@ async def test_extension_content_script_probes_parity_checks_and_lenses():
             "() => new Promise((res) => window.__wfHandler({ type: 'wf_probe' }, null, res))"
         )
         kinds = {i["kind"] for i in probe["issues"]}
-        for need in ("missing_lang", "heading_hierarchy", "duplicate_ids", "missing_alt", "uncaptioned_media", "uncontrolled_motion"):
+        for need in ("missing_lang", "heading_hierarchy", "duplicate_ids", "missing_alt", "uncaptioned_media", "uncontrolled_motion", "label_in_name"):
             assert need in kinds, f"Extension probe missing {need}; got {sorted(kinds)}"
 
         # Check new empathy lenses mount cleanly

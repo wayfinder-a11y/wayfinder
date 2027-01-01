@@ -130,6 +130,11 @@
       if ((tag === "button" || hasClick) && (!name || /^[×xX›‹<>+−\-•·]+$/.test(name)) && issues.length < 25) {
         issues.push({ selector: sel, kind: "unlabeled_control", detail: `Missing or symbol-only label "${name}"` });
       }
+      const words = (text) => (text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      const shown = ["input", "select", "textarea"].includes(tag) ? "" : words(el.innerText);
+      if (el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby") && shown.length > 1 && shown.length <= 60 && !words(name).includes(shown) && issues.length < 25) {
+        issues.push({ selector: sel, kind: "label_in_name", detail: `Shows "${shown}", but its accessible name is "${name}"` });
+      }
       if (parseInt(el.getAttribute("tabindex") || "0", 10) > 0 && issues.length < 25) {
         issues.push({ selector: sel, kind: "focus_trap", detail: `Positive tabindex="${el.getAttribute("tabindex")}"` });
       }

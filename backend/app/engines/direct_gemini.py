@@ -201,6 +201,17 @@ class DirectGeminiEngine:
                 secret_names=secret_names,
                 on_activity=on_activity,
             )
+        if persona == PersonaId.VOICE_CONTROL:
+            return await self._next_voice_action(
+                goal=goal,
+                step_number=step_number,
+                max_steps=max_steps,
+                visual_jpeg=visual_jpeg,
+                action_feedback=action_feedback,
+                history=history,
+                secret_names=secret_names,
+                on_activity=on_activity,
+            )
         return await self._next_visual_computer_use_action(
             persona=persona,
             goal=goal,
@@ -395,6 +406,86 @@ class DirectGeminiEngine:
             summary=summary or (f"Type '{typed}'" if act == "type_text" else f"Press {act}"),
             interaction_id=getattr(interaction, "id", None),
         )
+
+    async def _next_voice_action(
+        self,
+        *,
+        goal: str,
+        step_number: int,
+        max_steps: int,
+        visual_jpeg: bytes | None,
+        action_feedback: str,
+        history: list[str],
+        secret_names: list[str] | tuple[str, ...] = (),
+        on_activity: ModelActivityCallback | None = None,
+    ) -> AgentAction:
+        """The user sees the page and speaks. The model gets the picture only, never the names of the controls."""
+        client = self._get_client()
+        instruction = (
+            "You control a web page only with your voice, because you cannot use your hands. You see the page, and you say the words "
+            "that you SEE on a control. You have no mouse, no keyboard, and no knowledge of hidden names. "
+            "Respond strictly as JSON. Put one spoken command in `say`. The commands are: "
+            '"click <visible words>", "type <text>" (after you click a text field), "scroll down", "scroll up", '
+            '"press escape", "press enter". '
+            "`monologue`: one short first-person sentence (max 22 words) about what you see, say, and notice. `summary`: 3-6 words. "
+            "Rules: 1) Set status to 'completed' only when the page visibly confirms the goal. "
+            "2) When a command does nothing, try ONE other wording of visible words. When that also fails, and the goal needs "
+            "that control, set status to 'blocked' and say which visible words did not work. "
+            "3) An icon without words: say what a person would call it, for example \"click close\". "
+            "4) When numbers appeared, say \"click\" and the number. 5) Otherwise, set status to 'continue'."
+        )
+        if secret_names:
+            tokens = ", ".join(f"{{{{{n}}}}}" for n in secret_names)
+            instruction += f" To log in, type these exact tokens, never real credentials: {tokens}."
+        parts: list[dict[str, Any]] = [
+            {
+                "type": "text",
+                "text": (
+                    f"Goal: {goal}\nStep {step_number} of {max_steps}\n"
+                    f"Result of the last command: {action_feedback or 'The page is open.'}\n"
+                    f"What you did: {'; '.join(history[-6:]) or 'Nothing yet.'}"
+                ),
+            }
+        ]
+        if visual_jpeg:
+            parts.append({"type": "image", "data": base64.b64encode(visual_jpeg).decode("ascii"), "mime_type": "image/jpeg"})
+        schema = {
+            "type": "object",
+            "properties": {
+                "status": {"type": "string", "enum": ["continue", "completed", "blocked"]},
+                "say": {"type": "string"},
+                "monologue": {"type": "string"},
+                "summary": {"type": "string"},
+            },
+            "required": ["status", "say", "monologue", "summary"],
+        }
+
+        async def _call() -> dict[str, Any]:
+            result = await client.aio.interactions.create(
+                model=settings.model_agent,
+                input=parts,
+                system_instruction=instruction,
+                response_mime_type="application/json",
+                response_format=schema,
+                generation_config={"thinking_level": "low", "max_output_tokens": 800},
+                api_version="v1beta",
+            )
+            return _extract_json_block(getattr(result, "output_text", "") or "")
+
+        t0 = time.perf_counter()
+        await self._emit_activity(on_activity, "helium", "active")
+        try:
+            answer = await self._with_retry(_call)
+        finally:
+            await self._emit_activity(on_activity, "helium", "idle", int((time.perf_counter() - t0) * 1000))
+
+        status, say = str(answer.get("status", "continue")), str(answer.get("say", "")).strip()
+        monologue = str(answer.get("monologue", "")).strip() or f"I say: {say}."
+        if status == "completed":
+            return AgentAction(kind="complete", name="complete", monologue=monologue, summary="Goal completed")
+        if status == "blocked" or not say:
+            return AgentAction(kind="blocked", name="blocked", monologue=monologue, summary="Blocked by accessibility barrier")
+        return AgentAction(kind="voice", name="say", arguments={"say": say}, monologue=monologue, summary=f'Say "{say[:60]}"')
 
     async def _next_visual_computer_use_action(
         self,
@@ -799,6 +890,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
    - Copy the selectors from the findings: they also work after a reload. Never use `data-wf-id`. When a selector has `:nth-of-type`, never insert a new element of the same tag before that element.
    - NEVER break existing `onclick` handlers — invoke `el.click()` on `Enter` (`keydown`) and `Space` (`keyup`, with `e.preventDefault()` on `keydown`) for custom clickable `<div>`/`<span>` buttons/toggles/menu items! SVG elements have no `click()` method: for an icon, call `el.dispatchEvent(new MouseEvent("click", {{ bubbles: true }}))`.
    - For modal overlays: set `role="dialog"`, `aria-modal="true"`, make close icon focusable (`role="button"`, `tabindex="0"`, and an `aria-label` that says what it closes; an `<svg>` icon that acts as a button needs the same), bind `Escape` key to close it, and move initial focus into the dialog if visible (only once via `dataset.wfFocused`).
+   - LABEL IN NAME (WCAG 2.5.3): people who use voice control say the words that they see. Every `aria-label` that you set or keep on a control with visible text must contain that text in the same order (for example visible "Delete", name "Delete invoice 12"). For each `label_in_name` finding, correct the `aria-label`, or remove it when the visible text is sufficient. A custom control needs a real role, or voice control cannot find it.
    - For positive `tabindex` / focus traps: set `tabindex="0"` or remove positive `tabindex`, neutralize any keydown focus trap by replacing or intercepting in capture phase (`addEventListener("keydown", ..., true)`), and make sure that no banner blocks the Tab flow!
    - For placeholder-only `<input>` elements: set clear `aria-label` (matching placeholder/purpose) and visible/accessible error feedback (`aria-live="polite"` error text if validation fails).
    - For custom switches: add `role="switch"`, `tabindex="0"`, `aria-label`, keep `aria-checked` synced with the state class or attribute that the page uses, and bind `Enter`/`Space` to `el.click()`.

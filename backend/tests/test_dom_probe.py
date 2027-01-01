@@ -68,7 +68,7 @@ ACCESSIBLE_FIXTURE = """<!doctype html>
     <p>Read our <a href="/terms">terms of service</a> before submitting.</p>
     <label for="email">Email address</label>
     <input id="email" type="email" />
-    <button type="button" aria-labelledby="details-heading">Submit</button>
+    <button type="button" id="submit" aria-labelledby="submit details-heading">Submit</button>
     <div class="menu"><button type="button">Options</button><div class="panel"><a href="/a">A</a></div></div>
   </main>
 </body>

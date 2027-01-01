@@ -196,7 +196,8 @@
         <div id="auto-renew-toggle" class="toggle" onclick="toggleRenew()"></div>
       </div>
 
-      <button id="save-billing-btn" type="button" class="save-btn" onclick="saveBilling()">Save Changes</button>
+      <!-- Intentional barrier: the hidden name does not contain the visible words (WCAG 2.5.3) -->
+      <button id="save-billing-btn" type="button" class="save-btn" aria-label="Submit form" onclick="saveBilling()">Save Changes</button>
 
       <div id="plan-saved">
         ✓ Billing preferences saved! Auto-Renew is now <span id="saved-renew-state"></span>.

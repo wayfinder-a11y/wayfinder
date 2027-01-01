@@ -15,6 +15,7 @@ import {
   Wrench,
 } from "lucide-react";
 import type { CaptionState, ColorVisionMode, OverlayTelemetry, PersonaId, PhaseId, ProgressUpdate, StudioMode } from "../types";
+import { VoiceDock, type VoiceResult } from "./VoiceDock";
 import { colorVisionFilter } from "../utils/colorVision";
 
 interface BrowserTheaterProps {
@@ -30,6 +31,7 @@ interface BrowserTheaterProps {
   overlay: OverlayTelemetry | null;
   caption: CaptionState | null;
   previewSlipMessage: string | null;
+  voiceResult: VoiceResult | null;
   isSpeaking: boolean;
   takeControl: boolean;
   beforeWipeSrc: string | null;
@@ -56,6 +58,7 @@ const PERSONA_SHORT: Record<PersonaId, string> = {
   deaf_hard_of_hearing: "Deaf / HoH",
   motor_tremor: "Motor Tremor",
   switch_access: "Switch Access",
+  voice_control: "Voice Control",
   cognitive_dyslexia: "Dyslexia & Load",
   vestibular_motion: "Motion / Vestib.",
   magnifier_reflow: "Reflow 200%",
@@ -74,6 +77,7 @@ export function BrowserTheater({
   overlay,
   caption,
   previewSlipMessage,
+  voiceResult,
   isSpeaking,
   takeControl,
   beforeWipeSrc,
@@ -456,9 +460,9 @@ export function BrowserTheater({
                 <button type="button" className="scrub-back-btn" onClick={onExitScrub}>
                   Back to Live
                 </button>
-              ) : displayOverlay?.a11y_announcement && (persona === "screen_reader" || persona === "switch_access") ? (
+              ) : displayOverlay?.a11y_announcement && (persona === "screen_reader" || persona === "switch_access" || persona === "voice_control") ? (
                 <div className="bezel-sr" aria-hidden="true" title={displayOverlay.a11y_announcement}>
-                  <span className="bezel-sr-tag">{persona === "switch_access" ? "SCAN" : "SR"}</span>
+                  <span className="bezel-sr-tag">{persona === "switch_access" ? "SCAN" : persona === "voice_control" ? "VOICE" : "SR"}</span>
                   <span>{displayOverlay.a11y_announcement}</span>
                 </div>
               ) : persona === "deaf_hard_of_hearing" && applyLens ? (
@@ -866,6 +870,10 @@ export function BrowserTheater({
             <span>⎵ Activate Switch (Space)</span>
           </button>
         </div>
+      )}
+
+      {persona === "voice_control" && takeControl && frameSrc && (
+        <VoiceDock result={voiceResult} onSay={(text) => onBrowserInput({ kind: "voice", text, persona })} />
       )}
 
       {/* Bottom Synced Caption & Voice Bar */}

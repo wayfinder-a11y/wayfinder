@@ -19,6 +19,7 @@ WCAG_KIND_META: dict[str, tuple[str, str, str]] = {
     "focus_trap": ("2.1.2 No Keyboard Trap", "A", "critical"),
     "non_semantic_clickable": ("2.1.1 Keyboard", "A", "critical"),
     "unlabeled_control": ("4.1.2 Name, Role, Value", "A", "critical"),
+    "label_in_name": ("2.5.3 Label in Name", "A", "serious"),
     "missing_alt": ("1.1.1 Non-text Content", "A", "serious"),
     "uncaptioned_media": ("1.2.2 Captions (Prerecorded)", "A", "critical"),
     "missing_lang_or_title": ("3.1.1 Language / 2.4.2 Title", "A", "serious"),

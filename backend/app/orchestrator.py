@@ -24,6 +24,7 @@ from app.models import (
     PersonaId,
     PhaseId,
     Point,
+    Rect,
     PreviewRequestPayload,
     RunSummary,
     StartRunPayload,
@@ -1213,10 +1214,16 @@ class WayfinderSessionController:
             actual_pos: Point | None = None
             undersized_rect = None
             target_slip: str | None = None
+            voice_rect: Rect | None = None
+            announcement = ""
 
             # Execute action on live browser
             if action.kind == "keyboard":
                 action_feedback = await self._press_keys(browser, action, recent_focus_selectors)
+            elif action.kind == "voice":
+                heard = str(action.arguments.get("say", ""))
+                action_feedback, voice_rect, _ = await browser.execute_voice(heard)
+                announcement = f"“{self._safe_redact(heard)}” · {self._safe_redact(action_feedback)}"
             elif action.kind == "computer_use":
                 exec_args = dict(action.arguments)
                 if payload.persona == PersonaId.MAGNIFIER_REFLOW and "x" in exec_args and "y" in exec_args:
@@ -1271,7 +1278,6 @@ class WayfinderSessionController:
             if probe.active_selector:
                 recent_focus_selectors.append(probe.active_selector)
 
-            announcement = ""
             if payload.persona in (PersonaId.SCREEN_READER, PersonaId.SWITCH_ACCESS):
                 if probe.active_tag == "body":
                     announcement = f"Document: {probe.title} (no interactive control focused)"
@@ -1284,7 +1290,7 @@ class WayfinderSessionController:
             overlay = OverlayTelemetry(
                 persona=payload.persona,
                 phase=PhaseId.EXPERIENCE if phase_tag == "before" else PhaseId.VERIFY,
-                focused_rect=probe.active_rect,
+                focused_rect=voice_rect or probe.active_rect,
                 a11y_announcement=announcement,
                 focus_trail=list(self._focus_trail),
                 cursor_pos=actual_pos,
@@ -1481,6 +1487,12 @@ class WayfinderSessionController:
             else f"{probe.active_role}: {label}" + (" · focus ring hidden" if not probe.focus_outline_visible else "")
         )
 
+        voice_feedback = telemetry.get("voice_feedback") if telemetry else None
+        if telemetry and voice_feedback:
+            announcement = self._safe_redact(voice_feedback)
+            await self._sink.send_json(
+                {"type": "voice_result", "message": announcement, "worked": bool(telemetry.get("voice_worked"))}
+            )
         cursor_pos = Point(**telemetry["cursor_pos"]) if telemetry and telemetry.get("cursor_pos") else None
         intended_pos = Point(**telemetry["intended_pos"]) if telemetry and telemetry.get("intended_pos") else None
         undersized = telemetry.get("undersized_rect") if telemetry else None
@@ -1492,7 +1504,7 @@ class WayfinderSessionController:
                 "overlay": OverlayTelemetry(
                     persona=persona,
                     phase=self._phase,
-                    focused_rect=probe.active_rect,
+                    focused_rect=(telemetry or {}).get("voice_rect") or probe.active_rect,
                     a11y_announcement=announcement,
                     focus_trail=list(self._focus_trail),
                     cursor_pos=cursor_pos,

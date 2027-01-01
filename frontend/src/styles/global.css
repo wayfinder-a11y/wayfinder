@@ -1118,6 +1118,28 @@ button {
   flex-shrink: 0;
 }
 
+.voice-dock {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+}
+.voice-dock-row { display: flex; gap: 8px; }
+.voice-dock input {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  font: inherit;
+}
+.voice-dock p { margin: 6px 0 0; font-size: 13px; color: var(--text-secondary); }
+.voice-dock .voice-miss { color: var(--accent-danger); font-weight: 600; }
+
 .switch-activate-btn {
   border-color: var(--accent-cobalt);
   background: var(--accent-cobalt-tint);

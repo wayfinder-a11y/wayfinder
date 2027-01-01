@@ -33,7 +33,7 @@ const MODELS = [
     api: "GenerateContent · 24kHz WAV",
     badge: "VOICE NARRATION",
     tone: "cobalt",
-    desc: "Non-blocking first-person inner monologue with 10 persona-specific prebuilt voices, inline prosody cues (<sigh>, <short pause>), and in-memory caching so audio never stalls navigation.",
+    desc: "Non-blocking first-person inner monologue with one prebuilt voice for each persona, inline prosody cues (<sigh>, <short pause>), and in-memory caching so audio never stalls navigation.",
   },
 ];
 
@@ -72,6 +72,11 @@ const PHYSICS_ROWS = [
     lens: "Motor Tremor",
     aiInput: "Deterministic ±5px..±15px click deflection + <24px hit check",
     clientFeel: "60 FPS oscillating cursor sending real deflected clicks to Playwright",
+  },
+  {
+    lens: "Voice Control",
+    aiInput: "Screenshot only; each spoken command must match a control role and accessible name",
+    clientFeel: "Microphone or typed commands, sent to the live page",
   },
   {
     lens: "Cognitive & Dyslexia Load",
@@ -150,7 +155,7 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
               <article className="promo-card">
                 <Zap size={20} className="cobalt-icon" aria-hidden="true" />
                 <h3>Deterministic WCAG 2.2 Probe</h3>
-                <p>20 zero-AI checks (including nested <code>@media</code> hover rules, open Shadow DOM, <code>&lt;iframe&gt;</code> titles, and <code>aria-hidden</code> focusables) + empirical Tab-order, reduced-motion, and 640px reflow audits powering instant Quick Scan.</p>
+                <p>21 zero-AI checks (including nested <code>@media</code> hover rules, open Shadow DOM, <code>&lt;iframe&gt;</code> titles, and <code>aria-hidden</code> focusables) + empirical Tab-order, reduced-motion, and 640px reflow audits powering instant Quick Scan.</p>
               </article>
               <article className="promo-card">
                 <ShieldCheck size={20} className="emerald-icon" aria-hidden="true" />

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live Gemini E2E benchmark across all 10 Wayfinder accessibility personas + external URL smoke check."""
+"""Live Gemini E2E benchmark across all Wayfinder accessibility personas + external URL smoke check."""
 from __future__ import annotations
 
 import argparse
@@ -26,6 +26,7 @@ CASES = [
     ("tunnel_vision", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
     ("motor_tremor", "/demo/civic-portal", "Pick an available January date (like 14 or 15), enter Alex Rivera and alex@example.com, and confirm booking."),
     ("switch_access", "/demo/saas-billing", "Dismiss cookies, open Workspace -> Billing & Plans, enable Auto-Renew, and save changes."),
+    ("voice_control", "/demo/saas-billing", "Dismiss cookies, open Workspace -> Billing & Plans, enable Auto-Renew, and save changes."),
     ("cognitive_dyslexia", "/demo/checkout", "Dismiss the promo popup, enter alex@example.com as the receipt email, and place the order."),
     ("deaf_hard_of_hearing", "/demo/media-hub", "Enter Jordan Lee and jordan@example.com, select a webinar track, and register for the webinar."),
     ("vestibular_motion", "/demo/media-hub", "Enter Jordan Lee and jordan@example.com, select a webinar track, and register for the webinar."),

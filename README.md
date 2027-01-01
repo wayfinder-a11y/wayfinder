@@ -28,7 +28,7 @@ Static linters give scores—they don't show what it *feels* like to be trapped 
    - `gemini-helium` drives blindfolded ARIA keyboard navigation (Screen Reader / Switch Access) or transformed Computer Use pixels (visual, hearing, motion, reflow, and motor personas) with graceful `previous_interaction_id` recovery.
    - `gemini-decision-2` scores 6 typed WCAG 2.2 barrier questions per step (zero output tokens) to stream real-time telemetry into the declarative A2UI inspector.
    - `gemini-4-neon` diagnoses tagged DOM probe findings + empirical Tab traps and injects an idempotent CSS + ARIA/JS patch guarded by a static CSS/JS sanitizer (`patch_safety.py`), post-injection visibility rollback guard, throttled `MutationObserver`, and a capped single-retry **Repair Pass 2**.
-   - `gemini-3.8-flash-tts` streams non-blocking first-person voice narration across 10 persona voices with in-memory caching.
+   - `gemini-3.8-flash-tts` streams non-blocking first-person voice narration with one voice for each persona with in-memory caching.
    - Reloads a clean browser with the patch injected to measure objective **Before → After deterministic DOM deltas** alongside `Before ❌ → After ✅` completion, timeline frame scrubbing, **Before / After Wipe Slider**, and **Take Control**.
 3. **Private Cabinet (`/cabinet`), Business Case (`/impact`), Exports & Chrome Extension v2.0.0:**
    - **Private Cabinet (`/cabinet`, optional — all public routes remain open with zero sign-in):** Firebase Auth (Email/Password + **1-Click Guest Demo**), Cloud Firestore isolated under `users/{uid}/...`, **Cloud KMS AES-256-GCM envelope encryption** (AAD-bound to `uid:resource_id`), saved sites with encrypted auth details, redacted run history, and multi-provider VCS connections (**1-Click GitHub App with per-repo selection & short-lived 1-hour tokens**, **GitLab OAuth 2.0** + self-hosted, and **Bitbucket**).
@@ -38,7 +38,7 @@ Static linters give scores—they don't show what it *feels* like to be trapped 
    - **Business Case & Sources (`/impact`):** Verified 2025–2026 WHO, WebAIM, UsableNet, FTC, EAA, and DOJ data tying each barrier class directly to how Wayfinder detects and fixes it.
 
 ## Verified Quality & Benchmarks
-- **30 live Gemini runs** (`scripts/benchmark_personas.py --repeat 3`, 2027-01-01, commit `4a82882`, all 10 lenses × 3). Gemini was blocked in 21 of 30 runs before the repair, and it completed the task in **30 of 30** after it. No run needed a second repair. The median run took 88 s, without voice.
+- **30 live Gemini runs** (`scripts/benchmark_personas.py --repeat 3`, 2027-01-01, commit `4a82882`, 10 lenses × 3, before the Voice Control lens). Gemini was blocked in 21 of 30 runs before the repair, and it completed the task in **30 of 30** after it. No run needed a second repair. The median run took 88 s, without voice.
 
   | Demo page | Lenses | Runs completed after repair | Problems found per run |
   |---|---|---|---|
@@ -48,15 +48,15 @@ Static linters give scores—they don't show what it *feels* like to be trapped 
   | `/demo/media-hub` | Deaf, motion, 200% zoom | 9 of 9 | 11 → 1 (real captions need a person) |
 
   The list of problems holds at most 8 items of one type, so a page can have more. The repair prompt does not name parts of the demo pages. A separate test page that the prompt does not know went from 20 to 0 problems in 3 of 3 runs.
-- **Playwright + `axe-core` Audit (`scripts/verify_e2e_a11y.py`):** **56 route×theme×viewport matrix cells + 21 interactive checks** (including deep-links, live Quick Scan, all 10 lenses + Deut/Prot/Trit, mobile bottom sheets, `390×844` Auth dialog & Heal & PR blowout checks, `320×568`/`390×844`/`1280×800` exported HTML report checks, and `/demo/media-hub`) — **0 WCAG 2.0/2.1/2.2 A/AA & best-practice violations**, **0 horizontal overflows**, **0 console/page/WS errors**.
-- **Automated Backend Suite (`backend/tests/`):** **147 `pytest` tests passing** covering DOM probe (20 checks + 4 mobile checks), keyboard Tab audit, patch safety & rollback, diff normalization, orchestrator deltas/Repair Pass 2/monotonic progress/Quick Scan, external-URL resilience, origin-scoped Auth & Secret Vault isolation, Cabinet envelope encryption & tenant isolation, GitHub App RS256 JWT + GitLab OAuth 2.0, multi-provider VCS, 4-client WS concurrency & mid-heal cancellation, GitHub PR diagnostics, MV3 extension CSP/parity & `/api/assist/*`, and sensory transforms.
+- **Playwright + `axe-core` Audit (`scripts/verify_e2e_a11y.py`):** **56 route×theme×viewport matrix cells + 21 interactive checks** (including deep-links, live Quick Scan, all 11 lenses + Deut/Prot/Trit, mobile bottom sheets, `390×844` Auth dialog & Heal & PR blowout checks, `320×568`/`390×844`/`1280×800` exported HTML report checks, and `/demo/media-hub`) — **0 WCAG 2.0/2.1/2.2 A/AA & best-practice violations**, **0 horizontal overflows**, **0 console/page/WS errors**.
+- **Automated Backend Suite (`backend/tests/`):** **154 `pytest` tests passing** covering DOM probe (21 checks + 4 mobile checks), keyboard Tab audit, patch safety & rollback, diff normalization, orchestrator deltas/Repair Pass 2/monotonic progress/Quick Scan, external-URL resilience, origin-scoped Auth & Secret Vault isolation, Cabinet envelope encryption & tenant isolation, GitHub App RS256 JWT + GitLab OAuth 2.0, multi-provider VCS, 4-client WS concurrency & mid-heal cancellation, GitHub PR diagnostics, MV3 extension CSP/parity & `/api/assist/*`, and sensory transforms.
 
 ## Runtime Gemini API Architecture
 Wayfinder calls four current 2026 Gemini API models at runtime via the official `google-genai` Python SDK behind provider-agnostic protocols (`AgentEngine`, `BrowserDriver`, `RealtimeSink`):
 - **`gemini-helium`** (Interactions API + `computer_use` / blindfolded ARIA mode, `thinking_level="low"`): Stateful multi-turn persona navigation via `previous_interaction_id` (with automatic stateless retry fallback).
 - **`gemini-decision-2`** (Decisions API): Zero-output-token multimodal classifier evaluating 6 typed WCAG barrier & goal-completion questions in a single fast pass.
 - **`gemini-4-neon`**: Synthesizes surgical live CSS/ARIA/JS patches, sanitized declarative tab patches, and line-accurate unified source-code diffs for GitHub Pull Requests.
-- **`gemini-3.8-flash-tts`**: Non-blocking expressive voice narration with 10 persona-specific voices and prosody cues.
+- **`gemini-3.8-flash-tts`**: Non-blocking expressive voice narration with one voice for each persona and prosody cues.
 
 ## Local Quickstart
 ```bash

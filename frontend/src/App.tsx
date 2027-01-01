@@ -148,6 +148,17 @@ const FALLBACK_PERSONAS: PersonaOption[] = [
     simulation_badge: "1-Button Linear Scan",
   },
   {
+    id: "voice_control",
+    category: "motor",
+    label: "Voice Control",
+    short_label: "Voice Control",
+    description: "You say the words that you see, for example “Click Save changes”. A control with a different hidden name does not react.",
+    who_it_helps: "People who cannot use their hands well, for example with a spinal cord injury, repetitive strain injury, or arthritis.",
+    try_it_prompt: "On Nimbus Billing, say or type “Click Accept”: it works. Then say “Click Workspace”: nothing happens, because the page does not tell your software that it is a button.",
+    wcag_focus: ["2.5.3 Label in Name", "4.1.2 Name, Role, Value"],
+    simulation_badge: "Spoken Commands · Visible Words Only",
+  },
+  {
     id: "cognitive_dyslexia",
     category: "cognitive",
     label: "Cognitive & Dyslexia Load",
@@ -539,6 +550,7 @@ export default function App() {
               overlay={session.overlay}
               caption={session.caption}
               previewSlipMessage={session.previewSlipMessage}
+              voiceResult={session.voiceResult}
               isSpeaking={session.isSpeaking}
               takeControl={session.takeControl}
               beforeWipeSrc={session.beforeWipeSrc}

@@ -13,6 +13,7 @@ class PersonaId(str, Enum):
     DEAF_HARD_OF_HEARING = "deaf_hard_of_hearing"
     MOTOR_TREMOR = "motor_tremor"
     SWITCH_ACCESS = "switch_access"
+    VOICE_CONTROL = "voice_control"
     COGNITIVE_DYSLEXIA = "cognitive_dyslexia"
     VESTIBULAR_MOTION = "vestibular_motion"
     MAGNIFIER_REFLOW = "magnifier_reflow"
@@ -140,7 +141,7 @@ class DecisionMetrics(BaseModel):
 
 
 class AgentAction(BaseModel):
-    kind: Literal["computer_use", "keyboard", "complete", "blocked"]
+    kind: Literal["computer_use", "keyboard", "voice", "complete", "blocked"]
     name: str
     arguments: dict[str, Any] = Field(default_factory=dict)
     call_id: str | None = None

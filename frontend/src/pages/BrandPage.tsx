@@ -22,11 +22,11 @@ const SWATCHES = [
 const SHARE_BLURBS = [
   {
     title: "Launch Post (X / LinkedIn)",
-    text: "My entry for Build the future with the Gemini API: Wayfinder — a live accessibility simulator and DOM auto-healer. Experience any site through 10 real disability lenses (Screen Reader, Low Vision, Deuteranopia/Protanopia/Tritanopia, Tunnel Vision, 200% Reflow, Deaf/HoH, Motor Tremor, Switch Access, Dyslexia, Motion Sensitivity), run a 0-AI Quick WCAG 2.2 Scan, watch Gemini Decision 2 score barriers and Gemini 4 Neon heal the live DOM, and open a verified GitHub PR. Try it live: https://wayfinder.cloud.run/",
+    text: "My entry for Build the future with the Gemini API: Wayfinder — a live accessibility simulator and DOM auto-healer. Experience any site through 11 real disability lenses (Screen Reader, Low Vision, Deuteranopia/Protanopia/Tritanopia, Tunnel Vision, 200% Reflow, Deaf/HoH, Motor Tremor, Switch Access, Dyslexia, Motion Sensitivity), run a 0-AI Quick WCAG 2.2 Scan, watch Gemini Decision 2 score barriers and Gemini 4 Neon heal the live DOM, and open a verified GitHub PR. Try it live: https://wayfinder.cloud.run/",
   },
   {
     title: "One-Line Pitch (137 chars)",
-    text: "Experience any website through 10 disability lenses, score barriers with Gemini, heal the live DOM safely, and open a verified GitHub PR.",
+    text: "Experience any website through 11 disability lenses, score barriers with Gemini, heal the live DOM safely, and open a verified GitHub PR.",
   },
 ];
 

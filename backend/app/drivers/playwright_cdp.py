@@ -17,6 +17,7 @@ from app.models import DOMProbeFacts, DOMProbeIssue, DeviceProfile, KeyboardAudi
 from app.patch_safety import validate_patch_safety
 from app.personas import apply_motor_tremor
 from app.protocols.browser import FrameCallback
+from app.voice_control import VoiceControl, command_feedback
 
 logger = logging.getLogger(__name__)
 
@@ -354,6 +355,16 @@ DOM_PROBE_SCRIPT = r"""
         addIssue(el, "unlabeled_control", `Input ${selectorFor(el)} relies on placeholder only with no programmatic <label> (WCAG 3.3.2 / 4.1.2).`);
       } else if ((tag === "button" || hasClick) && (!name || symbolOnly)) {
         addIssue(el, "unlabeled_control", `Interactive control ${selectorFor(el)} has missing or icon-only accessible name "${name}" (WCAG 4.1.2).`);
+      }
+    }
+
+    // 2b. Visible words that are not in the accessible name (WCAG 2.5.3): voice control cannot find the control
+    if (el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby")) {
+      const words = (s) => (s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      const shown = words(tag === "input" || tag === "select" || tag === "textarea" ? el.labels?.[0]?.innerText : el.innerText);
+      const isControl = isNativeInteractive || /^(button|link|checkbox|radio|switch|menuitem|tab|option)$/.test(role);
+      if (isControl && shown.length > 1 && shown.length <= 60 && !words(accessibleName(el)).includes(shown)) {
+        addIssue(el, "label_in_name", `Control ${selectorFor(el)} shows "${shown}" but its accessible name is "${accessibleName(el)}", so the voice command "click ${shown}" does not work (WCAG 2.5.3).`);
       }
     }
 
@@ -961,6 +972,7 @@ class PlaywrightCDPSession:
         self._last_js_patch: str = ""
         self._patch_enabled: bool = False
         self._current_url: str = ""
+        self._voice = VoiceControl(page, lambda text: self.execute_keyboard("type_text", text))
 
     async def _connect_cdp(self) -> CDPSession:
         if self._cdp is None:
@@ -1571,6 +1583,14 @@ class PlaywrightCDPSession:
         await asyncio.sleep(0.18)
         return f"Pressed {key}."
 
+    async def execute_voice(self, heard: str) -> tuple[str, Rect | None, bool]:
+        try:
+            result = await asyncio.wait_for(self._voice.run(heard), 12)
+        except TimeoutError:
+            return "Nothing happened: the page did not react.", None, False
+        await asyncio.sleep(0.2)
+        return result
+
     async def forward_user_input(self, payload: dict[str, Any]) -> dict[str, Any] | None:
         """Forward live interactive user keyboard/click events ('Feel It Yourself' & 'Take Control' modes)."""
         kind = payload.get("kind")
@@ -1638,6 +1658,9 @@ class PlaywrightCDPSession:
                 if len(key) == 1:
                     await self._page.keyboard.type(key)
             await asyncio.sleep(0.08)
+        elif kind == "voice":
+            heard = str(payload.get("text", ""))[:200].strip()
+            return command_feedback(await self.execute_voice(heard)) if heard else None
         elif kind == "wheel":
             dy = int(payload.get("deltaY", 0))
             await self._page.mouse.wheel(0, dy)

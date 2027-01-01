@@ -13,6 +13,7 @@ import type {
   RunSummary,
   StudioMode,
 } from "../types";
+import type { VoiceResult } from "../components/VoiceDock";
 
 function makeSessionId(): string {
   return `wf-${Math.random().toString(36).slice(2, 10)}`;
@@ -48,6 +49,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const [models, setModels] = useState<ModelActivityState>(INITIAL_MODELS);
   const [previewIssuesCount, setPreviewIssuesCount] = useState<number | null>(null);
   const [previewSlipMessage, setPreviewSlipMessage] = useState<string | null>(null);
+  const [voiceResult, setVoiceResult] = useState<VoiceResult | null>(null);
   const [goalSuggestion, setGoalSuggestion] = useState<string | null>(null);
   const [stepFrames, setStepFrames] = useState<Record<string, string>>({});
   const [stepOverlays, setStepOverlays] = useState<Record<string, OverlayTelemetry>>({});
@@ -231,6 +233,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setTakeControl(true);
             setErrorMessage(null);
             setPreviewSlipMessage(null);
+            setVoiceResult(null);
             setGoalSuggestion(null);
             setProgress(null);
             setPreviewIssuesCount(typeof msg.issues_count === "number" ? msg.issues_count : null);
@@ -249,6 +252,9 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setPreviewSlipMessage(msg.message || null);
             if (msg.message) onAnnounce(msg.message, true);
             break;
+          case "voice_result":
+            setVoiceResult({ message: String(msg.message || ""), worked: Boolean(msg.worked) });
+            break;
           case "progress_update":
             setProgress({
               stage: String(msg.stage || "experience"),
@@ -264,6 +270,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setStudioMode("audit");
             setErrorMessage(null);
             setPreviewSlipMessage(null);
+            setVoiceResult(null);
             setGoalSuggestion(null);
             setProgress({ stage: "experience", substep: "Starting live audit…", percent: 2, elapsed_ms: 0 });
             setStepFrames({});
@@ -565,6 +572,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     models,
     previewIssuesCount,
     previewSlipMessage,
+    voiceResult,
     goalSuggestion,
     progress,
     stepFrames,
