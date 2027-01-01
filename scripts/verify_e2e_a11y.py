@@ -155,7 +155,85 @@ async def main() -> int:
                         total_errors += len(console_errs) + len(page_errs) + (1 if ws_unexpected else 0)
 
                     await ctx.close()
+
+            # --- v2 Interactive E2E & axe-core Flow Audits (Zero AI cost) ---
+            interactive_checks: list[str] = []
+            for theme in THEMES:
+                ctx = await browser.new_context(viewport={"width": 1280, "height": 720}, color_scheme=theme)
+                page = await ctx.new_page()
+                errs: list[str] = []
+                page.on("pageerror", lambda e: errs.append(str(e)))
+                page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+
+                # 1. Showcase deep-link -> /studio
+                await page.goto(f"{BASE}/", wait_until="networkidle")
+                deep_link = page.locator('a[href*="/studio?"]').first
+                assert await deep_link.count() > 0, "Missing Showcase deep-link to /studio?..."
+                await deep_link.click()
+                await page.wait_for_url("**/studio**", timeout=8000)
+                await page.wait_for_function(
+                    "() => { const img = document.querySelector('img[src^=\"data:image/jpeg\"]'); return img && img.complete && img.naturalWidth > 0; }",
+                    timeout=10000,
+                )
+                interactive_checks.append(f"deeplink@{theme}")
+
+                # 2. Switch to Pulse Media (/demo/media-hub) preset & run Quick WCAG 2.2 Scan
+                pulse_btn = page.get_by_role("button", name="Pulse Media")
+                assert await pulse_btn.count() == 1, "Missing Pulse Media preset chip"
+                await pulse_btn.click()
+                await page.wait_for_timeout(800)
+                qs_btn = page.get_by_role("button", name="Quick Scan").first
+                await qs_btn.click()
+                await page.wait_for_selector("text=deterministic WCAG 2.2 flags", timeout=12000)
+                card_txt = await page.locator("aside.inspector-column").inner_text()
+                assert "Level A:" in card_txt and "Level AA:" in card_txt and "Level AAA:" in card_txt, card_txt[:200]
+                await page.add_script_tag(content=axe_source)
+                qs_viol = await page.evaluate("""async () => {
+                    const res = await axe.run(document, {
+                        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
+                    });
+                    return res.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, target: v.nodes[0]?.target }));
+                }""")
+                if qs_viol:
+                    total_violations += len(qs_viol)
+                    print(f"ISSUE quick_scan@{theme}: {qs_viol}")
+                interactive_checks.append(f"quick_scan_media_hub@{theme} (viol={len(qs_viol)})")
+
+                # 3. Cycle all 10 Empathy Picker disability lenses + Color Vision sub-modes
+                lens_btns = page.locator("div.empathy-ribbon button.persona-pill[role='radio']")
+                count = await lens_btns.count()
+                assert count == 10, f"Expected 10 disability lens radio buttons, found {count}"
+                for i in range(count):
+                    await lens_btns.nth(i).click()
+                    await page.wait_for_timeout(60)
+                # Verify Deuteranopia / Protanopia / Tritanopia toggle on color_blind
+                cb_btn = page.get_by_role("radio", name="Color Blind")
+                await cb_btn.click()
+                for sub in ("Deut", "Prot", "Trit"):
+                    await page.get_by_role("button", name=sub, exact=True).click()
+                    await page.wait_for_timeout(40)
+                ovf = await page.evaluate("() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth)")
+                if ovf > 2:
+                    total_overflows += 1
+                    print(f"ISSUE lens_cycle@{theme}: overflow={ovf}px")
+                if errs:
+                    total_errors += len(errs)
+                    print(f"ISSUE interactive@{theme}: errs={errs}")
+                interactive_checks.append(f"lenses_{count}@{theme}")
+                await ctx.close()
+
+            # 4. Direct /demo/media-hub check
+            ctx_m = await browser.new_context(viewport={"width": 1280, "height": 800})
+            pm = await ctx_m.new_page()
+            resp_m = await pm.goto(f"{BASE}/demo/media-hub", wait_until="domcontentloaded")
+            assert resp_m and resp_m.status == 200
+            assert "Pulse Media" in (await pm.title())
+            interactive_checks.append("demo_media_hub_200")
+            await ctx_m.close()
+
             await browser.close()
+
+        print(f"INTERACTIVE E2E CHECKS ({len(interactive_checks)}): {', '.join(interactive_checks)}")
 
         unique_rules: dict[str, dict] = {}
         for r in report:
