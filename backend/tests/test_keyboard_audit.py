@@ -90,3 +90,28 @@ async def test_keyboard_audit_clean_on_accessible_page():
     assert audit.invisible_focus_selectors == [], audit
     assert audit.skipped_clickable_selectors == [], audit
     assert "#b1" in audit.tab_order_selectors and "#b2" in audit.tab_order_selectors, audit
+
+
+@pytest.mark.asyncio
+async def test_keyboard_audit_recognizes_border_color_focus_ring():
+    html = """<!doctype html><html lang="en"><head><title>Border Focus</title><style>
+      button { border: 2px solid #cbd5e1; background: #ffffff; padding: 10px 16px; outline: none; }
+      #border-focus:focus { outline: none; border-color: #2563eb; }
+      #no-focus:focus { outline: none; }
+    </style></head><body><main>
+      <h1>Focus Styles</h1>
+      <button id="border-focus" type="button">Border Ring</button>
+      <button id="no-focus" type="button">No Ring</button>
+    </main></body></html>"""
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        ctx = await browser.new_context(viewport={"width": 1280, "height": 800})
+        page = await ctx.new_page()
+        await page.set_content(html)
+        sess = PlaywrightCDPSession(ctx, page)
+        audit = await sess.audit_keyboard_navigation(max_tabs=4)
+        await ctx.close()
+        await browser.close()
+
+    assert "#border-focus" not in audit.invisible_focus_selectors, audit
+    assert "#no-focus" in audit.invisible_focus_selectors, audit

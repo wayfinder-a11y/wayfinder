@@ -426,18 +426,19 @@ DOM_PROBE_SCRIPT = r"""
     );
   }
 
-  // 17. Hover-only reveal CSS rules missing :focus / :focus-within (WCAG 1.4.13 / 2.1.1)
+  // 17. Hover-only reveal CSS rules missing :focus / :focus-within (recurses into @media/@supports/@layer) (WCAG 1.4.13 / 2.1.1)
   const hoverSelectors = [];
   const focusSelectors = [];
-  for (const sheet of Array.from(document.styleSheets).slice(0, 12)) {
-    let rules;
-    try {
-      rules = sheet.cssRules;
-    } catch {
-      continue;
-    }
-    if (!rules) continue;
-    for (const rule of Array.from(rules).slice(0, 200)) {
+  let visitedRulesCount = 0;
+  function visitRules(ruleList, depth) {
+    if (!ruleList || depth > 3 || visitedRulesCount >= 300) return;
+    for (const rule of Array.from(ruleList)) {
+      if (visitedRulesCount >= 300) break;
+      visitedRulesCount++;
+      if (rule.cssRules && rule.cssRules.length > 0 && !rule.selectorText) {
+        visitRules(rule.cssRules, depth + 1);
+        continue;
+      }
       if (!rule.selectorText || !rule.style) continue;
       const sel = rule.selectorText;
       const reveals =
@@ -451,6 +452,15 @@ DOM_PROBE_SCRIPT = r"""
         hoverSelectors.push(sel);
       }
     }
+  }
+  for (const sheet of Array.from(document.styleSheets).slice(0, 12)) {
+    let rules;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue;
+    }
+    visitRules(rules, 0);
   }
   for (const hsel of hoverSelectors.slice(0, 8)) {
     const base = hsel.split(":hover")[0].trim();
@@ -508,6 +518,23 @@ DOM_PROBE_SCRIPT = r"""
           addIssue(host, "unlabeled_control", `Interactive <${tag}> inside shadow DOM of ${selectorFor(host)} lacks an accessible name (WCAG 4.1.2).`);
         }
       }
+    }
+  }
+
+  // 20. Focusable elements trapped inside aria-hidden="true" containers (WCAG 4.1.2 / 2.4.3)
+  for (const container of Array.from(document.querySelectorAll("[aria-hidden='true']")).slice(0, 40)) {
+    for (const el of Array.from(container.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")).slice(0, 20)) {
+      if (el.disabled) continue;
+      if (el.tabIndex < 0) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      const st = getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden") continue;
+      addIssue(
+        el,
+        "aria_hidden_focusable",
+        `Focusable <${el.tagName.toLowerCase()}> (${selectorFor(el)}) is nested inside an aria-hidden="true" container (WCAG 4.1.2 / 2.4.3).`,
+      );
     }
   }
 
@@ -885,11 +912,21 @@ class PlaywrightCDPSession:
                 const tag = el.tagName.toLowerCase();
                 const isNative = ["a", "button", "input", "select", "textarea"].includes(tag);
                 const hasPointer = el.hasAttribute("onclick") || typeof el.onclick === "function" || st.cursor === "pointer";
-                out.push({ selector: sel, isCustomClickable: !isNative && hasPointer, tag });
+                out.push({
+                  selector: sel,
+                  isCustomClickable: !isNative && hasPointer,
+                  tag,
+                  borderColor: st.borderColor,
+                  backgroundColor: st.backgroundColor,
+                });
               }
               return out;
             }"""
         )
+        baseline_colors: dict[str, tuple[str, str]] = {
+            c["selector"]: (str(c.get("borderColor", "")), str(c.get("backgroundColor", "")))
+            for c in candidates
+        }
 
         # Start from document body cleanly
         await self._page.evaluate("() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); window.scrollTo(0, 0); }")
@@ -908,14 +945,20 @@ class PlaywrightCDPSession:
                 """() => {
                   const el = document.activeElement;
                   if (!el || el === document.body || el === document.documentElement) {
-                    return { isBody: true, selector: "body", visibleFocus: true };
+                    return { isBody: true, selector: "body", visibleFocus: true, borderColor: "", backgroundColor: "" };
                   }
                   if (!el.getAttribute("data-wf-id")) el.setAttribute("data-wf-id", `wf-kb-a-${Math.random().toString(36).slice(2,7)}`);
                   const sel = el.id ? `#${CSS.escape(el.id)}` : `[data-wf-id="${el.getAttribute("data-wf-id")}"]`;
                   const st = getComputedStyle(el);
                   const hasOutline = st.outlineStyle !== "none" && parseFloat(st.outlineWidth || "0") > 0;
                   const hasShadow = st.boxShadow && st.boxShadow !== "none";
-                  return { isBody: false, selector: sel, visibleFocus: Boolean(hasOutline || hasShadow) };
+                  return {
+                    isBody: false,
+                    selector: sel,
+                    visibleFocus: Boolean(hasOutline || hasShadow),
+                    borderColor: st.borderColor,
+                    backgroundColor: st.backgroundColor,
+                  };
                 }"""
             )
             sel = str(info.get("selector", "body"))
@@ -925,7 +968,13 @@ class PlaywrightCDPSession:
                 consecutive_same = 0
             visited.append(sel)
 
-            if not info.get("isBody") and not info.get("visibleFocus") and sel not in seen_invisible:
+            visible_focus = bool(info.get("visibleFocus"))
+            if not visible_focus and sel in baseline_colors:
+                orig_border, orig_bg = baseline_colors[sel]
+                if str(info.get("borderColor", "")) != orig_border or str(info.get("backgroundColor", "")) != orig_bg:
+                    visible_focus = True
+
+            if not info.get("isBody") and not visible_focus and sel not in seen_invisible:
                 seen_invisible.add(sel)
                 invisible_focus.append(sel)
 

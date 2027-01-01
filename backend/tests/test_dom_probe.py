@@ -225,3 +225,33 @@ async def test_dom_probe_honors_aria_level_for_heading_hierarchy():
     heading_issues = [i for i in probe["issues"] if i["kind"] == "heading_hierarchy"]
     assert heading_issues == [], heading_issues
 
+
+@pytest.mark.asyncio
+async def test_dom_probe_nested_media_hover_and_aria_hidden_focusable():
+    html = """<!doctype html><html lang="en"><head><title>Pass A</title><style>
+      .tip .body { display: none; }
+      @media (hover: hover) {
+        .tip:hover .body { display: block; }
+      }
+      button { min-width: 44px; min-height: 44px; }
+    </style></head><body><main>
+      <h1>Nested Probe</h1>
+      <div class="tip"><span>Info</span><div class="body">Details</div></div>
+      <div aria-hidden="true">
+        <button id="bad-hidden-btn" type="button">Trapped</button>
+        <button id="ok-hidden-btn" type="button" tabindex="-1">Ignored</button>
+      </div>
+    </main></body></html>"""
+    async with async_playwright() as p:
+        b = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await b.new_page(viewport={"width": 1280, "height": 800})
+        await page.set_content(html)
+        probe = await page.evaluate(DOM_PROBE_SCRIPT)
+        await b.close()
+
+    issues = probe["issues"]
+    assert any(i["kind"] == "hover_only_content" and ".tip:hover" in i["detail"] for i in issues), issues
+    hidden_issues = [i for i in issues if i["kind"] == "aria_hidden_focusable"]
+    assert any("#bad-hidden-btn" in i["selector"] for i in hidden_issues), hidden_issues
+    assert not any("#ok-hidden-btn" in i["selector"] for i in hidden_issues), hidden_issues
+

@@ -20,6 +20,7 @@ WCAG_KIND_META: dict[str, tuple[str, str, str]] = {
     "missing_lang_or_title": ("3.1.1 Language / 2.4.2 Title", "A", "serious"),
     "duplicate_id": ("4.1.2 Name, Role, Value", "A", "serious"),
     "broken_aria_ref": ("1.3.1 Info and Relationships", "A", "serious"),
+    "aria_hidden_focusable": ("4.1.2 / 2.4.3 Aria-Hidden Focusable", "A", "serious"),
     "heading_hierarchy": ("1.3.1 Info and Relationships", "A", "moderate"),
     "missing_landmark": ("1.3.1 / 2.4.1 Bypass Blocks", "A", "moderate"),
     "color_only_indicator": ("1.4.1 Use of Color", "A", "serious"),
