@@ -392,6 +392,21 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     [sendWS],
   );
 
+  const quickScan = useCallback(
+    (targetUrl: string, persona: PersonaId, severity: number) => {
+      setErrorMessage(null);
+      sendWS({
+        type: "quick_scan",
+        payload: {
+          target_url: targetUrl,
+          persona,
+          severity,
+        },
+      });
+    },
+    [sendWS],
+  );
+
   const previewUrl = useCallback(
     (targetUrl: string, persona: PersonaId, severity: number, colorMode: "deuteranopia" | "protanopia" | "tritanopia" = "deuteranopia") => {
       setPreviewSlipMessage(null);
@@ -506,6 +521,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     toggleMute,
     replayStepAudio,
     updateLens,
+    quickScan,
     previewUrl,
     startRun,
     stopRun,

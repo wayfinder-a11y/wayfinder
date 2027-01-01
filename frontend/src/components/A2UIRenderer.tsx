@@ -28,6 +28,7 @@ interface A2UIRendererProps {
   onExportHtml?: () => void;
   onCopyMarkdown?: () => Promise<void>;
   onStartAudit: () => void;
+  onQuickScan?: () => void;
   onAction: (actionName: string, context?: Record<string, unknown>) => void;
   onOpenPRDialog: () => void;
   onReplayAudio: (stepId: string) => void;
@@ -46,6 +47,7 @@ export function A2UIRenderer({
   onExportHtml,
   onCopyMarkdown,
   onStartAudit,
+  onQuickScan,
   onAction,
   onOpenPRDialog,
   onReplayAudio,
@@ -62,8 +64,8 @@ export function A2UIRenderer({
 
   const filtered = components.filter((c) => {
     if (typeof window !== "undefined" && window.innerWidth >= 768) return true;
-    if (mobileTab === "feed") return c.component === "PersonaMonologueCard" || c.component === "VerificationProofCard";
-    if (mobileTab === "barriers") return c.component === "BarrierDiagnosisCard";
+    if (mobileTab === "feed") return c.component === "PersonaMonologueCard" || c.component === "VerificationProofCard" || c.component === "QuickScanSummaryCard";
+    if (mobileTab === "barriers") return c.component === "BarrierDiagnosisCard" || c.component === "QuickScanSummaryCard";
     return c.component === "PatchDiffCard" || c.component === "CodePRCard" || c.component === "VerificationProofCard";
   });
 
@@ -73,7 +75,21 @@ export function A2UIRenderer({
     <aside className="inspector-column" aria-label="A2UI Agent Inspector">
       <div className="inspector-header">
         <h2>{components.length === 0 ? "Empathy Guide" : "Agent Inspector"}</h2>
-        <span className="a2ui-badge">{components.length === 0 ? "FEEL LAB" : "A2UI CATALOG"}</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          {onQuickScan && (
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={isRunning}
+              onClick={onQuickScan}
+              title="Run instant deterministic WCAG 2.2 A/AA/AAA probe (0 AI tokens)"
+              style={{ minHeight: 28, padding: "2px 9px", fontSize: 11.5 }}
+            >
+              Quick Scan
+            </button>
+          )}
+          <span className="a2ui-badge">{components.length === 0 ? "FEEL LAB" : "A2UI CATALOG"}</span>
+        </div>
       </div>
 
       {components.length > 0 && (
@@ -143,15 +159,27 @@ export function A2UIRenderer({
                 ))}
               </div>
 
-              <button
-                type="button"
-                className="btn-secondary empathy-run-btn"
-                disabled={isRunning}
-                onClick={onStartAudit}
-              >
-                <Play size={14} aria-hidden="true" />
-                <span>Run Audit with {selectedPersona.short_label}</span>
-              </button>
+              <div className="card-actions" style={{ marginTop: 6 }}>
+                <button
+                  type="button"
+                  className="btn-secondary empathy-run-btn"
+                  disabled={isRunning}
+                  onClick={onStartAudit}
+                >
+                  <Play size={14} aria-hidden="true" />
+                  <span>Run Audit with {selectedPersona.short_label}</span>
+                </button>
+                {onQuickScan && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={isRunning}
+                    onClick={onQuickScan}
+                  >
+                    <span>Quick WCAG 2.2 Scan (0 AI)</span>
+                  </button>
+                )}
+              </div>
             </article>
           ) : (
             <div className="a2ui-card">
@@ -162,6 +190,54 @@ export function A2UIRenderer({
         ) : (
           filtered.map((item) => {
             const p = item.props;
+
+            if (item.component === "QuickScanSummaryCard") {
+              const byLevel = (p.byLevel as Record<string, number>) || { A: 0, AA: 0, AAA: 0 };
+              const total = Number(p.totalIssues || 0);
+              return (
+                <article key={item.id} className={`a2ui-card ${total === 0 ? "proof-pass" : ""}`}>
+                  <div className="card-top-row">
+                    <span className={`status-chip ${total === 0 ? "success" : "cobalt"}`}>
+                      {total === 0 ? "WCAG 2.2 CLEAN" : "QUICK SCAN · 0 AI TOKENS"}
+                    </span>
+                    <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                      {String(p.durationMs ?? 0)}ms
+                    </span>
+                  </div>
+                  <h3 className="card-title">
+                    {total === 0 ? "No deterministic barriers found" : `${total} deterministic WCAG 2.2 flags`}
+                  </h3>
+                  <div className="decision-row" aria-label="Issues by WCAG conformance level">
+                    <span className={`status-chip ${(byLevel.A ?? 0) > 0 ? "danger" : "success"}`}>
+                      Level A: {byLevel.A ?? 0}
+                    </span>
+                    <span className={`status-chip ${(byLevel.AA ?? 0) > 0 ? "amber" : "success"}`}>
+                      Level AA: {byLevel.AA ?? 0}
+                    </span>
+                    <span className={`status-chip ${(byLevel.AAA ?? 0) > 0 ? "cobalt" : "success"}`}>
+                      Level AAA: {byLevel.AAA ?? 0}
+                    </span>
+                  </div>
+                  <p className="card-body" style={{ fontSize: 12 }}>
+                    Tab audit: <strong>{String(p.tabStopsVisited ?? 0)}</strong> stops
+                    {p.focusTrapDetected ? " · Focus trap detected!" : " · no loop trap"}
+                    {Number(p.invisibleFocusCount || 0) > 0 ? ` · ${String(p.invisibleFocusCount)} hidden focus rings` : ""}
+                    {Number(p.skippedClickablesCount || 0) > 0 ? ` · ${String(p.skippedClickablesCount)} skipped controls` : ""}
+                  </p>
+                  <div className="card-actions">
+                    <button type="button" className="btn-emerald" disabled={isRunning} onClick={onStartAudit}>
+                      <Play size={13} aria-hidden="true" />
+                      <span>AI Audit &amp; Auto-Heal</span>
+                    </button>
+                    {onQuickScan && (
+                      <button type="button" className="btn-secondary" disabled={isRunning} onClick={onQuickScan}>
+                        <span>Re-scan</span>
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            }
 
             if (item.component === "VerificationProofCard") {
               const healed = p.afterStatus === "completed";

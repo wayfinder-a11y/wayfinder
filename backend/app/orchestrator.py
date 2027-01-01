@@ -7,7 +7,7 @@ import time
 import uuid
 from typing import Any
 
-from app.a2ui import compile_inspector_surface
+from app.a2ui import compile_inspector_surface, compile_quick_scan_surface
 from app.config import settings
 from app.models import (
     A2UIUserAction,
@@ -305,6 +305,100 @@ class WayfinderSessionController:
                 ).model_dump(),
             }
         )
+
+    async def quick_scan(self, payload: PreviewRequestPayload) -> None:
+        """Run a fast zero-AI deterministic WCAG 2.2 scan (DOM + Tab order + motion + reflow) and emit A2UI cards."""
+        if self._run_task and not self._run_task.done():
+            await self._sink.send_json(
+                {"type": "error", "code": "run_active", "message": "Stop the active AI audit before running Quick Scan."}
+            )
+            return
+        try:
+            from app.drivers.playwright_cdp import validate_and_resolve_url
+
+            resolved_url = validate_and_resolve_url(payload.target_url)
+        except ValueError as exc:
+            await self._sink.send_json({"type": "error", "code": "invalid_url", "message": str(exc)})
+            return
+
+        t0 = time.perf_counter()
+        self._touch_activity()
+        try:
+            browser = await self._ensure_browser()
+            current_url = getattr(browser, "_current_url", "")
+            if current_url != resolved_url:
+                await browser.navigate(payload.target_url)
+            probe = await browser.probe_dom()
+            if probe.is_bot_challenge:
+                await self._sink.send_json(
+                    {
+                        "type": "error",
+                        "code": "bot_challenge",
+                        "message": probe.bot_challenge_reason or "Target page presents an anti-bot or CAPTCHA challenge.",
+                    }
+                )
+                return
+
+            try:
+                probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=12)
+            except Exception:
+                pass
+
+            existing_keys = {(i.selector, i.kind) for i in probe.issues}
+            if hasattr(browser, "audit_reduced_motion"):
+                try:
+                    for idx, off in enumerate((await browser.audit_reduced_motion())[:6]):
+                        sel = str(off.get("selector", "body"))
+                        if (sel, "uncontrolled_motion") not in existing_keys:
+                            existing_keys.add((sel, "uncontrolled_motion"))
+                            probe.issues.append(
+                                DOMProbeIssue(
+                                    wf_id=f"qs-rm-{idx + 1}",
+                                    selector=sel,
+                                    tag="div",
+                                    kind="uncontrolled_motion",
+                                    detail=str(off.get("detail", "Ignores prefers-reduced-motion")),
+                                )
+                            )
+                except Exception:
+                    pass
+            if hasattr(browser, "audit_reflow_overflow"):
+                try:
+                    for idx, off in enumerate((await browser.audit_reflow_overflow(narrow_width=640))[:6]):
+                        sel = str(off.get("selector", "html"))
+                        if (sel, "reflow_or_zoom_lock") not in existing_keys:
+                            existing_keys.add((sel, "reflow_or_zoom_lock"))
+                            probe.issues.append(
+                                DOMProbeIssue(
+                                    wf_id=f"qs-rf-{idx + 1}",
+                                    selector=sel,
+                                    tag="html" if sel == "html" else "div",
+                                    kind="reflow_or_zoom_lock",
+                                    detail=str(off.get("detail", "Horizontal overflow at 200% zoom")),
+                                )
+                            )
+                except Exception:
+                    pass
+
+            duration_ms = int((time.perf_counter() - t0) * 1000)
+            surface = compile_quick_scan_surface(probe=probe, url=payload.target_url, duration_ms=duration_ms)
+            await self._sink.send_surface(surface)
+            summary_props = surface.components[0].props if surface.components else {}
+            await self._sink.send_json(
+                {
+                    "type": "quick_scan_complete",
+                    "target_url": payload.target_url,
+                    "duration_ms": duration_ms,
+                    "issues_count": summary_props.get("totalIssues", len(probe.issues)),
+                    "by_level": summary_props.get("byLevel", {"A": 0, "AA": 0, "AAA": 0}),
+                    "focus_trap_detected": summary_props.get("focusTrapDetected", False),
+                }
+            )
+            self._touch_activity()
+        except ValueError as exc:
+            await self._sink.send_json({"type": "error", "code": "scan_failed", "message": str(exc)})
+        except Exception as exc:
+            await self._sink.send_json({"type": "error", "code": "scan_failed", "message": f"Quick WCAG scan failed: {exc}"})
 
     async def start_run(self, payload: StartRunPayload) -> None:
         await self.stop_run()

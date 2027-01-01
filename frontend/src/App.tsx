@@ -466,6 +466,7 @@ export default function App() {
                 await navigator.clipboard.writeText(buildMarkdownReport(reportPayload));
               }}
               onStartAudit={handleStart}
+              onQuickScan={() => session.quickScan(targetUrl, persona, severity)}
               onAction={session.sendA2UIAction}
               onOpenPRDialog={() => setPrDialogOpen(true)}
               onReplayAudio={session.replayStepAudio}

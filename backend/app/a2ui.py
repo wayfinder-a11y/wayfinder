@@ -3,11 +3,122 @@ from __future__ import annotations
 from app.models import (
     A2UIComponent,
     A2UISurfaceUpdate,
+    DOMProbeFacts,
     PatchProposal,
     PhaseId,
     RunSummary,
     StepRecord,
 )
+
+# Deterministic WCAG 2.2 metadata mapping: kind -> (criterion label, conformance level, severity)
+WCAG_KIND_META: dict[str, tuple[str, str, str]] = {
+    "focus_trap": ("2.1.2 No Keyboard Trap", "A", "critical"),
+    "non_semantic_clickable": ("2.1.1 Keyboard", "A", "critical"),
+    "unlabeled_control": ("4.1.2 Name, Role, Value", "A", "critical"),
+    "missing_alt": ("1.1.1 Non-text Content", "A", "serious"),
+    "uncaptioned_media": ("1.2.2 Captions (Prerecorded)", "A", "critical"),
+    "missing_lang_or_title": ("3.1.1 Language / 2.4.2 Title", "A", "serious"),
+    "duplicate_id": ("4.1.2 Name, Role, Value", "A", "serious"),
+    "broken_aria_ref": ("1.3.1 Info and Relationships", "A", "serious"),
+    "heading_hierarchy": ("1.3.1 Info and Relationships", "A", "moderate"),
+    "missing_landmark": ("1.3.1 / 2.4.1 Bypass Blocks", "A", "moderate"),
+    "color_only_indicator": ("1.4.1 Use of Color", "A", "serious"),
+    "low_contrast": ("1.4.3 Contrast (Minimum)", "AA", "serious"),
+    "tiny_target": ("2.5.8 Target Size (Minimum)", "AA", "serious"),
+    "focus_outline_hidden": ("2.4.7 Focus Visible", "AA", "critical"),
+    "reflow_or_zoom_lock": ("1.4.10 Reflow / 1.4.4 Resize", "AA", "serious"),
+    "hover_only_content": ("1.4.13 Content on Hover/Focus", "AA", "serious"),
+    "uncontrolled_motion": ("2.3.3 Animation from Interactions", "AAA", "serious"),
+}
+
+
+def compile_quick_scan_surface(
+    *,
+    probe: DOMProbeFacts,
+    url: str,
+    duration_ms: int,
+) -> A2UISurfaceUpdate:
+    """Compile a zero-AI deterministic WCAG 2.2 A/AA/AAA scan into A2UI inspector cards."""
+    severity_rank = {"critical": 0, "serious": 1, "moderate": 2}
+    by_level: dict[str, int] = {"A": 0, "AA": 0, "AAA": 0}
+    enriched: list[tuple[int, str, str, str, dict[str, object]]] = []
+
+    for idx, issue in enumerate(probe.issues):
+        criterion, level, sev = WCAG_KIND_META.get(
+            issue.kind, ("WCAG 2.2 Review", "AA", "moderate")
+        )
+        by_level[level] = by_level.get(level, 0) + 1
+        enriched.append(
+            (
+                severity_rank.get(sev, 2),
+                level,
+                issue.kind,
+                issue.selector,
+                {
+                    "barrierId": f"qs-{idx + 1}",
+                    "title": issue.kind.replace("_", " ").title(),
+                    "wcagCriterion": f"{criterion} (Level {level})",
+                    "wcagLevel": level,
+                    "severity": sev,
+                    "selector": issue.selector,
+                    "explanation": issue.detail,
+                    "fixLabel": "AI Heal Ready",
+                },
+            )
+        )
+
+    ka = probe.keyboard_audit
+    if ka and ka.focus_trap_detected:
+        by_level["A"] += 1
+        enriched.append(
+            (
+                0,
+                "A",
+                "focus_trap",
+                (ka.trap_selectors[0] if ka.trap_selectors else "document"),
+                {
+                    "barrierId": "qs-kb-trap",
+                    "title": "Active Keyboard Focus Trap",
+                    "wcagCriterion": "2.1.2 No Keyboard Trap (Level A)",
+                    "wcagLevel": "A",
+                    "severity": "critical",
+                    "selector": ", ".join(ka.trap_selectors[:3]) or "document",
+                    "explanation": f"Empirical Tab audit ({ka.tab_stops_visited} presses) detected a keyboard focus loop/stall.",
+                    "fixLabel": "Critical Trap",
+                },
+            )
+        )
+
+    enriched.sort(key=lambda item: (item[0], item[1], item[2]))
+
+    components: list[A2UIComponent] = [
+        A2UIComponent(
+            id="quick-scan-summary",
+            component="QuickScanSummaryCard",
+            props={
+                "url": url,
+                "title": probe.title or url,
+                "totalIssues": len(enriched),
+                "byLevel": by_level,
+                "durationMs": duration_ms,
+                "tabStopsVisited": ka.tab_stops_visited if ka else 0,
+                "focusTrapDetected": bool(ka and ka.focus_trap_detected),
+                "invisibleFocusCount": len(ka.invisible_focus_selectors) if ka else 0,
+                "skippedClickablesCount": len(ka.skipped_clickable_selectors) if ka else 0,
+            },
+        )
+    ]
+
+    for _, _, _, _, props in enriched[:30]:
+        components.append(
+            A2UIComponent(
+                id=str(props["barrierId"]),
+                component="BarrierDiagnosisCard",
+                props=props,
+            )
+        )
+
+    return A2UISurfaceUpdate(surface_id="inspector", components=components)
 
 
 def compile_inspector_surface(

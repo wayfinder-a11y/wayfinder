@@ -31,6 +31,7 @@ class FakeSink:
         self.events: list[dict[str, Any]] = []
         self.frames: int = 0
         self.surfaces: int = 0
+        self.last_surface: Any = None
 
     async def send_json(self, payload: dict[str, Any]) -> None:
         self.events.append(payload)
@@ -40,6 +41,7 @@ class FakeSink:
 
     async def send_surface(self, update: Any) -> None:
         self.surfaces += 1
+        self.last_surface = update
 
     async def send_data_update(self, update: Any) -> None:
         pass
@@ -382,5 +384,79 @@ async def test_orchestrator_emits_monotonic_structured_progress_updates():
     assert any(u.get("after_issues") == 1 for u in updates)
     assert any(u.get("repair_attempt") == 1 for u in updates)
     assert all(u.get("elapsed_ms", -1) >= 0 for u in updates)
+
+
+@pytest.mark.asyncio
+async def test_quick_scan_runs_zero_ai_calls_and_emits_wcag_levels():
+    from app.models import KeyboardAuditSummary
+
+    class _ScanBrowser(FakeBrowserSession):
+        def __init__(self) -> None:
+            super().__init__()
+            self._current_url = ""
+
+        async def navigate(self, url: str) -> None:
+            self._current_url = url
+
+        async def probe_dom(self) -> DOMProbeFacts:
+            return DOMProbeFacts(
+                url="https://example.com",
+                title="Scan Fixture",
+                issues=[
+                    DOMProbeIssue(wf_id="1", selector="#img", tag="img", kind="missing_alt", detail="Missing alt"),
+                    DOMProbeIssue(wf_id="2", selector="#btn", tag="button", kind="low_contrast", detail="Contrast 2.1:1"),
+                ],
+            )
+
+        async def audit_keyboard_navigation(self, max_tabs: int = 12) -> KeyboardAuditSummary:
+            return KeyboardAuditSummary(tab_stops_visited=4, focus_trap_detected=True, trap_selectors=["#modal-close"])
+
+        async def audit_reduced_motion(self):
+            return [{"selector": ".ticker", "detail": "Infinite ticker ignores prefers-reduced-motion"}]
+
+        async def audit_reflow_overflow(self, narrow_width: int = 640):
+            return [{"selector": "html", "detail": "Overflow 980px > 640px"}]
+
+        async def close(self) -> None:
+            pass
+
+    class _ScanDriver:
+        is_ready = True
+
+        async def new_session(self):
+            return _ScanBrowser()
+
+    class _NoCallEngine:
+        is_configured = True
+
+        async def next_action(self, **kwargs):
+            raise AssertionError("Quick scan must NOT call Gemini next_action")
+
+        async def evaluate_step(self, **kwargs):
+            raise AssertionError("Quick scan must NOT call Gemini evaluate_step")
+
+        async def synthesize_patch(self, **kwargs):
+            raise AssertionError("Quick scan must NOT call Gemini synthesize_patch")
+
+    sink = FakeSink()
+    ctrl = WayfinderSessionController(
+        session_id="test-qs",
+        sink=sink,
+        driver=_ScanDriver(),
+        engine=_NoCallEngine(),
+        semaphore=asyncio.Semaphore(2),
+    )
+    await ctrl.quick_scan(PreviewRequestPayload(target_url="/demo/media-hub", persona=PersonaId.DEAF_HARD_OF_HEARING))
+    await ctrl.close()
+
+    complete_events = [m for m in sink.events if m.get("type") == "quick_scan_complete"]
+    assert len(complete_events) == 1
+    ev = complete_events[0]
+    assert ev["issues_count"] == 5  # 2 static + 1 motion + 1 reflow + 1 keyboard trap
+    assert ev["by_level"]["A"] == 2  # missing_alt + focus_trap
+    assert ev["by_level"]["AA"] == 2  # low_contrast + reflow_or_zoom_lock
+    assert ev["by_level"]["AAA"] == 1  # uncontrolled_motion
+    assert ev["focus_trap_detected"] is True
+    assert sink.last_surface is not None and sink.last_surface.components[0].component == "QuickScanSummaryCard"
 
 

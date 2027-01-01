@@ -224,6 +224,13 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
                     await sink.send_json({"type": "error", "code": "bad_request", "message": f"Invalid preview request: {exc}"})
                     continue
                 await controller.preview_url(preview_payload)
+            elif msg_type == "quick_scan":
+                try:
+                    scan_payload = PreviewRequestPayload.model_validate(msg.get("payload", {}))
+                except Exception as exc:
+                    await sink.send_json({"type": "error", "code": "bad_request", "message": f"Invalid quick scan request: {exc}"})
+                    continue
+                await controller.quick_scan(scan_payload)
             elif msg_type == "update_lens":
                 try:
                     lp = msg.get("payload", {})
