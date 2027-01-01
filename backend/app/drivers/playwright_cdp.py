@@ -16,7 +16,7 @@ from app.personas import apply_motor_tremor
 from app.protocols.browser import FrameCallback
 
 
-ALLOWED_DEMO_PATHS = {"/demo/checkout", "/demo/civic-portal", "/demo/saas-billing"}
+ALLOWED_DEMO_PATHS = {"/demo/checkout", "/demo/civic-portal", "/demo/saas-billing", "/demo/media-hub"}
 
 PLAYWRIGHT_KEY_MAP = {
     "return": "Enter",

@@ -29,6 +29,7 @@ const SHORT_PRESET_LABELS: Record<string, string> = {
   checkout: "Aurora",
   "civic-portal": "Metro Civic",
   "saas-billing": "Nimbus",
+  "media-hub": "Pulse Media",
 };
 
 export function LaunchStrip({

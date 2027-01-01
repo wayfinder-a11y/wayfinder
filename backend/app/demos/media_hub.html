@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pulse Media — Live Webinar &amp; Summit Portal</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      min-height: 100vh;
+    }
+
+    /* Intentional barrier: infinite marquee ignores prefers-reduced-motion */
+    @keyframes tickerScroll {
+      0% { transform: translateX(100%); }
+      100% { transform: translateX(-100%); }
+    }
+    @keyframes pulseGlow {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.18); opacity: 0.65; }
+    }
+    .motion-ticker {
+      overflow: hidden;
+      background: #1d4ed8;
+      color: #ffffff;
+      padding: 8px 0;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .ticker-track {
+      display: inline-block;
+      padding-left: 40px;
+      animation: tickerScroll 10s linear infinite;
+    }
+
+    .topbar {
+      background: #111827;
+      border-bottom: 1px solid #1e293b;
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      background: #dc2626;
+      color: #ffffff;
+      padding: 4px 10px;
+      border-radius: 999px;
+      animation: pulseGlow 1.2s ease-in-out infinite;
+    }
+
+    .page-wrap {
+      padding: 28px 32px 60px;
+      max-width: 1160px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: 28px;
+      line-height: 1.2;
+      margin-bottom: 8px;
+    }
+    .lead {
+      font-size: 15px;
+      color: #94a3b8;
+      margin-bottom: 24px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 24px;
+      margin-bottom: 30px;
+      align-items: start;
+    }
+
+    .player-card, .reg-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 20px;
+    }
+
+    /* Intentional barrier: autoplay video with no <track kind="captions"> or transcript */
+    .video-stage {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #020617;
+      margin-bottom: 14px;
+    }
+    video#keynote-video {
+      display: block;
+      width: 100%;
+      height: 240px;
+      object-fit: cover;
+      background: #020617;
+    }
+    .video-overlay-note {
+      position: absolute;
+      bottom: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #cbd5e1;
+      background: rgba(2, 6, 23, 0.72);
+      padding: 6px 10px;
+      border-radius: 6px;
+    }
+
+    .speaker-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .speaker-avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 999px;
+      border: 2px solid #38bdf8;
+      flex-shrink: 0;
+    }
+    .speaker-meta p {
+      font-size: 13px;
+      color: #94a3b8;
+    }
+
+    /* Intentional barrier: skipped heading level (h1 -> h3) */
+    h3.section-heading {
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      color: #f8fafc;
+    }
+    .audio-hint {
+      font-size: 12px;
+      color: #64748b;
+      margin-bottom: 14px;
+    }
+
+    .field {
+      margin-bottom: 14px;
+    }
+    .field input, .field select {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 14px;
+    }
+    .btn-register {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-chime {
+      margin-top: 10px;
+      background: transparent;
+      border: 1px solid #475569;
+      color: #cbd5e1;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .sound-cue {
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 8px;
+    }
+
+    #registration-confirmed {
+      display: none;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: #064e3b;
+      border: 1px solid #10b981;
+      color: #ecfdf5;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    #registration-confirmed.visible { display: block; }
+
+    /* Intentional barrier: rigid 980px wide schedule table causes horizontal overflow at 200% zoom (640px) */
+    .schedule-section {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 20px;
+      width: 980px;
+    }
+    table.schedule-table {
+      width: 940px;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 14px;
+    }
+    table.schedule-table th,
+    table.schedule-table td {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid #334155;
+      white-space: nowrap;
+    }
+    table.schedule-table th {
+      color: #93c5fd;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+  </style>
+</head>
+<body>
+  <div class="motion-ticker" data-wf-barrier="uncontrolled_motion">
+    <span class="ticker-track">BREAKING: Live Keynote Starting Now &bull; Listen for the audio chime when Q&amp;A opens &bull; 2,418 attendees watching live &bull; Download slides after registration &bull;</span>
+  </div>
+
+  <div class="topbar">
+    <div class="brand">
+      <span>Pulse Media</span>
+      <span class="live-badge">Live Now</span>
+    </div>
+    <span style="font-size: 13px; color: #94a3b8;">Summit 2027 &middot; Hall A</span>
+  </div>
+
+  <div class="page-wrap">
+    <h1>Designing Resilient Digital Products</h1>
+    <p class="lead">Watch the live keynote stream below and register your seat for the interactive Q&amp;A track.</p>
+
+    <div class="hero-grid">
+      <section class="player-card">
+        <div class="video-stage">
+          <video
+            id="keynote-video"
+            autoplay
+            loop
+            playsinline
+            poster="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='240'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%230f172a'/%3E%3Cstop offset='1' stop-color='%231e3a8a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='640' height='240' fill='url(%23g)'/%3E%3Ccircle cx='320' cy='110' r='34' fill='%232563eb'/%3E%3Cpolygon points='311,94 311,126 339,110' fill='white'/%3E%3Ctext x='320' y='178' fill='%23e2e8f0' font-family='sans-serif' font-size='18' text-anchor='middle'%3EKeynote Stream (Audio Only - No Captions)%3C/text%3E%3C/svg%3E"
+          ></video>
+          <div class="video-overlay-note">
+            <span>Live Stream &middot; Audio track active</span>
+            <span>No CC available</span>
+          </div>
+        </div>
+        <h3 class="section-heading">Keynote: Fast Interfaces Under Real Constraints</h3>
+        <div class="speaker-row">
+          <!-- Intentional barrier: missing alt attribute -->
+          <img
+            class="speaker-avatar"
+            src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Crect width='96' height='96' fill='%231d4ed8'/%3E%3Ctext x='48' y='60' fill='white' font-family='sans-serif' font-size='34' font-weight='bold' text-anchor='middle'%3EMK%3C/text%3E%3C/svg%3E"
+          />
+          <div class="speaker-meta">
+            <strong>Maya Kapoor</strong>
+            <p>Principal Systems Architect, Pulse Media &middot; 42 min</p>
+          </div>
+        </div>
+        <button id="sound-alert-btn" class="btn-chime" type="button">Test Q&amp;A audio chime</button>
+        <p id="sound-cue-text" class="sound-cue">A brief tone plays when the host unlocks audience questions.</p>
+      </section>
+
+      <aside class="reg-card">
+        <h3 class="section-heading">Reserve Your Webinar Seat</h3>
+        <p class="audio-hint">All seat confirmations trigger a gentle chime alert. Required fields have subtle hints.</p>
+        <form id="webinar-form">
+          <div class="field">
+            <input id="reg-name" name="name" type="text" placeholder="Full name (e.g. Jordan Lee)" required />
+          </div>
+          <div class="field">
+            <input id="reg-email" name="email" type="email" placeholder="Work email (e.g. jordan@example.com)" required />
+          </div>
+          <div class="field">
+            <select id="reg-track" name="track">
+              <option value="keynote">Main Keynote &amp; Q&amp;A</option>
+              <option value="systems">Edge Latency Workshop</option>
+              <option value="media">Streaming Media Lab</option>
+            </select>
+          </div>
+          <button id="register-btn" class="btn-register" type="submit">Register for Webinar</button>
+        </form>
+        <div id="registration-confirmed">Registration Confirmed! Your seat and Q&amp;A link are reserved.</div>
+      </aside>
+    </div>
+
+    <div class="schedule-section" data-wf-barrier="reflow_overflow">
+      <h3 class="section-heading">Full Summit Broadcast Schedule (Fixed Desktop Grid)</h3>
+      <table class="schedule-table">
+        <thead>
+          <tr>
+            <th>Time (UTC)</th>
+            <th>Session Title</th>
+            <th>Speaker</th>
+            <th>Room</th>
+            <th>Captions</th>
+            <th>Recording</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>14:00 – 14:45</td>
+            <td>Designing Resilient Digital Products</td>
+            <td>Maya Kapoor</td>
+            <td>Hall A</td>
+            <td>Unavailable</td>
+            <td>Included</td>
+          </tr>
+          <tr>
+            <td>15:00 – 15:45</td>
+            <td>Zero-Lag Browser Streaming at Scale</td>
+            <td>Devon Ortiz</td>
+            <td>Hall B</td>
+            <td>Unavailable</td>
+            <td>Included</td>
+          </tr>
+          <tr>
+            <td>16:00 – 16:45</td>
+            <td>Live Q&amp;A &amp; Architecture Clinic</td>
+            <td>Panel Hosts</td>
+            <td>Main Stage</td>
+            <td>Unavailable</td>
+            <td>Audio Only</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById("webinar-form");
+    const confirmed = document.getElementById("registration-confirmed");
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("reg-name").value.trim();
+      const email = document.getElementById("reg-email").value.trim();
+      if (!name || !email) return;
+      confirmed.classList.add("visible");
+      confirmed.textContent = "Registration Confirmed! Seat reserved for " + name + " (" + email + ").";
+    });
+
+    document.getElementById("sound-alert-btn").addEventListener("click", () => {
+      const cue = document.getElementById("sound-cue-text");
+      cue.textContent = "Chime triggered (audio-only alert cue — no visual flash or live region).";
+    });
+  </script>
+</body>
+</html>

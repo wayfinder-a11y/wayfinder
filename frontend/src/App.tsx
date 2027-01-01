@@ -42,6 +42,15 @@ const FALLBACK_PRESETS: DemoPreset[] = [
     tagline: "Cookie banner focus trap, hover-only dropdown menu, non-ARIA div toggle",
     known_barriers_hint: [],
   },
+  {
+    id: "media-hub",
+    title: "Pulse Media Hub",
+    url: "/demo/media-hub",
+    default_goal: "Enter Jordan Lee and jordan@example.com, select a webinar track, and register for the webinar.",
+    recommended_persona: "deaf_hard_of_hearing",
+    tagline: "Uncaptioned autoplay video, infinite marquee ignoring reduced-motion, 980px overflow table",
+    known_barriers_hint: [],
+  },
 ];
 
 const FALLBACK_PERSONAS: PersonaOption[] = [

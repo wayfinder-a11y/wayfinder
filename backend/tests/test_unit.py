@@ -128,6 +128,7 @@ def test_ssrf_and_url_validation():
     assert validate_and_resolve_url("/demo/checkout").endswith("/demo/checkout")
     assert validate_and_resolve_url("/demo/civic-portal").endswith("/demo/civic-portal")
     assert validate_and_resolve_url("/demo/saas-billing").endswith("/demo/saas-billing")
+    assert validate_and_resolve_url("/demo/media-hub").endswith("/demo/media-hub")
 
     for bad in (
         "",
@@ -153,9 +154,11 @@ def test_bare_domain_normalization():
 
 
 def test_presets_lookup():
-    assert len(DEMO_PRESETS) == 3
+    assert len(DEMO_PRESETS) == 4
     assert get_preset_by_id("checkout") is not None
+    assert get_preset_by_id("media-hub") is not None
     assert get_preset_by_url("/demo/civic-portal") is not None
+    assert get_preset_by_url("/demo/media-hub") is not None
     assert get_preset_by_url("https://example.com") is None
 
 
@@ -236,10 +239,10 @@ async def test_fastapi_http_endpoints():
         rp = await client.get("/api/presets")
         assert rp.status_code == 200
         data = rp.json()
-        assert len(data["presets"]) == 3
+        assert len(data["presets"]) == 4
         assert len(data["personas"]) == 10
 
-        for demo_id in ("checkout", "civic-portal", "saas-billing"):
+        for demo_id in ("checkout", "civic-portal", "saas-billing", "media-hub"):
             rd = await client.get(f"/demo/{demo_id}")
             assert rd.status_code == 200
             assert "<html" in rd.text.lower()

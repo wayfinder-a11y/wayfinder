@@ -45,6 +45,20 @@ DEMO_PRESETS: list[DemoPreset] = [
         ],
         demo_file="saas_billing.html",
     ),
+    DemoPreset(
+        id="media-hub",
+        title="Pulse Media Hub",
+        url="/demo/media-hub",
+        default_goal="Enter Jordan Lee and jordan@example.com, select a webinar track, and register for the webinar.",
+        recommended_persona=PersonaId.DEAF_HARD_OF_HEARING,
+        tagline="Uncaptioned autoplay video, infinite marquee ignoring reduced-motion, 980px overflow table",
+        known_barriers_hint=[
+            "Autoplay keynote <video> has no <track kind=\"captions\"> or transcript and relies on audio-only chime cues",
+            "Infinite scrolling ticker and pulsing LIVE badge ignore prefers-reduced-motion",
+            "Viewport sets user-scalable=no and schedule container enforces rigid 980px width overflowing 200% zoom",
+        ],
+        demo_file="media_hub.html",
+    ),
 ]
 
 

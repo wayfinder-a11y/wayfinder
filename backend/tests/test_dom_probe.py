@@ -171,3 +171,39 @@ async def test_audit_reflow_overflow_catches_fixed_width_and_zoom_lock():
     assert "html" in selectors, offenders
     assert restored_size == {"width": 1280, "height": 800}, restored_size
 
+
+@pytest.mark.asyncio
+async def test_media_hub_demo_barriers_and_registration_flow():
+    from app.config import DEMOS_DIR
+    from app.drivers.playwright_cdp import PlaywrightCDPSession
+
+    html = (DEMOS_DIR / "media_hub.html").read_text(encoding="utf-8")
+    async with async_playwright() as p:
+        b = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        ctx = await b.new_context(viewport={"width": 1280, "height": 800})
+        page = await ctx.new_page()
+        await page.set_content(html)
+
+        probe = await page.evaluate(DOM_PROBE_SCRIPT)
+        kinds = {i["kind"] for i in probe["issues"]}
+        for need in ("uncaptioned_media", "uncontrolled_motion", "reflow_or_zoom_lock", "heading_hierarchy", "missing_alt"):
+            assert need in kinds, f"media_hub missing {need}; got {sorted(kinds)}"
+
+        sess = PlaywrightCDPSession(ctx, page)
+        motion_offenders = await sess.audit_reduced_motion()
+        assert any(".ticker-track" in o["selector"] or ".live-badge" in o["selector"] for o in motion_offenders), motion_offenders
+
+        reflow_offenders = await sess.audit_reflow_overflow(narrow_width=640)
+        reflow_selectors = [o["selector"] for o in reflow_offenders]
+        assert "meta[name='viewport']" in reflow_selectors and "html" in reflow_selectors, reflow_offenders
+
+        # Registration completion flow works
+        await page.fill("#reg-name", "Jordan Lee")
+        await page.fill("#reg-email", "jordan@example.com")
+        await page.click("#register-btn")
+        msg = await page.locator("#registration-confirmed").inner_text()
+        assert "Registration Confirmed" in msg and "Jordan Lee" in msg
+
+        await ctx.close()
+        await b.close()
+
