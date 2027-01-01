@@ -465,6 +465,52 @@ DOM_PROBE_SCRIPT = r"""
     }
   }
 
+  // 18. Visible <iframe> missing descriptive title (WCAG 4.1.2)
+  for (const frame of Array.from(document.querySelectorAll("iframe")).slice(0, 20)) {
+    if (!isVisible(frame)) continue;
+    const fr = frame.getBoundingClientRect();
+    if (fr.width <= 4 || fr.height <= 4) continue;
+    if (frame.getAttribute("aria-hidden") === "true" || frame.getAttribute("tabindex") === "-1") continue;
+    const fTitle = (frame.getAttribute("title") || frame.getAttribute("aria-label") || "").trim();
+    if (!fTitle) {
+      addIssue(
+        frame,
+        "unlabeled_control",
+        `Visible <iframe> (${selectorFor(frame)}) is missing a descriptive title attribute (WCAG 4.1.2).`,
+      );
+    }
+  }
+
+  // 19. Open Shadow-DOM probe for Web Component barriers (unlabeled controls & missing alt)
+  let shadowHostsChecked = 0;
+  for (const host of Array.from(document.querySelectorAll("*"))) {
+    if (!host.shadowRoot) continue;
+    if (++shadowHostsChecked > 40) break;
+    const sr = host.shadowRoot;
+    for (const el of Array.from(sr.querySelectorAll("button, input, select, textarea, img")).slice(0, 40)) {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      const tag = el.tagName.toLowerCase();
+      if (tag === "img") {
+        if (!el.hasAttribute("alt")) {
+          addIssue(host, "missing_alt", `Image inside shadow DOM of ${selectorFor(host)} is missing an alt attribute (WCAG 1.1.1).`);
+        }
+      } else {
+        const type = (el.getAttribute("type") || "").toLowerCase();
+        if (type === "hidden") continue;
+        const name = (
+          el.getAttribute("aria-label") ||
+          el.getAttribute("title") ||
+          el.textContent ||
+          ""
+        ).trim();
+        if (!name) {
+          addIssue(host, "unlabeled_control", `Interactive <${tag}> inside shadow DOM of ${selectorFor(host)} lacks an accessible name (WCAG 4.1.2).`);
+        }
+      }
+    }
+  }
+
   // Active element telemetry
   const active = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
   let activeRect = null;
@@ -551,8 +597,74 @@ class PlaywrightCDPSession:
     async def navigate(self, url: str) -> None:
         resolved = validate_and_resolve_url(url)
         self._current_url = resolved
-        await self._page.goto(resolved, wait_until="domcontentloaded", timeout=12000)
-        await asyncio.sleep(0.18)
+        try:
+            try:
+                response = await self._page.goto(resolved, wait_until="domcontentloaded", timeout=12000)
+            except Exception as first_exc:
+                if "interrupted by another navigation" in str(first_exc).lower():
+                    await asyncio.sleep(0.15)
+                    response = await self._page.goto(resolved, wait_until="domcontentloaded", timeout=12000)
+                else:
+                    raise
+        except Exception as exc:
+            # Clear pending error-page commits (e.g. chrome-error:// after redirect loop) so session stays reusable
+            try:
+                await asyncio.sleep(0.12)
+                await self._page.goto("about:blank", wait_until="domcontentloaded", timeout=2000)
+            except Exception:
+                pass
+            msg = str(exc)
+            low = msg.lower()
+            if "err_too_many_redirects" in low:
+                raise ValueError("Target site entered a redirect loop (ERR_TOO_MANY_REDIRECTS).") from exc
+            if "timeout" in low:
+                raise ValueError("Target site timed out after 12s while loading.") from exc
+            if "err_name_not_resolved" in low:
+                raise ValueError("Could not resolve target hostname (ERR_NAME_NOT_RESOLVED).") from exc
+            if "err_connection_refused" in low:
+                raise ValueError("Target host refused the connection (ERR_CONNECTION_REFUSED).") from exc
+            if "download is starting" in low:
+                raise ValueError("Target URL triggers a file download instead of an HTML web page.") from exc
+            raise
+
+        if response is not None:
+            ctype = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+            if ctype and ctype not in ("text/html", "application/xhtml+xml"):
+                raise ValueError(
+                    f"Target URL returned non-HTML content ({ctype}). Wayfinder audits HTML web pages (PDF, JSON, images, and binaries are unsupported)."
+                )
+
+        # Fast-path for built-in/static pages; polite bounded hydration settle for sparse SPAs
+        try:
+            await self._page.wait_for_load_state("load", timeout=2500)
+        except Exception:
+            pass
+        await self._settle_spa_if_sparse()
+
+    async def _settle_spa_if_sparse(self, max_wait_s: float = 2.0) -> None:
+        """Wait briefly when an SPA root initially mounts empty/loading text, with ~0ms cost on normal pages."""
+        try:
+            snap = await self._page.evaluate(
+                "() => ({ len: (document.body?.innerText || '').trim().length, nodes: document.querySelectorAll('body *').length })"
+            )
+            if snap.get("len", 0) >= 80 and snap.get("nodes", 0) >= 12:
+                await asyncio.sleep(0.12)
+                return
+            deadline = time.monotonic() + max_wait_s
+            prev_len = int(snap.get("len", 0))
+            stable_ticks = 0
+            while time.monotonic() < deadline:
+                await asyncio.sleep(0.25)
+                cur = await self._page.evaluate("() => (document.body?.innerText || '').trim().length")
+                if cur >= 80 and cur == prev_len:
+                    stable_ticks += 1
+                    if stable_ticks >= 2:
+                        return
+                else:
+                    stable_ticks = 0
+                prev_len = int(cur)
+        except Exception:
+            await asyncio.sleep(0.15)
 
     async def start_stream(self, on_frame: FrameCallback) -> None:
         self._on_frame = on_frame
