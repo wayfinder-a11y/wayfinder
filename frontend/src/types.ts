@@ -12,6 +12,8 @@ export type PersonaId =
 
 export type PersonaCategory = "vision" | "hearing" | "motor" | "cognitive";
 
+export type ColorVisionMode = "deuteranopia" | "protanopia" | "tritanopia";
+
 export type PhaseId = "idle" | "experience" | "heal" | "verify" | "complete";
 
 export type StudioMode = "feel" | "audit";

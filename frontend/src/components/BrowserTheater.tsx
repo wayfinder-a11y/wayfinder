@@ -14,7 +14,7 @@ import {
   SplitSquareHorizontal,
   Wrench,
 } from "lucide-react";
-import type { CaptionState, OverlayTelemetry, PersonaId, PhaseId, ProgressUpdate, StudioMode } from "../types";
+import type { CaptionState, ColorVisionMode, OverlayTelemetry, PersonaId, PhaseId, ProgressUpdate, StudioMode } from "../types";
 
 interface BrowserTheaterProps {
   studioMode: StudioMode;
@@ -22,6 +22,8 @@ interface BrowserTheaterProps {
   phaseMessage: string;
   persona: PersonaId;
   severity: number;
+  colorMode?: ColorVisionMode;
+  onChangeColorMode?: (mode: ColorVisionMode) => void;
   frameSrc: string | null;
   frameSize: { width: number; height: number };
   overlay: OverlayTelemetry | null;
@@ -64,6 +66,8 @@ export function BrowserTheater({
   phaseMessage,
   persona,
   severity,
+  colorMode = "deuteranopia",
+  onChangeColorMode,
   frameSrc,
   frameSize,
   overlay,
@@ -160,12 +164,23 @@ export function BrowserTheater({
     return () => window.clearInterval(id);
   }, [autoScanning, onBrowserInput, persona, severity]);
 
-  const deutMatrixValues = useMemo(() => {
-    const deut = [0.625, 0.375, 0, 0.7, 0.3, 0, 0, 0.3, 0.7];
+  const buildColorMatrix = (target: number[], amt: number) => {
     const ident = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-    const m = ident.map((v, i) => Number((v + (deut[i] - v) * severity).toFixed(3)));
+    const m = ident.map((v, i) => Number((v + (target[i] - v) * amt).toFixed(3)));
     return `${m[0]} ${m[1]} ${m[2]} 0 0  ${m[3]} ${m[4]} ${m[5]} 0 0  ${m[6]} ${m[7]} ${m[8]} 0 0  0 0 0 1 0`;
-  }, [severity]);
+  };
+  const deutMatrixValues = useMemo(
+    () => buildColorMatrix([0.625, 0.375, 0, 0.7, 0.3, 0, 0, 0.3, 0.7], severity),
+    [severity],
+  );
+  const protMatrixValues = useMemo(
+    () => buildColorMatrix([0.567, 0.433, 0, 0.558, 0.442, 0, 0, 0.242, 0.758], severity),
+    [severity],
+  );
+  const tritMatrixValues = useMemo(
+    () => buildColorMatrix([0.95, 0.05, 0, 0, 0.433, 0.567, 0, 0.475, 0.525], severity),
+    [severity],
+  );
 
   const lensFilterStyle = useMemo((): string => {
     if (persona === "low_vision") {
@@ -175,13 +190,15 @@ export function BrowserTheater({
       return `blur(${blurPx}px) contrast(${contrast}) brightness(${bright})`;
     }
     if (persona === "color_blind") {
+      if (colorMode === "protanopia") return "url(#wf-protanopia)";
+      if (colorMode === "tritanopia") return "url(#wf-tritanopia)";
       return "url(#wf-deuteranopia)";
     }
     if (persona === "cognitive_dyslexia") {
       return "url(#wf-cognitive-crowd)";
     }
     return "none";
-  }, [persona, severity]);
+  }, [colorMode, persona, severity]);
 
   const phaseRank = (p: PhaseId) => {
     if (p === "experience") return 1;
@@ -277,6 +294,12 @@ export function BrowserTheater({
           <filter id="wf-deuteranopia">
             <feColorMatrix type="matrix" values={deutMatrixValues} />
           </filter>
+          <filter id="wf-protanopia">
+            <feColorMatrix type="matrix" values={protMatrixValues} />
+          </filter>
+          <filter id="wf-tritanopia">
+            <feColorMatrix type="matrix" values={tritMatrixValues} />
+          </filter>
           <filter id="wf-cognitive-crowd">
             <feOffset in="SourceGraphic" dx={Math.round(1 + severity * 3.5)} dy="0" result="ghost" />
             <feComponentTransfer in="ghost" result="ghostSoft">
@@ -348,6 +371,35 @@ export function BrowserTheater({
               <span>Dev View</span>
             </button>
           </div>
+
+          {persona === "color_blind" && onChangeColorMode && (
+            <div className="segmented-toggle" role="group" aria-label="Color vision deficiency mode">
+              <button
+                type="button"
+                aria-pressed={colorMode === "deuteranopia"}
+                title="Deuteranopia (red-green, green cone)"
+                onClick={() => onChangeColorMode("deuteranopia")}
+              >
+                <span>Deut</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={colorMode === "protanopia"}
+                title="Protanopia (red-green, red cone)"
+                onClick={() => onChangeColorMode("protanopia")}
+              >
+                <span>Prot</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={colorMode === "tritanopia"}
+                title="Tritanopia (blue-yellow)"
+                onClick={() => onChangeColorMode("tritanopia")}
+              >
+                <span>Trit</span>
+              </button>
+            </div>
+          )}
 
           {persona === "cognitive_dyslexia" && (
             <button

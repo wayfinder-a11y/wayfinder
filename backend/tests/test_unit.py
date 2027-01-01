@@ -88,6 +88,36 @@ def test_color_blind_deuteranopia_collapses_red_green():
     assert out_rg_diff < 35, f"Expected deuteranopia R-G collapse, got {out_rg_diff}"
 
 
+def test_color_vision_submodes_produce_distinct_transforms():
+    # Build 3 vertical swatches: pure red | pure green | pure blue
+    img = Image.new("RGB", (90, 30))
+    for x in range(30):
+        for y in range(30):
+            img.putpixel((x, y), (220, 40, 40))
+            img.putpixel((x + 30, y), (40, 190, 60))
+            img.putpixel((x + 60, y), (30, 80, 230))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=98)
+    raw = buf.getvalue()
+
+    deut = Image.open(io.BytesIO(degrade_for_color_blind(raw, severity=1.0, color_mode="deuteranopia"))).convert("RGB")
+    prot = Image.open(io.BytesIO(degrade_for_color_blind(raw, severity=1.0, color_mode="protanopia"))).convert("RGB")
+    trit = Image.open(io.BytesIO(degrade_for_color_blind(raw, severity=1.0, color_mode="tritanopia"))).convert("RGB")
+
+    d_r, d_g, d_b = deut.getpixel((15, 15)), deut.getpixel((45, 15)), deut.getpixel((75, 15))
+    p_r, p_g, p_b = prot.getpixel((15, 15)), prot.getpixel((45, 15)), prot.getpixel((75, 15))
+    t_r, t_g, t_b = trit.getpixel((15, 15)), trit.getpixel((45, 15)), trit.getpixel((75, 15))
+
+    def _dist(a, b):
+        return sum((a[i] - b[i]) ** 2 for i in range(3)) ** 0.5
+
+    assert _dist(d_r, p_r) > 8.0 or _dist(d_g, p_g) > 8.0
+    assert _dist(d_b, t_b) > 40.0
+    assert _dist(p_b, t_b) > 40.0
+    assert _dist(t_g, t_b) < _dist(d_g, d_b)
+    assert _dist(t_r, t_g) > _dist(d_r, d_g)
+
+
 def test_low_vision_and_cognitive_and_tunnel_transforms():
     raw = _make_test_jpeg(400, 300)
     lv = degrade_for_low_vision(raw, severity=0.8)

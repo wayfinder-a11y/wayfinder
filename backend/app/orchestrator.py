@@ -824,6 +824,7 @@ class WayfinderSessionController:
                     severity=payload.severity,
                     viewport_width=settings.viewport_width,
                     viewport_height=settings.viewport_height,
+                    color_mode=payload.color_mode,
                 )
 
             action = await self._engine.next_action(

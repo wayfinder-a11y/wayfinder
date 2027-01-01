@@ -11,7 +11,7 @@ import { BrandPage } from "./pages/BrandPage";
 import { ExtensionPage } from "./pages/ExtensionPage";
 import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { ShowcasePage } from "./pages/ShowcasePage";
-import type { DemoPreset, PersonaId, PersonaOption } from "./types";
+import type { ColorVisionMode, DemoPreset, PersonaId, PersonaOption } from "./types";
 import { buildMarkdownReport, downloadHtmlReport } from "./utils/exportReport";
 
 const FALLBACK_PRESETS: DemoPreset[] = [
@@ -217,6 +217,7 @@ export default function App() {
   const [goal, setGoal] = useState(startPreset.default_goal);
   const [persona, setPersona] = useState<PersonaId>(startPersona);
   const [severity, setSeverity] = useState(0.8);
+  const [colorMode, setColorMode] = useState<ColorVisionMode>("deuteranopia");
   const [prDialogOpen, setPrDialogOpen] = useState(false);
   const [scrubStepId, setScrubStepId] = useState<string | null>(null);
 
@@ -279,12 +280,12 @@ export default function App() {
   useEffect(() => {
     if (isStudio && session.connected && !didAutoPreviewRef.current) {
       didAutoPreviewRef.current = true;
-      session.previewUrl(targetUrl, persona, severity);
+      session.previewUrl(targetUrl, persona, severity, colorMode);
     }
     if (!isStudio) {
       didAutoPreviewRef.current = false;
     }
-  }, [isStudio, persona, session, severity, targetUrl]);
+  }, [colorMode, isStudio, persona, session, severity, targetUrl]);
 
   // Keep Feel Mode lens synced to server telemetry immediately without page reload
   useEffect(() => {
@@ -309,7 +310,7 @@ export default function App() {
     const nextPersona = preset.id === "civic-portal" ? persona : preset.recommended_persona;
     setPersona(nextPersona);
     if (session.connected) {
-      session.previewUrl(preset.url, nextPersona, severity);
+      session.previewUrl(preset.url, nextPersona, severity, colorMode);
     }
   };
 
@@ -320,6 +321,7 @@ export default function App() {
       goal,
       persona,
       severity,
+      colorMode,
       enableTts: !session.muted,
     });
   };
@@ -403,7 +405,7 @@ export default function App() {
             onApplyGoalSuggestion={(g) => setGoal(g)}
             onChangePersona={setPersona}
             onChangeSeverity={setSeverity}
-            onPreview={() => session.previewUrl(targetUrl, persona, severity)}
+            onPreview={() => session.previewUrl(targetUrl, persona, severity, colorMode)}
             onStart={handleStart}
             onStop={session.stopRun}
           />
@@ -432,6 +434,8 @@ export default function App() {
               phaseMessage={session.phaseMessage}
               persona={persona}
               severity={severity}
+              colorMode={colorMode}
+              onChangeColorMode={setColorMode}
               frameSrc={session.frameSrc}
               frameSize={session.frameSize}
               overlay={session.overlay}

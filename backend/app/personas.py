@@ -180,24 +180,43 @@ def degrade_for_low_vision(jpeg_bytes: bytes, severity: float = 0.7) -> bytes:
     return out.getvalue()
 
 
-def degrade_for_color_blind(jpeg_bytes: bytes, severity: float = 0.7) -> bytes:
-    """Apply a real Viénot/Machado Deuteranopia 3×3 RGB color matrix blended by severity (<8ms in C)."""
-    s = _clamp_severity(severity)
-    img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
-
-    # Full Deuteranopia simulation matrix (standard linear RGB approximation)
-    deut = (
+# Standard Viénot/Machado linear RGB 3×3 color vision deficiency simulation matrices
+COLOR_VISION_MATRICES: dict[str, tuple[float, ...]] = {
+    "deuteranopia": (
         0.625, 0.375, 0.0,
         0.700, 0.300, 0.0,
         0.0,   0.300, 0.700,
-    )
+    ),
+    "protanopia": (
+        0.567, 0.433, 0.0,
+        0.558, 0.442, 0.0,
+        0.0,   0.242, 0.758,
+    ),
+    "tritanopia": (
+        0.950, 0.050, 0.0,
+        0.0,   0.433, 0.567,
+        0.0,   0.475, 0.525,
+    ),
+}
+
+
+def degrade_for_color_blind(
+    jpeg_bytes: bytes,
+    severity: float = 0.7,
+    color_mode: str = "deuteranopia",
+) -> bytes:
+    """Apply a real Viénot/Machado 3×3 RGB color deficiency matrix (deuteranopia/protanopia/tritanopia) blended by severity."""
+    s = _clamp_severity(severity)
+    img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
+
+    target = COLOR_VISION_MATRICES.get(color_mode, COLOR_VISION_MATRICES["deuteranopia"])
     ident = (
         1.0, 0.0, 0.0,
         0.0, 1.0, 0.0,
         0.0, 0.0, 1.0,
     )
-    # Blend identity -> full deuteranopia by severity
-    m = [ident[i] + (deut[i] - ident[i]) * s for i in range(9)]
+    # Blend identity -> selected deficiency matrix by severity
+    m = [ident[i] + (target[i] - ident[i]) * s for i in range(9)]
     matrix12 = (
         m[0], m[1], m[2], 0.0,
         m[3], m[4], m[5], 0.0,
@@ -344,12 +363,13 @@ def transform_visual_for_persona(
     severity: float = 0.7,
     viewport_width: int = 1280,
     viewport_height: int = 800,
+    color_mode: str = "deuteranopia",
 ) -> bytes:
     """Unified sensory-transformation dispatcher for visual Gemini Computer Use personas."""
     if persona == PersonaId.LOW_VISION:
         return degrade_for_low_vision(jpeg_bytes, severity=severity)
     if persona == PersonaId.COLOR_BLIND:
-        return degrade_for_color_blind(jpeg_bytes, severity=severity)
+        return degrade_for_color_blind(jpeg_bytes, severity=severity, color_mode=color_mode)
     if persona == PersonaId.TUNNEL_VISION:
         return degrade_for_tunnel_vision(
             jpeg_bytes,

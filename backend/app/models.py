@@ -37,11 +37,15 @@ class DemoPreset(BaseModel):
     demo_file: str | None = None
 
 
+ColorVisionMode = Literal["deuteranopia", "protanopia", "tritanopia"]
+
+
 class StartRunPayload(BaseModel):
     target_url: str
     goal: str
     persona: PersonaId = PersonaId.SCREEN_READER
     severity: float = Field(default=0.7, ge=0.2, le=1.0)
+    color_mode: ColorVisionMode = "deuteranopia"
     enable_tts: bool = True
     max_steps: int = Field(default=6, ge=2, le=12)
     auto_heal: bool = True
@@ -51,6 +55,7 @@ class PreviewRequestPayload(BaseModel):
     target_url: str
     persona: PersonaId = PersonaId.SCREEN_READER
     severity: float = Field(default=0.7, ge=0.2, le=1.0)
+    color_mode: ColorVisionMode = "deuteranopia"
 
 
 class Rect(BaseModel):

@@ -393,7 +393,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   );
 
   const previewUrl = useCallback(
-    (targetUrl: string, persona: PersonaId, severity: number) => {
+    (targetUrl: string, persona: PersonaId, severity: number, colorMode: "deuteranopia" | "protanopia" | "tritanopia" = "deuteranopia") => {
       setPreviewSlipMessage(null);
       setGoalSuggestion(null);
       setCaption(null);
@@ -410,6 +410,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
           target_url: targetUrl,
           persona,
           severity,
+          color_mode: colorMode,
         },
       });
     },
@@ -422,6 +423,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       goal: string;
       persona: PersonaId;
       severity: number;
+      colorMode?: "deuteranopia" | "protanopia" | "tritanopia";
       enableTts: boolean;
       maxSteps?: number;
     }) => {
@@ -435,6 +437,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
           goal: opts.goal,
           persona: opts.persona,
           severity: opts.severity,
+          color_mode: opts.colorMode ?? "deuteranopia",
           enable_tts: opts.enableTts,
           max_steps: opts.maxSteps ?? 6,
           auto_heal: true,
