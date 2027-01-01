@@ -43,7 +43,7 @@ async def test_only_real_captions_clear_the_finding(track: str, flagged: bool):
 def test_patch_cannot_invent_captions(js: str):
     ok, violations, _, _ = validate_patch_safety("", js)
     assert not ok
-    assert "captions need a person" in violations[0]
+    assert any("captions need a person" in v for v in violations)
 
 
 def test_open_findings_are_not_reported_as_fixed():

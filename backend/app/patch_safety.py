@@ -6,8 +6,6 @@ MAX_PATCH_BYTES = 65_536
 
 _CSS_COMMENT_RE = re.compile(r"/\*[\s\S]*?\*/")
 _CSS_STRING_RE = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
-_JS_BLOCK_COMMENT_RE = re.compile(r"/\*[\s\S]*?\*/")
-_JS_LINE_COMMENT_RE = re.compile(r"//[^\n\r]*")
 
 _DESTRUCTIVE_CSS_RULES: list[tuple[re.Pattern[str], str]] = [
     (
@@ -26,12 +24,23 @@ _DESTRUCTIVE_CSS_RULES: list[tuple[re.Pattern[str], str]] = [
         re.compile(r"url\s*\(\s*['\"]?\s*javascript:", re.IGNORECASE),
         "CSS contains a javascript: URL",
     ),
+    (
+        re.compile(r"@import\b|url\s*\(\s*['\"]?\s*(?:https?:)?//", re.IGNORECASE),
+        "CSS loads an external resource",
+    ),
 ]
 
 _FORBIDDEN_JS_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bdocument\.write(?:ln)?\s*\("), "document.write() is forbidden"),
     (re.compile(r"\b(?:window\.)?location\.(?:href|assign|replace|reload)\b"), "page navigation via location is forbidden"),
-    (re.compile(r"\bwindow\.location\s*="), "page redirect via window.location is forbidden"),
+    (re.compile(r"\blocation\s*=(?!=)"), "page redirect via location is forbidden"),
+    (re.compile(r"\b(?:window|self|globalThis|top|parent|frames|document|navigator)\s*(?:\?\.)?\["), "computed access to browser globals is forbidden"),
+    (re.compile(r"\bimport\s*\("), "dynamic import() is forbidden"),
+    (re.compile(r"\bnew\s+Image\b"), "network requests through Image are forbidden"),
+    (re.compile(r"createElement(?:NS)?\s*\([^)]*['\"`](?:script|iframe|object|embed|link|base|form)['\"`]", re.IGNORECASE), "adding script, frame, link, or form elements is forbidden"),
+    (re.compile(r"\binsertAdjacentHTML\b|\bcreateContextualFragment\b|\bsetHTMLUnsafe\b|\bDOMParser\b"), "HTML parsing is forbidden (use createElement and textContent)"),
+    (re.compile(r"['\"`](?:src|srcset|action|formaction|srcdoc|on[a-z]+)['\"`]\s*,", re.IGNORECASE), "setting resource, form, or inline handler attributes is forbidden"),
+    (re.compile(r"\.(?:src|srcset|action|srcdoc)\s*=(?!=)"), "changing a resource or form target is forbidden"),
     (re.compile(r"\bfetch\s*\("), "network fetch() is forbidden in live accessibility patches"),
     (re.compile(r"\bXMLHttpRequest\b"), "XMLHttpRequest is forbidden in live accessibility patches"),
     (re.compile(r"\bnavigator\.sendBeacon\b"), "sendBeacon() is forbidden"),
@@ -61,17 +70,6 @@ def _check_balanced_braces(css_text: str) -> bool:
     return depth == 0
 
 
-def _strip_js_comments(js_text: str) -> str:
-    # Remove block comments and standalone line comments without touching string literals carelessly
-    out = _JS_BLOCK_COMMENT_RE.sub(" ", js_text)
-    cleaned_lines: list[str] = []
-    for line in out.splitlines():
-        if line.lstrip().startswith("//"):
-            continue
-        cleaned_lines.append(line)
-    return "\n".join(cleaned_lines)
-
-
 def validate_patch_safety(css_patch: str, js_patch: str) -> tuple[bool, list[str], str, str]:
     """Static safety validator for Gemini-generated live DOM accessibility patches.
 
@@ -95,9 +93,9 @@ def validate_patch_safety(css_patch: str, js_patch: str) -> tuple[bool, list[str
                 violations.append(reason)
 
     if js.strip():
-        js_no_comments = _strip_js_comments(js)
+        # Read the raw code: removing comments first would let a string such as "/*" hide a forbidden call
         for pat, reason in _FORBIDDEN_JS_PATTERNS:
-            if pat.search(js_no_comments):
+            if pat.search(js):
                 violations.append(reason)
 
     return len(violations) == 0, violations, css, js
