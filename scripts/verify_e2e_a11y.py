@@ -72,98 +72,105 @@ async def main() -> int:
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
 
-            for vp_name, w, h in VIEWPORTS if ARGS.part != "interactive" else []:
-                for theme in THEMES:
-                    ctx = await browser.new_context(
-                        viewport={"width": w, "height": h},
-                        color_scheme=theme,
-                    )
-                    page = await ctx.new_page()
+            two_at_a_time = asyncio.Semaphore(2)
 
-                    for route in ROUTES:
-                        console_errs: list[str] = []
-                        page_errs: list[str] = []
-                        ws_opens: list[str] = []
+            async def audit_viewport(vp_name: str, w: int, h: int) -> None:
+                nonlocal total_violations, total_overflows, total_errors
+                async with two_at_a_time:
+                    for theme in THEMES:
+                        ctx = await browser.new_context(
+                            viewport={"width": w, "height": h},
+                            color_scheme=theme,
+                        )
+                        page = await ctx.new_page()
 
-                        def on_console(m):
-                            if m.type == "error":
-                                console_errs.append(m.text)
+                        for route in ROUTES:
+                            console_errs: list[str] = []
+                            page_errs: list[str] = []
+                            ws_opens: list[str] = []
 
-                        def on_pageerr(e):
-                            page_errs.append(str(e))
+                            def on_console(m):
+                                if m.type == "error":
+                                    console_errs.append(m.text)
 
-                        def on_ws(ws):
-                            ws_opens.append(ws.url)
+                            def on_pageerr(e):
+                                page_errs.append(str(e))
 
-                        page.on("console", on_console)
-                        page.on("pageerror", on_pageerr)
-                        page.on("websocket", on_ws)
+                            def on_ws(ws):
+                                ws_opens.append(ws.url)
 
-                        await page.goto(f"{BASE}{route}", wait_until="networkidle")
-                        if route == "/studio":
-                            try:
-                                await page.wait_for_function(
-                                    "() => { const img = document.querySelector('img[src^=\"data:image/jpeg\"]'); return img && img.complete && img.naturalWidth > 0; }",
-                                    timeout=10000,
-                                )
-                            except Exception:
-                                pass
-                        else:
-                            await page.wait_for_timeout(250)
+                            page.on("console", on_console)
+                            page.on("pageerror", on_pageerr)
+                            page.on("websocket", on_ws)
 
-                        await page.add_script_tag(content=axe_source)
-                        axe_res = await page.evaluate("""async () => {
-                            const res = await axe.run(document, {
-                                runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
-                            });
-                            return res.violations.map(v => ({
-                                id: v.id,
-                                impact: v.impact,
-                                help: v.help,
-                                nodes: v.nodes.slice(0, 4).map(n => ({
-                                    target: n.target,
-                                    failureSummary: n.failureSummary,
-                                    html: n.html.slice(0, 140),
-                                }))
-                            }));
-                        }""")
+                            await page.goto(f"{BASE}{route}", wait_until="networkidle")
+                            if route == "/studio":
+                                try:
+                                    await page.wait_for_function(
+                                        "() => { const img = document.querySelector('img[src^=\"data:image/jpeg\"]'); return img && img.complete && img.naturalWidth > 0; }",
+                                        timeout=10000,
+                                    )
+                                except Exception:
+                                    pass
+                            else:
+                                await page.wait_for_timeout(250)
 
-                        layout = await page.evaluate("""() => {
-                            const docW = document.documentElement.scrollWidth;
-                            const winW = window.innerWidth;
-                            const header = document.querySelector('header.studio-header');
-                            const img = document.querySelector('img[src^="data:image/jpeg"]');
-                            return {
-                                overflowPx: Math.max(0, docW - winW),
-                                headerH: header ? Math.round(header.getBoundingClientRect().height) : null,
-                                stageImgH: img ? Math.round(img.getBoundingClientRect().height) : null,
-                            };
-                        }""")
+                            await page.add_script_tag(content=axe_source)
+                            axe_res = await page.evaluate("""async () => {
+                                const res = await axe.run(document, {
+                                    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
+                                });
+                                return res.violations.map(v => ({
+                                    id: v.id,
+                                    impact: v.impact,
+                                    help: v.help,
+                                    nodes: v.nodes.slice(0, 4).map(n => ({
+                                        target: n.target,
+                                        failureSummary: n.failureSummary,
+                                        html: n.html.slice(0, 140),
+                                    }))
+                                }));
+                            }""")
 
-                        page.remove_listener("console", on_console)
-                        page.remove_listener("pageerror", on_pageerr)
-                        page.remove_listener("websocket", on_ws)
+                            layout = await page.evaluate("""() => {
+                                const docW = document.documentElement.scrollWidth;
+                                const winW = window.innerWidth;
+                                const header = document.querySelector('header.studio-header');
+                                const img = document.querySelector('img[src^="data:image/jpeg"]');
+                                return {
+                                    overflowPx: Math.max(0, docW - winW),
+                                    headerH: header ? Math.round(header.getBoundingClientRect().height) : null,
+                                    stageImgH: img ? Math.round(img.getBoundingClientRect().height) : null,
+                                };
+                            }""")
 
-                        ws_unexpected = (route != "/studio" and len(ws_opens) > 0)
-                        entry = {
-                            "viewport": vp_name,
-                            "theme": theme,
-                            "route": route,
-                            "violations": axe_res,
-                            "overflowPx": layout["overflowPx"],
-                            "headerH": layout["headerH"],
-                            "stageImgH": layout["stageImgH"],
-                            "consoleErrors": console_errs,
-                            "pageErrors": page_errs,
-                            "wsUnexpected": ws_unexpected,
-                        }
-                        report.append(entry)
-                        total_violations += len(axe_res)
-                        if layout["overflowPx"] > 2:
-                            total_overflows += 1
-                        total_errors += len(console_errs) + len(page_errs) + (1 if ws_unexpected else 0)
+                            page.remove_listener("console", on_console)
+                            page.remove_listener("pageerror", on_pageerr)
+                            page.remove_listener("websocket", on_ws)
 
-                    await ctx.close()
+                            ws_unexpected = (route != "/studio" and len(ws_opens) > 0)
+                            entry = {
+                                "viewport": vp_name,
+                                "theme": theme,
+                                "route": route,
+                                "violations": axe_res,
+                                "overflowPx": layout["overflowPx"],
+                                "headerH": layout["headerH"],
+                                "stageImgH": layout["stageImgH"],
+                                "consoleErrors": console_errs,
+                                "pageErrors": page_errs,
+                                "wsUnexpected": ws_unexpected,
+                            }
+                            report.append(entry)
+                            total_violations += len(axe_res)
+                            if layout["overflowPx"] > 2:
+                                total_overflows += 1
+                            total_errors += len(console_errs) + len(page_errs) + (1 if ws_unexpected else 0)
+
+                        await ctx.close()
+
+            if ARGS.part != "interactive":
+                await asyncio.gather(*(audit_viewport(*vp) for vp in VIEWPORTS))
 
             # --- v2 Interactive E2E & axe-core Flow Audits (Zero AI cost) ---
             interactive_checks: list[str] = []
