@@ -167,6 +167,7 @@ def compile_inspector_surface(
                     "resolvedIssuesCount": summary.resolved_issues_count,
                     "beforeIssuesByKind": summary.before_issues_by_kind,
                     "afterIssuesByKind": summary.after_issues_by_kind,
+                    "remainingFindings": summary.remaining_findings,
                     "repairAttempts": summary.repair_attempts,
                     "totalDurationS": round(summary.total_duration_s, 1),
                     "takeControl": take_control,

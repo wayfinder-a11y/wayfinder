@@ -134,6 +134,7 @@ export interface RunSummary {
   resolved_issues_count?: number;
   before_issues_by_kind?: Record<string, number>;
   after_issues_by_kind?: Record<string, number>;
+  remaining_findings?: string[];
   repair_attempts?: number;
   total_duration_s: number;
 }

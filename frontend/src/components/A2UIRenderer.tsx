@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { A2UIComponent, PersonaOption } from "../types";
 import { formatReadableCss } from "../utils/exportReport";
+import { describeOpenFindings } from "../utils/openFindings";
 
 interface A2UIRendererProps {
   components: A2UIComponent[];
@@ -244,6 +245,7 @@ export function A2UIRenderer({
 
             if (item.component === "VerificationProofCard") {
               const healed = p.afterStatus === "completed";
+              const openFindings = describeOpenFindings(p.remainingFindings);
               return (
                 <article key={item.id} className={`a2ui-card ${healed ? "proof-pass" : ""}`}>
                   <div className="card-top-row">
@@ -259,13 +261,13 @@ export function A2UIRenderer({
                   <div className="proof-grid">
                     <div className="proof-metric">
                       <span className="label">Before Patch</span>
-                      <span className="val" style={{ color: "var(--accent-danger)" }}>
+                      <span className="val" style={{ color: p.beforeStatus === "blocked" ? "var(--accent-danger)" : undefined }}>
                         {p.beforeStatus === "blocked" ? "✕ Blocked" : "✓ Passed"} ({p.beforeSteps} steps)
                       </span>
                     </div>
                     <div className="proof-metric">
                       <span className="label">After Live Heal</span>
-                      <span className="val" style={{ color: "var(--accent-emerald)" }}>
+                      <span className="val" style={{ color: p.afterStatus === "completed" ? "var(--accent-emerald)" : "var(--accent-danger)" }}>
                         {p.afterStatus === "completed" ? "✓ Completed" : p.afterStatus} ({p.afterSteps} steps)
                       </span>
                     </div>
@@ -283,13 +285,23 @@ export function A2UIRenderer({
                         </span>
                       </>
                     )}
-                    {p.afterIssuesByKind?.uncaptioned_media > 0 && (
-                      <> · {p.afterIssuesByKind.uncaptioned_media} needs a person: real captions</>
-                    )}
                     {p.repairAttempts > 0 && (
                       <> · Auto-repaired (Pass {p.repairAttempts + 1})</>
                     )}
                   </p>
+
+                  {openFindings.length > 0 && (
+                    <div className="card-body">
+                      <strong>Still open ({openFindings.length})</strong>
+                      <ul className="open-findings">
+                        {openFindings.map((f) => (
+                          <li key={f.selector + f.text}>
+                            <code>{f.selector}</code> {f.text}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
                   {Array.isArray(p.wcagCriteriaFixed) && p.wcagCriteriaFixed.length > 0 && (
                     <div className="decision-row">
