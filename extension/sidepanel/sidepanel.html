@@ -23,6 +23,9 @@
         <select id="lens-select" class="lens-select">
           <option value="off">Off — Original Page</option>
           <option value="color_blind">Color Blindness (Deuteranopia)</option>
+          <option value="protanopia">Color Blindness (Protanopia)</option>
+          <option value="tritanopia">Color Blindness (Tritanopia)</option>
+          <option value="reduced_motion">Reduced Motion (Stop Animations)</option>
           <option value="low_vision">Low Vision (Cataract Blur)</option>
           <option value="tunnel_vision">Tunnel Vision (Glaucoma)</option>
           <option value="focus_ruler">Cognitive Focus Ruler</option>
@@ -38,6 +41,11 @@
       <label class="toggle-row" id="auto-row" hidden>
         <input id="chk-auto" type="checkbox" />
         <span>Always auto-heal this site on future visits</span>
+      </label>
+
+      <label class="toggle-row" id="watch-row" hidden>
+        <input id="chk-watch-dom" type="checkbox" checked />
+        <span>Keep fixes synced on dynamic SPA changes</span>
       </label>
 
       <div id="alert-box" class="alert" role="alert" hidden></div>

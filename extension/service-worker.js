@@ -26,6 +26,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
       type: "wf_apply_patch",
       css_patch: entry.css_patch || "",
       dom_fixes: entry.dom_fixes || [],
+      watch_dom: Boolean(entry.watchDom ?? true),
     });
     await chrome.action.setBadgeText({ tabId, text: "ON" });
     await chrome.action.setBadgeBackgroundColor({ tabId, color: "#047857" });

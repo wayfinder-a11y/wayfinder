@@ -10,6 +10,8 @@ const btnToggle = document.getElementById("btn-toggle");
 const btnDownloadPatch = document.getElementById("btn-download-patch");
 const autoRow = document.getElementById("auto-row");
 const chkAuto = document.getElementById("chk-auto");
+const watchRow = document.getElementById("watch-row");
+const chkWatchDom = document.getElementById("chk-watch-dom");
 const alertBox = document.getElementById("alert-box");
 const results = document.getElementById("results");
 const summaryHeading = document.getElementById("summary-heading");
@@ -67,7 +69,9 @@ async function init() {
     if (saved) {
       currentPatch = saved;
       chkAuto.checked = Boolean(saved.autoApply);
+      chkWatchDom.checked = saved.watchDom !== false;
       autoRow.hidden = false;
+      watchRow.hidden = false;
       btnToggle.hidden = false;
       btnDownloadPatch.hidden = false;
       renderBarriers(saved);
@@ -117,14 +121,16 @@ btnHeal.addEventListener("click", async () => {
       type: "wf_apply_patch",
       css_patch: data.css_patch,
       dom_fixes: data.dom_fixes,
+      watch_dom: chkWatchDom.checked,
     });
 
-    currentPatch = { ...data, autoApply: chkAuto.checked };
+    currentPatch = { ...data, autoApply: chkAuto.checked, watchDom: chkWatchDom.checked };
     patchActive = true;
     btnToggle.hidden = false;
     btnToggle.textContent = "Disable Patch";
     btnDownloadPatch.hidden = false;
     autoRow.hidden = false;
+    watchRow.hidden = false;
     statusPill.textContent = "HEALED";
     statusPill.classList.add("ok");
     await chrome.action.setBadgeText({ tabId: tab.id, text: "ON" });
@@ -158,6 +164,7 @@ btnToggle.addEventListener("click", async () => {
         type: "wf_apply_patch",
         css_patch: currentPatch.css_patch,
         dom_fixes: currentPatch.dom_fixes,
+        watch_dom: chkWatchDom.checked,
       });
       patchActive = true;
       btnToggle.textContent = "Disable Patch";
@@ -176,6 +183,26 @@ chkAuto.addEventListener("change", async () => {
   if (savedPatches[currentHostname]) {
     savedPatches[currentHostname].autoApply = chkAuto.checked;
     await chrome.storage.local.set({ savedPatches });
+  }
+});
+
+chkWatchDom.addEventListener("change", async () => {
+  if (currentHostname) {
+    const { savedPatches = {} } = await chrome.storage.local.get("savedPatches");
+    if (savedPatches[currentHostname]) {
+      savedPatches[currentHostname].watchDom = chkWatchDom.checked;
+      await chrome.storage.local.set({ savedPatches });
+    }
+  }
+  if (currentTabId && patchActive) {
+    try {
+      await chrome.tabs.sendMessage(currentTabId, {
+        type: "wf_set_watch_dom",
+        watch_dom: chkWatchDom.checked,
+      });
+    } catch {
+      // Ignore detached tab errors
+    }
   }
 });
 
