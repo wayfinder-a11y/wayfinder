@@ -1,0 +1,69 @@
+"""Gemini calls must not hang a run, and visitors must not see raw API errors."""
+from __future__ import annotations
+
+import asyncio
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.engines.direct_gemini import DirectGeminiEngine
+from app.orchestrator import describe_run_error
+
+
+@pytest.mark.asyncio
+async def test_hanging_call_is_cut_off_and_retried():
+    calls = 0
+
+    async def call():
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            await asyncio.sleep(30)
+        return "ok"
+
+    engine = DirectGeminiEngine(api_key="test_key")
+    assert await asyncio.wait_for(engine._with_retry(call, timeout=0.05), timeout=3) == "ok"
+    assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_call_that_always_hangs_raises_timeout():
+    async def call():
+        await asyncio.sleep(30)
+
+    engine = DirectGeminiEngine(api_key="test_key")
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(engine._with_retry(call, retries=2, timeout=0.05), timeout=3)
+
+
+@pytest.mark.asyncio
+async def test_permanent_error_is_not_retried():
+    calls = 0
+
+    async def call():
+        nonlocal calls
+        calls += 1
+        raise ValueError("400 INVALID_ARGUMENT")
+
+    with pytest.raises(ValueError):
+        await DirectGeminiEngine(api_key="test_key")._with_retry(call, timeout=1)
+    assert calls == 1
+
+
+@pytest.mark.parametrize(
+    ("exc", "expected"),
+    [
+        (RuntimeError("429 RESOURCE_EXHAUSTED {'error': {'code': 429}}"), "busy"),
+        (RuntimeError("503 UNAVAILABLE overloaded"), "busy"),
+        (TimeoutError(), "too long"),
+        (RuntimeError("Page.goto: net::ERR_NAME_NOT_RESOLVED at https://x"), "could not finish"),
+    ],
+)
+def test_run_errors_are_plain_and_hide_api_details(exc: Exception, expected: str):
+    message = describe_run_error(exc)
+    assert expected in message
+    assert "{" not in message and "RESOURCE_EXHAUSTED" not in message and "net::" not in message
+    assert "Quick Scan" in message

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
 from collections import Counter
 import time
 import uuid
@@ -35,6 +36,9 @@ from app.protocols.browser import BrowserDriver, BrowserSession
 from app.protocols.channel import RealtimeSink
 
 
+logger = logging.getLogger(__name__)
+
+
 def _infer_goal_from_probe(probe: DOMProbeFacts) -> str:
     """Fast deterministic 1-sentence suggested journey goal for arbitrary external URLs."""
     text = (probe.aria_snapshot + " " + probe.visible_text_excerpt).lower()
@@ -46,6 +50,18 @@ def _infer_goal_from_probe(probe: DOMProbeFacts) -> str:
     if any(k in text for k in ("cookie", "accept", "consent", "privacy")):
         return f"On {title}, dismiss any cookie/consent banner with the keyboard and reach the primary call-to-action."
     return f"On {title}, tab through the primary navigation and activate the main link or button while checking focus and readability."
+
+
+def describe_run_error(exc: Exception) -> str:
+    """Plain message for a visitor. The technical cause goes to the server log."""
+    text = str(exc).lower()
+    if isinstance(exc, TimeoutError):
+        cause = "Gemini took too long to answer, so the audit stopped."
+    elif any(code in text for code in ("429", "503", "resource_exhausted", "overloaded", "unavailable")):
+        cause = "Gemini is busy right now, so the audit stopped."
+    else:
+        cause = "The audit could not finish on this page."
+    return f"{cause} Try again in a minute, or run Quick Scan, which needs no AI."
 
 
 class WayfinderSessionController:
@@ -1056,11 +1072,12 @@ class WayfinderSessionController:
             await self._set_phase(PhaseId.IDLE, "Audit stopped.")
             raise
         except Exception as exc:
+            logger.error("Audit failed: %s: %s", type(exc).__name__, self._safe_redact(str(exc)))
             await self._sink.send_json(
                 {
                     "type": "error",
                     "code": "run_failed",
-                    "message": f"Audit encountered an error: {exc}",
+                    "message": describe_run_error(exc),
                 }
             )
             await self._set_phase(PhaseId.IDLE, "Error occurred.")

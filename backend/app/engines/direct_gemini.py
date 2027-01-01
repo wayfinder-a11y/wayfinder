@@ -121,14 +121,17 @@ class DirectGeminiEngine:
             self._client = genai.Client(api_key=self._api_key, http_options={"api_version": "v1beta"})
         return self._client
 
-    async def _with_retry(self, fn: Callable[[], Coroutine[Any, Any, T]], retries: int = 3) -> T:
+    async def _with_retry(self, fn: Callable[[], Coroutine[Any, Any, T]], retries: int = 3, timeout: float = 30.0) -> T:
+        """Run one Gemini call with a time limit for each attempt, and retry when the failure is temporary."""
         delay = 0.6
         for attempt in range(retries):
             try:
-                return await fn()
+                return await asyncio.wait_for(fn(), timeout=timeout)
             except Exception as exc:
                 msg = str(exc).lower()
-                transient = any(code in msg for code in ("429", "503", "resource_exhausted", "overloaded", "unavailable"))
+                transient = isinstance(exc, TimeoutError) or any(
+                    code in msg for code in ("429", "503", "504", "resource_exhausted", "overloaded", "unavailable")
+                )
                 if not transient or attempt == retries - 1:
                     raise
                 await asyncio.sleep(delay + random.uniform(0.05, 0.35))
@@ -655,7 +658,7 @@ class DirectGeminiEngine:
             )
 
         try:
-            resp = await self._with_retry(_call)
+            resp = await self._with_retry(_call, timeout=10.0)
             ms = int((time.perf_counter() - t0) * 1000)
         finally:
             await self._emit_activity(on_activity, "decision_2", "idle", int((time.perf_counter() - t0) * 1000))
@@ -788,7 +791,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
             )
 
         try:
-            resp = await self._with_retry(_call)
+            resp = await self._with_retry(_call, retries=2, timeout=50.0)
         finally:
             ms = int((time.perf_counter() - t0) * 1000)
             await self._emit_activity(on_activity, "neon_4", "idle", ms)
@@ -934,7 +937,7 @@ Return JSON with keys:
             )
 
         try:
-            resp = await self._with_retry(_call)
+            resp = await self._with_retry(_call, retries=2, timeout=50.0)
         finally:
             ms = int((time.perf_counter() - t0) * 1000)
             await self._emit_activity(on_activity, "neon_4", "idle", ms)
@@ -1007,7 +1010,7 @@ Return JSON matching the schema with:
                 ),
             )
 
-        resp = await self._with_retry(_call)
+        resp = await self._with_retry(_call, retries=2, timeout=50.0)
         data = _extract_json_block(resp.text or "{}")
         result = TabHealResponse.model_validate(data)
         from app.patch_safety import validate_patch_safety
@@ -1067,7 +1070,7 @@ Use the attached screenshot (if provided) together with `nearby_text`, `src`, `r
                 ),
             )
 
-        resp = await self._with_retry(_call)
+        resp = await self._with_retry(_call, retries=2, timeout=50.0)
         data = _extract_json_block(resp.text or "{}")
         result = AssistDescribeResponse.model_validate(data)
         for item in result.descriptions:
@@ -1117,7 +1120,7 @@ Return JSON matching the schema with:
                 ),
             )
 
-        resp = await self._with_retry(_call)
+        resp = await self._with_retry(_call, retries=2, timeout=50.0)
         data = _extract_json_block(resp.text or "{}")
         result = AssistSimplifyResponse.model_validate(data)
         result.latency_ms = int((time.perf_counter() - t0) * 1000)
