@@ -50,6 +50,7 @@ const PERSONA_SHORT: Record<PersonaId, string> = {
   low_vision: "Low Vision",
   color_blind: "Color Blind",
   tunnel_vision: "Tunnel Vision",
+  deaf_hard_of_hearing: "Deaf / HoH",
   motor_tremor: "Motor Tremor",
   switch_access: "Switch Access",
   cognitive_dyslexia: "Dyslexia & Load",
@@ -417,6 +418,11 @@ export function BrowserTheater({
                 <div className="bezel-sr" aria-hidden="true" title={displayOverlay.a11y_announcement}>
                   <span className="bezel-sr-tag">{persona === "switch_access" ? "SCAN" : "SR"}</span>
                   <span>{displayOverlay.a11y_announcement}</span>
+                </div>
+              ) : persona === "deaf_hard_of_hearing" && applyLens ? (
+                <div className="bezel-sr" aria-hidden="true">
+                  <span className="bezel-sr-tag">MUTED</span>
+                  <span>Zero audio — checking captions, transcripts &amp; visual alerts</span>
                 </div>
               ) : (
                 <div className="bezel-hint">

@@ -3,11 +3,12 @@ export type PersonaId =
   | "low_vision"
   | "color_blind"
   | "tunnel_vision"
+  | "deaf_hard_of_hearing"
   | "motor_tremor"
   | "switch_access"
   | "cognitive_dyslexia";
 
-export type PersonaCategory = "vision" | "motor" | "cognitive";
+export type PersonaCategory = "vision" | "hearing" | "motor" | "cognitive";
 
 export type PhaseId = "idle" | "experience" | "heal" | "verify" | "complete";
 

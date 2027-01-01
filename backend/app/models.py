@@ -10,6 +10,7 @@ class PersonaId(str, Enum):
     LOW_VISION = "low_vision"
     COLOR_BLIND = "color_blind"
     TUNNEL_VISION = "tunnel_vision"
+    DEAF_HARD_OF_HEARING = "deaf_hard_of_hearing"
     MOTOR_TREMOR = "motor_tremor"
     SWITCH_ACCESS = "switch_access"
     COGNITIVE_DYSLEXIA = "cognitive_dyslexia"

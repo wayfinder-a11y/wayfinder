@@ -90,6 +90,17 @@ const FALLBACK_PERSONAS: PersonaOption[] = [
     simulation_badge: "Radial Aperture",
   },
   {
+    id: "deaf_hard_of_hearing",
+    category: "hearing",
+    label: "Deaf / Hard of Hearing (Captions & Alerts)",
+    short_label: "Deaf / HoH",
+    description: "Zero audio perception. Flags uncaptioned media, unmuted autoplay, and sound-only cues.",
+    who_it_helps: "Deaf and hard-of-hearing users (~430M globally) and anyone in silent environments.",
+    try_it_prompt: "Imagine all audio is muted — inspect videos and alerts for captions, transcripts, and visible cues.",
+    wcag_focus: ["1.2.2 Captions", "1.4.2 Audio Control"],
+    simulation_badge: "Audio Muted · Caption Audit",
+  },
+  {
     id: "motor_tremor",
     category: "motor",
     label: "Motor Tremor & Precision",

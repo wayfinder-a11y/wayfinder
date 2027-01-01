@@ -13,7 +13,7 @@ from app.models import PersonaId, Point
 @dataclass(frozen=True)
 class PersonaSpec:
     id: PersonaId
-    category: Literal["vision", "motor", "cognitive"]
+    category: Literal["vision", "hearing", "motor", "cognitive"]
     label: str
     short_label: str
     description: str
@@ -77,6 +77,19 @@ PERSONA_SPECS: dict[PersonaId, PersonaSpec] = {
         voice_name="Leda",
         uses_visual_input=True,
         simulation_badge="Radial Aperture · Peripheral Loss",
+    ),
+    PersonaId.DEAF_HARD_OF_HEARING: PersonaSpec(
+        id=PersonaId.DEAF_HARD_OF_HEARING,
+        category="hearing",
+        label="Deaf / Hard of Hearing (Captions & Alerts)",
+        short_label="Deaf / HoH",
+        description="Zero audio perception. Flags uncaptioned video/audio, unmuted autoplay, and sound-only notifications lacking visual alerts or transcripts.",
+        who_it_helps="Deaf and hard-of-hearing users (~430M globally with disabling hearing loss) and anyone in silent environments.",
+        try_it_prompt="Imagine all sound is completely muted — inspect video/audio players and alerts for captions, transcripts, and visible cues.",
+        wcag_focus=["1.2.2 Captions (Prerecorded)", "1.2.1 Audio-only & Video-only", "1.4.2 Audio Control"],
+        voice_name="Orus",
+        uses_visual_input=True,
+        simulation_badge="Audio Muted · Caption & Alert Audit",
     ),
     PersonaId.MOTOR_TREMOR: PersonaSpec(
         id=PersonaId.MOTOR_TREMOR,

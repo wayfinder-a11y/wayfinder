@@ -8,6 +8,7 @@ import {
   Palette,
   SlidersHorizontal,
   ToggleRight,
+  VolumeX,
 } from "lucide-react";
 import type { PersonaCategory, PersonaId, PersonaOption } from "../types";
 
@@ -29,6 +30,8 @@ function DisabilityIcon({ id }: { id: PersonaId }) {
       return <Palette size={13} aria-hidden="true" />;
     case "tunnel_vision":
       return <CircleDot size={13} aria-hidden="true" />;
+    case "deaf_hard_of_hearing":
+      return <VolumeX size={13} aria-hidden="true" />;
     case "motor_tremor":
       return <Hand size={13} aria-hidden="true" />;
     case "switch_access":
@@ -40,6 +43,7 @@ function DisabilityIcon({ id }: { id: PersonaId }) {
 
 const CATEGORY_ORDER: { key: PersonaCategory; label: string }[] = [
   { key: "vision", label: "Vision" },
+  { key: "hearing", label: "Hearing" },
   { key: "motor", label: "Motor" },
   { key: "cognitive", label: "Cog" },
 ];

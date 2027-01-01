@@ -324,6 +324,11 @@ class DirectGeminiEngine:
                 "You have glaucoma tunnel vision and only see a narrow circular cone at the center of the screen. "
                 "Corner close buttons, distant labels, and far-away validation banners are hidden in darkness until you scan."
             ),
+            PersonaId.DEAF_HARD_OF_HEARING: (
+                "You are Deaf / Hard of Hearing and perceive ZERO audio. You cannot hear autoplay videos, audio cues, "
+                "or spoken instructions. Call out any video/audio lacking captions, subtitles, transcripts, controls, "
+                "or visual alert alternatives!"
+            ),
             PersonaId.COGNITIVE_DYSLEXIA: (
                 "You experience dyslexia and cognitive visual crowding. Call out dense low-contrast fine print, "
                 "disappearing placeholder-only labels, ambiguous CTAs, and confusing popup distractions."
@@ -542,6 +547,7 @@ class DirectGeminiEngine:
                     "missing_label": "Icon-only button or placeholder-only input lacks an accessible name.",
                     "low_contrast": "Low contrast or blurry text is hard to read.",
                     "color_only": "Availability, status, or validation error relies solely on color (e.g. red vs green) without text or icon.",
+                    "uncaptioned_media": "Video/audio lacks captions, subtitles, transcripts, controls, or visual alert alternatives.",
                     "tiny_target": "Interactive control is smaller than 24x24px causing misclicks.",
                     "hover_only": "Menu or control only reveals on mouse hover.",
                     "cognitive_overload": "Disappearing placeholder-only labels, dense crowding, or confusing modal distraction.",
@@ -667,6 +673,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
    - For COLOR-ONLY statuses or availability (e.g., green vs red `.day-cell`, `.legend-dot`, `.input.bad` red border errors, WCAG 1.4.1): add unmistakable non-color cues! Add diagonal stripes/hatching + `aria-disabled="true"` + visible `×` / strikethrough (`text-decoration: line-through`) on `.day-cell.unavailable`, add `✓` / bold solid border on open `.day-cell`, add explicit text badges inside `.color-legend` (`✓ Open` vs `✕ Full`), and inject a visible `role="alert"` / `aria-live="polite"` error message right beside/above failed fields.
    - For COGNITIVE/DYSLEXIA clarity (WCAG 3.3.2 & 1.4.12): inject persistent visible `<label for="...">` elements directly above placeholder-only inputs (guarded with `dataset.wfLabelAdded`) and improve line-height (`1.6`) and contrast on muted helper text.
    - For TUNNEL VISION & SWITCH ACCESS: keep error feedback and dismiss buttons high-contrast and near the main focal content, preserve natural linear `Tab` order with zero positive `tabindex` or traps.
+   - For DEAF / HARD OF HEARING (WCAG 1.2.2 / 1.4.2): pause or mute unmuted `autoplay` `<video>`/`<audio>`, ensure `controls` attribute is present, attach a visible caption/transcript banner directly below media using `document.createElement` + `textContent` (guarded by `dataset.wfTranscriptAdded`), and surface high-contrast visual `role="status"` alerts for sound-only notifications.
 3. For each item in `barriers`, provide a REAL CSS selector matching an element currently in the DOM (e.g. `#promo-close`, `#place-order-btn`, `.day-cell`, `#workspace-trigger`, `#auto-renew-toggle`, `#cookie-accept`) and a short `fix_label` (max 28 chars, e.g. `+ role=dialog & Escape`, `+ 34px WCAG targets`) for our Live Surgery overlay!
 4. Also provide a concise `unified_diff`, `pr_title`, and `pr_body` summarizing the WCAG 2.2 fixes.
 """
