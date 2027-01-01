@@ -444,8 +444,19 @@ class WayfinderSessionController:
                     )
                 await self._semaphore.acquire()
                 self._semaphore_acquired = True
-            self._browser = await self._driver.new_session()
-            await self._browser.start_stream(self._sink.send_frame)
+            try:
+                browser = await self._driver.new_session()
+                try:
+                    await browser.start_stream(self._sink.send_frame)
+                except BaseException:
+                    await browser.close()
+                    raise
+                self._browser = browser
+            except BaseException:
+                if self._semaphore_acquired:
+                    self._semaphore.release()
+                    self._semaphore_acquired = False
+                raise
             self._start_idle_reaper()
         return self._browser
 
