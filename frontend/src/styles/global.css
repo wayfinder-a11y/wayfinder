@@ -76,6 +76,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 html,
 body {
   margin: 0;
@@ -146,6 +150,7 @@ button {
 
 /* Single-line crisp Header (<=52px) */
 .studio-header {
+  height: 50px;
   min-height: 50px;
   padding: 6px 16px;
   background: var(--bg-surface);
@@ -186,6 +191,7 @@ button {
 }
 
 .brand-title {
+  display: block;
   margin: 0;
   font-size: 16px;
   font-weight: 800;
@@ -264,6 +270,12 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+}
+
+.studio-live-chip {
+  height: 28px;
+  padding: 0 8px;
   flex-shrink: 0;
 }
 
@@ -1467,9 +1479,11 @@ dialog.wcag-dialog {
 @media (max-width: 767px) {
   .studio-header {
     padding: 6px 12px;
+    height: auto;
     min-height: 48px;
   }
   .header-actions .btn-text { display: none; }
+  .studio-live-chip .live-label { display: none; }
 
   .launch-strip {
     padding: 6px 10px;

@@ -167,6 +167,23 @@ async def main() -> int:
 
                 # 0. Showcase WCAG 2.2 footer popup (keyboard Esc + light-dismiss + axe)
                 await page.goto(f"{BASE}/", wait_until="networkidle")
+                hdr_showcase = await page.evaluate("""() => {
+                    const header = document.querySelector('header.studio-header');
+                    const brand = document.querySelector('.brand-link');
+                    const nav = document.querySelector('.primary-nav');
+                    const firstNav = document.querySelector('.primary-nav .nav-link');
+                    const actions = document.querySelectorAll('.header-actions button');
+                    const themeBtn = actions[actions.length - 1];
+                    return {
+                        headerH: Math.round(header.getBoundingClientRect().height),
+                        brandX: brand.getBoundingClientRect().left,
+                        brandY: brand.getBoundingClientRect().top,
+                        navX: nav.getBoundingClientRect().left,
+                        navY: nav.getBoundingClientRect().top,
+                        firstNavX: firstNav.getBoundingClientRect().left,
+                        themeRight: themeBtn.getBoundingClientRect().right,
+                    };
+                }""")
                 wcag_btns = page.locator("button.wcag-info-btn")
                 assert await wcag_btns.count() == 10, f"Expected 10 WCAG info buttons, found {await wcag_btns.count()}"
                 first_wcag_btn = wcag_btns.first
@@ -207,6 +224,27 @@ async def main() -> int:
                     "() => { const img = document.querySelector('img[src^=\"data:image/jpeg\"]'); return img && img.complete && img.naturalWidth > 0; }",
                     timeout=10000,
                 )
+                hdr_studio = await page.evaluate("""() => {
+                    const header = document.querySelector('header.studio-header');
+                    const brand = document.querySelector('.brand-link');
+                    const nav = document.querySelector('.primary-nav');
+                    const firstNav = document.querySelector('.primary-nav .nav-link');
+                    const actions = document.querySelectorAll('.header-actions button');
+                    const themeBtn = actions[actions.length - 1];
+                    return {
+                        headerH: Math.round(header.getBoundingClientRect().height),
+                        brandX: brand.getBoundingClientRect().left,
+                        brandY: brand.getBoundingClientRect().top,
+                        navX: nav.getBoundingClientRect().left,
+                        navY: nav.getBoundingClientRect().top,
+                        firstNavX: firstNav.getBoundingClientRect().left,
+                        themeRight: themeBtn.getBoundingClientRect().right,
+                    };
+                }""")
+                assert hdr_studio["headerH"] == hdr_showcase["headerH"], f"headerH jumped@{theme}: {hdr_showcase} vs {hdr_studio}"
+                for k in ("brandX", "brandY", "navX", "navY", "firstNavX", "themeRight"):
+                    assert abs(hdr_studio[k] - hdr_showcase[k]) <= 1, f"{k} jumped@{theme}: {hdr_showcase[k]} vs {hdr_studio[k]}"
+                interactive_checks.append(f"header_stable@{theme}")
                 interactive_checks.append(f"deeplink@{theme}")
 
                 # 2. Switch to Pulse Media (/demo/media-hub) preset & run Quick WCAG 2.2 Scan

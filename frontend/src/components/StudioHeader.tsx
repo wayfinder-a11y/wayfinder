@@ -59,15 +59,6 @@ export function StudioHeader({
               )}
             </div>
           </a>
-          {isStudio && (
-            <span
-              className={`status-chip ${connected ? "success" : "danger"}`}
-              aria-label={connected ? "WebSocket connected" : "WebSocket disconnected"}
-            >
-              {connected ? <Wifi size={11} aria-hidden="true" /> : <WifiOff size={11} aria-hidden="true" />}
-              {connected ? "LIVE" : "OFFLINE"}
-            </span>
-          )}
         </div>
 
         <nav className="primary-nav" aria-label="Primary">
@@ -107,6 +98,18 @@ export function StudioHeader({
       )}
 
       <div className="header-actions">
+        {isStudio && (
+          <span
+            role="status"
+            className={`status-chip studio-live-chip ${connected ? "success" : "danger"}`}
+          >
+            {connected ? <Wifi size={11} aria-hidden="true" /> : <WifiOff size={11} aria-hidden="true" />}
+            <span className="live-label">{connected ? "LIVE" : "OFFLINE"}</span>
+            <span className="visually-hidden">
+              {connected ? " WebSocket connected" : " WebSocket disconnected"}
+            </span>
+          </span>
+        )}
         {isStudio && onToggleMute && (
           <button
             type="button"
