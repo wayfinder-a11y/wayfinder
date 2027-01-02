@@ -423,7 +423,7 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
         />
       )}
 
-      {/* Encrypted login data Vault Dialog for a Saved Site */}
+      {/* Encrypted login data of a saved site */}
       <AuthSecretsDialog
         open={Boolean(authSite)}
         onClose={() => setAuthSite(null)}

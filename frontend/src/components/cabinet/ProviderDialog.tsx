@@ -82,19 +82,19 @@ export function ProviderDialog({ oauthProviders, authFetch, onClose, onConnected
       }}
     >
       <div className="dialog-head">
-        <h2 id={titleId}>Connect Source Code System</h2>
-        <button type="button" className="icon-btn" aria-label="Close provider dialog" onClick={() => dialogRef.current?.close()}>
+        <h2 id={titleId}>Connect a code repository</h2>
+        <button type="button" className="icon-btn" aria-label="Close the repository dialog" onClick={() => dialogRef.current?.close()}>
           <X size={16} aria-hidden="true" />
         </button>
       </div>
       <form className="dialog-body" onSubmit={(e) => void connect(e)}>
         <div className="vcs-oauth-box">
           <div className="vcs-oauth-head">
-            <strong>1-Click OAuth (Recommended)</strong>
-            <span className="status-chip success">Per-Repo Selection</span>
+            <strong>Connect with your account (recommended)</strong>
+            <span className="status-chip success">You select the repositories</span>
           </div>
           <p className="card-body">
-            Install our GitHub App to pick <strong>only specific repositories</strong> with short-lived 1-hour tokens — no personal access token needed.
+            With the GitHub App you select the repositories that Wayfinder can use. Each access token works for one hour, and you do not copy a token.
           </p>
           <div className="vcs-oauth-actions">
             <button
@@ -104,7 +104,7 @@ export function ProviderDialog({ oauthProviders, authFetch, onClose, onConnected
               onClick={() => void startOAuthConnect("github")}
             >
               <GitBranch size={14} aria-hidden="true" />
-              <span>{oauthBusy === "github" ? "Redirecting to GitHub…" : "Connect GitHub (Select Repos)"}</span>
+              <span>{oauthBusy === "github" ? "GitHub opens…" : "Connect GitHub"}</span>
             </button>
             <button
               type="button"
@@ -113,7 +113,7 @@ export function ProviderDialog({ oauthProviders, authFetch, onClose, onConnected
               onClick={() => void startOAuthConnect("gitlab")}
             >
               <ExternalLink size={14} aria-hidden="true" />
-              <span>{oauthBusy === "gitlab" ? "Redirecting to GitLab…" : "Connect GitLab (OAuth)"}</span>
+              <span>{oauthBusy === "gitlab" ? "GitLab opens…" : "Connect GitLab"}</span>
             </button>
           </div>
           {import.meta.env.DEV && (!oauthProviders?.github_app.enabled || !oauthProviders?.gitlab_oauth.enabled) && (
@@ -134,42 +134,42 @@ export function ProviderDialog({ oauthProviders, authFetch, onClose, onConnected
         </div>
 
         <div className="vcs-divider" role="separator">
-          <span>Or connect with Access Token / Self-Hosted</span>
+          <span>Or use an access token</span>
         </div>
 
         <div className="auth-sec-banner">
           <ShieldCheck size={16} aria-hidden="true" style={{ color: "var(--accent-emerald)", flexShrink: 0 }} />
-          <span>Your token is verified once, encrypted with <strong>Cloud KMS AES-256-GCM</strong> (AAD-bound to your UID), and never returned to the browser.</span>
+          <span>Wayfinder tests your token, and saves it encrypted with Cloud KMS. The server never sends it back to your browser.</span>
         </div>
         <div className="dialog-form-grid">
           <div className="form-field">
             <label htmlFor="vcs-provider">Provider</label>
             <select id="vcs-provider" className="studio-input" value={provider} onChange={(e) => setProvider(e.target.value as VCSProviderType)}>
               <option value="github">GitHub</option>
-              <option value="gitlab">GitLab (SaaS / Self-Hosted)</option>
+              <option value="gitlab">GitLab (gitlab.com or your own server)</option>
               <option value="bitbucket">Bitbucket Cloud</option>
             </select>
           </div>
           <div className="form-field">
-            <label htmlFor="vcs-label">Connection Label</label>
+            <label htmlFor="vcs-label">Name of this connection</label>
             <input id="vcs-label" className="studio-input" required value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Work GitHub" />
           </div>
         </div>
         {provider === "gitlab" && (
           <div className="form-field">
-            <label htmlFor="vcs-base-url">GitLab Base URL (optional, defaults to https://gitlab.com)</label>
+            <label htmlFor="vcs-base-url">Address of your GitLab server (empty means https://gitlab.com)</label>
             <input id="vcs-base-url" className="studio-input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://gitlab.company.com" />
           </div>
         )}
         {provider === "bitbucket" && (
           <div className="form-field">
-            <label htmlFor="vcs-username">Bitbucket Username (for App Password)</label>
+            <label htmlFor="vcs-username">Bitbucket user name</label>
             <input id="vcs-username" className="studio-input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="your-bitbucket-username" />
           </div>
         )}
         <div className="form-field">
-          <label htmlFor="vcs-token">Access Token / App Password</label>
-          <input id="vcs-token" type="password" className="studio-input" required autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Token with repo write + PR/MR scopes" />
+          <label htmlFor="vcs-token">Access token or app password</label>
+          <input id="vcs-token" type="password" className="studio-input" required autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Must permit changes and pull requests" />
         </div>
         {error && (
           <div className="alert-banner" role="alert">
@@ -178,7 +178,7 @@ export function ProviderDialog({ oauthProviders, authFetch, onClose, onConnected
         )}
         <div className="wcag-dialog-footer">
           <button type="button" className="btn-secondary" onClick={() => dialogRef.current?.close()}>Cancel</button>
-          <button type="submit" className="btn-emerald" aria-disabled={saving || undefined}>Verify &amp; Save Encrypted</button>
+          <button type="submit" className="btn-emerald" aria-disabled={saving || undefined}>Test and save</button>
         </div>
       </form>
     </dialog>

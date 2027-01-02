@@ -174,7 +174,7 @@ export function AuthSecretsDialog({
         <button
           type="button"
           className="icon-btn"
-          aria-label="Close auth settings"
+          aria-label="Close the page login settings"
           onClick={() => dialogRef.current?.close()}
         >
           <X size={16} aria-hidden="true" />
@@ -187,19 +187,19 @@ export function AuthSecretsDialog({
           <span>
             {writeOnly ? (
               <>
-                <strong>Encrypted with Cloud KMS · Origin-scoped · Never sent to Gemini.</strong> Saved values are never
+                <strong>Encrypted with Cloud KMS. Used only on the site of your page. Gemini never gets them.</strong> Saved values are never
                 shown here. New values replace <strong>all</strong> saved values. To delete them, select Clear All.
               </>
             ) : (
               <>
-                <strong>In-memory only · Origin-scoped · Never sent to Gemini.</strong> Headers, cookies, and storage
-                apply strictly to the exact target origin and wipe automatically when your session closes.
+                <strong>Kept only in memory. Used only on the site of your page. Gemini never gets them.</strong> They are deleted when
+                you close the studio.
               </>
             )}
           </span>
         </div>
 
-        <div className="segmented-toggle auth-tabs" role="tablist" aria-label="Authentication method" onKeyDown={onRovingKeyDown}>
+        <div className="segmented-toggle auth-tabs" role="tablist" aria-label="Kind of login data" onKeyDown={onRovingKeyDown}>
           {(
             [
               ["headers", "Headers / Basic"],
@@ -273,7 +273,7 @@ export function AuthSecretsDialog({
 
             <div className="dialog-form-grid" style={{ marginTop: 8 }}>
               <div className="form-field">
-                <label htmlFor={basicUserId}>HTTP Basic Auth Username (optional)</label>
+                <label htmlFor={basicUserId}>User name for HTTP Basic login (optional)</label>
                 <input
                   id={basicUserId}
                   className="studio-input"
@@ -284,7 +284,7 @@ export function AuthSecretsDialog({
                 />
               </div>
               <div className="form-field">
-                <label htmlFor={basicPassId}>HTTP Basic Auth Password</label>
+                <label htmlFor={basicPassId}>Password for HTTP Basic login</label>
                 <input
                   id={basicPassId}
                   type="password"
@@ -302,7 +302,7 @@ export function AuthSecretsDialog({
         {tab === "cookies" && (
           <div role="tabpanel" id="auth-tabpanel" aria-labelledby={`auth-tab-${tab}`} className="auth-panel">
             <div className="form-field">
-              <label htmlFor={cookieId}>Cookie Header String (scoped to target origin)</label>
+              <label htmlFor={cookieId}>Cookies, sent only to the site of your page</label>
               <textarea
                 id={cookieId}
                 className="studio-input"
@@ -319,7 +319,7 @@ export function AuthSecretsDialog({
 
         {tab === "storage" && (
           <div role="tabpanel" id="auth-tabpanel" aria-labelledby={`auth-tab-${tab}`} className="auth-panel">
-            <span className="mobile-sheet-label">localStorage (origin-guarded init script)</span>
+            <span className="mobile-sheet-label">localStorage, set only on the site of your page</span>
             <div className="auth-kv-list">
               {lsRows.map((row, idx) => (
                 <div key={row.id} className="auth-kv-row">
@@ -410,8 +410,8 @@ export function AuthSecretsDialog({
         {tab === "secrets" && (
           <div role="tabpanel" id="auth-tabpanel" aria-labelledby={`auth-tab-${tab}`} className="auth-panel">
             <p className="card-body">
-              Gemini only sees the placeholder name (e.g., <code>{`{{LOGIN_PASS}}`}</code>). Playwright injects the
-              real value privately inside <code>keyboard.type()</code> and redacts it from all logs, probes, and reports.
+              Gemini only sees the placeholder name (e.g., <code>{`{{LOGIN_PASS}}`}</code>). Wayfinder types the
+              real value into your page, and removes it from logs, findings, and reports.
             </p>
             <div className="auth-kv-list">
               {secretRows.map((row, idx) => {
@@ -431,7 +431,7 @@ export function AuthSecretsDialog({
                       id={`${row.id}-v`}
                       type="password"
                       className="studio-input"
-                      placeholder="Secret value (masked)"
+                      placeholder="Secret value"
                       value={row.value}
                       autoComplete="off"
                       onChange={(e) => updateRow(setSecretRows, row.id, "value", e.target.value)}

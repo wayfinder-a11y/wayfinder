@@ -14,8 +14,8 @@ export function ProviderCard({ conn, onTest, onDelete }: ProviderCardProps) {
         ? "GitHub App · Selected Repos"
         : "GitHub App"
       : conn.auth_mode === "oauth"
-        ? "OAuth (KMS Encrypted)"
-        : "KMS Encrypted";
+        ? "Connected account, encrypted"
+        : "Encrypted token";
 
   return (
     <article className="promo-card">
