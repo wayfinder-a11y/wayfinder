@@ -24,6 +24,7 @@ import { HeroLens } from "../components/HeroLens";
 import { SiteFooter } from "../components/SiteFooter";
 import type { RoutePath } from "../components/StudioHeader";
 import type { PersonaId } from "../types";
+import { LensPicture } from "../components/LensPicture";
 import { LENS_GROUPS } from "../utils/lensGroups";
 
 interface ShowcasePageProps {
@@ -585,6 +586,7 @@ export function ShowcasePage({ onNavigate, onWatchStory }: ShowcasePageProps) {
                     const href = `/studio?persona=${d.id}&preset=${d.preset}`;
                     return (
                       <article key={d.id} className="promo-card disability-card">
+                        <LensPicture lens={d.id} />
                         <div className="card-top-row">
                           <span className="status-chip cobalt">
                             <Icon size={12} aria-hidden="true" />

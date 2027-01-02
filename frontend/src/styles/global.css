@@ -2602,6 +2602,108 @@ dialog.auth-dialog {
   color: var(--text-secondary);
 }
 
+/* Pictures of the lenses: one page, twelve limits. Nothing moves. */
+.lens-picture {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #fff;
+}
+.lens-picture img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 275%;
+  height: auto;
+  max-width: none;
+  transform: translate(-2.7%, -35.8%);
+}
+.lens-picture p {
+  position: absolute;
+  inset: auto auto 8px 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.lens-picture p svg { vertical-align: -2px; }
+.lens-picture-screen_reader { background: #05070b; }
+.lens-picture-screen_reader p { inset: 50% 12px auto; transform: translateY(-50%); background: none; color: #cbd5e1; font-weight: 500; line-height: 1.7; }
+.lens-picture-screen_reader strong { color: #fff; }
+.lens-picture-low_vision img { filter: blur(3px) contrast(0.6) brightness(1.08); }
+.lens-picture .lens-picture-half { clip-path: inset(0 0 0 19.5%); }
+.lens-picture-line { position: absolute; inset: 0 auto 0 46%; width: 3px; background: #fff; box-shadow: 0 0 0 1px #0f172a; }
+.lens-picture-tunnel_vision::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 58% 50%, transparent 16%, rgba(4, 6, 10, 0.97) 34%);
+}
+.lens-picture-magnifier_reflow img { width: 550%; transform: translate(-16.4%, -45.3%); }
+.lens-picture-cognitive_dyslexia img { filter: contrast(0.7); }
+.lens-picture-cognitive_dyslexia .lens-picture-ghost { opacity: 0.35; transform: translate(-2.45%, -35.6%); }
+.lens-picture-deaf_hard_of_hearing img,
+.lens-picture-vestibular_motion img { opacity: 0.45; }
+.lens-picture-sign { position: absolute; inset: 0; margin: auto; padding: 8px; border-radius: 50%; background: #0f172a; box-sizing: content-box; }
+.lens-picture-photosensitive_epilepsy::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #1e293b;
+}
+.lens-picture-photosensitive_epilepsy p { z-index: 2; }
+.lens-picture-pause {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background:
+    linear-gradient(#fff 0 0) 20px 50% / 5px 20px no-repeat,
+    linear-gradient(#fff 0 0) 31px 50% / 5px 20px no-repeat,
+    #0f172a;
+}
+.lens-picture-ring { position: absolute; left: 52.5%; top: 41%; width: 11.5%; height: 18.5%; box-sizing: border-box; border: 3px solid #1d4ed8; border-radius: 4px; }
+.lens-picture-pointer { position: absolute; fill: #0f172a; stroke: #fff; }
+.pointer-0 { left: 47%; top: 34%; opacity: 0.45; }
+.pointer-1 { left: 68%; top: 48%; opacity: 0.65; }
+.pointer-2 { left: 56%; top: 62%; }
+
+/* On a phone the picture stands beside the text, so the list of lenses is short */
+@media (max-width: 639px) {
+  .lens-group > .disability-matrix { grid-template-columns: 1fr; gap: 12px; }
+  .disability-card {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: 4px 14px;
+    padding: 14px;
+  }
+  .disability-card .lens-picture { grid-row: 1 / span 4; align-self: start; }
+  .lens-picture-screen_reader span { display: none; }
+  .lens-picture p { inset: auto 4px 4px; padding: 2px 5px; font-size: 12px; }
+  .lens-picture-screen_reader p { inset: 50% 8px auto; }
+  .lens-picture-pointer { width: 16px; height: 16px; }
+  .lens-picture-sign,
+  .lens-picture-pause { scale: 0.6; }
+  .lens-picture-ring { border-width: 2px; }
+  .disability-card .card-top-row { display: none; }
+  .disability-card .disability-card-footer {
+    grid-column: 1 / -1;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+}
+
 /* Architecture table */
 .impact-kpi-grid {
   display: grid;
