@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Protocol
+from urllib.parse import urlsplit
 
 from app.models import CreatePRResponse, VCSFileItem, VCSRepoItem
 
@@ -40,3 +41,19 @@ def pick_preferred_file(names_to_paths: dict[str, str]) -> str | None:
         if name.endswith((".html", ".tsx", ".jsx", ".vue", ".svelte")):
             return path
     return None
+
+
+GITLAB_COM = "https://gitlab.com"
+
+
+def clean_server_address(raw: str) -> str:
+    """Only https, a host, a port, and a path. A "?" or "#" could cut off the path that Wayfinder adds."""
+    text = raw.strip().rstrip("/")
+    if not text:
+        return ""
+    if "://" not in text:
+        text = f"https://{text}"
+    parts = urlsplit(text)
+    if parts.scheme != "https" or not parts.hostname or "@" in parts.netloc or any(c in text for c in "?#\\ \t\r\n"):
+        raise ValueError("Use the https address of your GitLab server, for example https://gitlab.company.com.")
+    return text

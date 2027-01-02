@@ -23,6 +23,22 @@ from app.models import (
 )
 
 
+MAX_LIST_CHARS = 12_000  # about 3,000 tokens
+
+
+def _list_for_prompt(items: list[dict[str, Any]]) -> str:
+    """Keep whole items until the limit, and short values. Each character costs money, and a visitor can send very long ones."""
+    kept: list[dict[str, str]] = []
+    size = 0
+    for item in items:
+        short = {str(key)[:60]: str(value)[:600] for key, value in list(item.items())[:12]}
+        size += len(json.dumps(short))
+        if size > MAX_LIST_CHARS:
+            break
+        kept.append(short)
+    return json.dumps(kept, indent=2)[: 2 * MAX_LIST_CHARS]
+
+
 SAFE_ATTRIBUTES = {"alt", "controls", "dir", "for", "lang", "role", "scope", "tabindex", "title"}
 
 
@@ -43,7 +59,7 @@ class ExtensionEngine(GeminiClient):
 
         profile_section = ""
         if req.profiles:
-            joined = ", ".join(req.profiles)
+            joined = ", ".join(req.profiles)[:300]
             profile_section = (
                 f"\nUser's active assistive profile(s): {joined}\n"
                 f"Color vision correction mode: {req.color_vision_mode}\n"
@@ -54,11 +70,11 @@ class ExtensionEngine(GeminiClient):
         prompt = f"""You are a WCAG 2.2 accessibility engineer powering the Wayfinder Chrome Extension.
 Analyze this live browser tab and return ONLY safe, declarative fixes (NO arbitrary JavaScript strings).
 
-URL: {req.url}
-Title: {req.title}{profile_section}
+URL: {req.url[:500]}
+Title: {req.title[:300]}{profile_section}
 
 Detected DOM probe issues:
-{json.dumps(req.issues[:25], indent=2)}
+{_list_for_prompt(req.issues[:25])}
 
 HTML Excerpt:
 ```html
@@ -108,14 +124,14 @@ Return JSON matching the schema with:
         """Describe unlabeled images, charts, or icon buttons in context for blind & low-vision users."""
         client = self._get_client()
         t0 = time.perf_counter()
-        profiles_txt = ", ".join(req.profiles) if req.profiles else "screen_reader, low_vision"
+        profiles_txt = ", ".join(req.profiles)[:300] if req.profiles else "screen_reader, low_vision"
 
         prompt = f"""You are a concise, accurate screen-reader assistant helping a user with profile(s): {profiles_txt}.
-Page URL: {req.url}
-Page Title: {req.title}
+Page URL: {req.url[:500]}
+Page Title: {req.title[:300]}
 
 Unlabeled or cryptic elements detected on this page:
-{json.dumps([item.model_dump() for item in req.items[:15]], indent=2)}
+{_list_for_prompt([item.model_dump() for item in req.items[:15]])}
 
 Return JSON matching the schema with:
 - `summary`: 1 brief sentence summarizing how many items were labeled.
@@ -168,14 +184,14 @@ Use the attached screenshot (if provided) together with `nearby_text`, `src`, `r
         prompt = f"""You are a cognitive accessibility reading & form assistant.
 Rewrite the content below in {target_level}. Preserve every important date, fee, warning, or deadline accurately.
 
-Page URL: {req.url}
-Page Title: {req.title}
+Page URL: {req.url[:500]}
+Page Title: {req.title[:300]}
 
 Selected text (prioritize this if non-empty):
 {req.selected_text[:4000]}
 
 Form fields detected on this page:
-{json.dumps(req.form_fields[:20], indent=2)}
+{_list_for_prompt(req.form_fields[:20])}
 
 Fallback page excerpt:
 {req.page_excerpt[:3500]}

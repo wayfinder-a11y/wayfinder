@@ -14,7 +14,7 @@ from app.a2ui import FINDING_NAMES, WHOLE_PAGE, compile_inspector_surface, compi
 from app.auth_firebase import FirebaseUser, LoginRequired, check_login, has_access, verify_firebase_token
 from app.auth_secrets import SecretVault, origin_string
 from app.config import settings
-from app.drivers.target_url import validate_and_resolve_url
+from app.drivers.target_url import PageLoadError, validate_and_resolve_url
 from app.models import (
     A2UIUserAction,
     AgentAction,
@@ -62,6 +62,9 @@ logger = logging.getLogger(__name__)
 
 
 # The slowest measured run, with a second repair, took about 160 s
+BROWSER_WAIT_S = 60.0
+RESULT_IDLE_S = 600.0  # a person reads the result, and then uses the repaired page
+LONG_VISIT_S = 900.0  # after this time, a live page ends when all browsers are in use
 RUN_LIMIT_S = 420.0
 FINDING_SHOW_S = 3.0
 MARKS_SHOW_S = 1.5  # the repaired places, with marks
@@ -132,6 +135,7 @@ class WayfinderSessionController:
         self._last_activity_ts: float = time.monotonic()
         self._idle_timeout_s: float = 240.0
         self._idle_task: asyncio.Task[None] | None = None
+        self._browser_since = 0.0
         self._max_progress_pct: int = 0
         self._hold_picture = False  # no picture of the page while it loads again
         self._stop_notes: dict[str, str] = {}  # why a pass stopped before the goal
@@ -148,16 +152,17 @@ class WayfinderSessionController:
                 await asyncio.sleep(30)
                 if self._browser is None:
                     return
-                if self._phase != PhaseId.IDLE:
+                if self._phase not in (PhaseId.IDLE, PhaseId.COMPLETE):
                     self._touch_activity()
                     continue
-                if time.monotonic() - self._last_activity_ts >= self._idle_timeout_s:
+                now = time.monotonic()
+                limit = self._idle_timeout_s if self._phase == PhaseId.IDLE else RESULT_IDLE_S
+                idle = now - self._last_activity_ts >= limit
+                others_wait = now - self._browser_since >= LONG_VISIT_S and self._semaphore.locked()
+                if idle or others_wait:
                     await self._release_browser()
                     await self._sink.send_json(
-                        {
-                            "type": "preview_idle",
-                            "message": "Preview paused to save Chromium capacity — click Reload or interact to resume.",
-                        }
+                        {"type": "preview_idle", "message": "The live page is paused, so that other people can use the browser. Press Reload to open it again."}
                     )
                     return
 
@@ -167,6 +172,9 @@ class WayfinderSessionController:
         if self._browser:
             await self._browser.close()
             self._browser = None
+        self._return_place()
+
+    def _return_place(self) -> None:
         if self._semaphore_acquired:
             self._semaphore.release()
             self._semaphore_acquired = False
@@ -691,8 +699,16 @@ class WayfinderSessionController:
                             "waiting": True,
                         }
                     )
-                await self._semaphore.acquire()
+                try:
+                    await asyncio.wait_for(self._semaphore.acquire(), BROWSER_WAIT_S)
+                except TimeoutError as exc:
+                    self._return_place()
+                    raise PageLoadError("All live browsers are still in use. Try again in a few minutes.") from exc
+                except BaseException:
+                    self._return_place()
+                    raise
                 self._semaphore_acquired = True
+            self._browser_since = time.monotonic()
             try:
                 browser = await self._driver.new_session(
                     device=desired_device,
@@ -707,9 +723,7 @@ class WayfinderSessionController:
                 self._browser = browser
                 self._active_session_key = desired_key
             except BaseException:
-                if self._semaphore_acquired:
-                    self._semaphore.release()
-                    self._semaphore_acquired = False
+                self._return_place()
                 raise
             self._start_idle_reaper()
         return self._browser
@@ -718,16 +732,14 @@ class WayfinderSessionController:
         """A visitor must always get a result or a message, also when a part of the run never returns."""
         if self._charge_run and self._engine.is_configured:
             try:
+                # Only look: _pay_for_run() counts when the page is open
                 if not has_access(self._user):
                     if not _is_demo(payload.target_url) or not self._visit:
                         raise LoginRequired
-                    self._visit.guest_audit()
-                await self._charge_run(self._user)
-            except LoginRequired as exc:
-                await self._sink.send_json({"type": "error", "code": "login_required", "message": str(exc)})
-                return
-            except PaidLimitReached as limit:
-                await self._sink.send_json({"type": "error", "code": limit.code, "message": limit.message})
+                    self._visit.check_guest_audit()
+                await self._charge_run(self._user, count=False)
+            except (LoginRequired, PaidLimitReached) as limit:
+                await self._send_limit(limit)
                 return
         try:
             await asyncio.wait_for(self._run_pipeline(payload), RUN_LIMIT_S)
@@ -735,6 +747,24 @@ class WayfinderSessionController:
             logger.error("Audit stopped after %.0f s", RUN_LIMIT_S)
             message = "The audit took too long on this page, so it stopped. Try again, or run Quick Scan, which needs no AI."
             await self._sink.send_json({"type": "error", "code": "run_failed", "message": message})
+
+    async def _send_limit(self, limit: LoginRequired | PaidLimitReached) -> None:
+        code = limit.code if isinstance(limit, PaidLimitReached) else "login_required"
+        await self._sink.send_json({"type": "error", "code": code, "message": str(limit)})
+
+    async def _pay_for_run(self) -> None:
+        """Count the audit directly before the first Gemini call. An audit that does not start costs nothing."""
+        if not self._charge_run:
+            return
+        guest = self._visit if not has_access(self._user) else None
+        if guest:
+            guest.guest_audit()
+        try:
+            await self._charge_run(self._user)
+        except BaseException:
+            if guest:
+                guest.give_back_guest_audit()
+            raise
 
     async def _run_pipeline(self, payload: StartRunPayload) -> None:
         t_start = time.perf_counter()
@@ -788,6 +818,7 @@ class WayfinderSessionController:
                 await self._set_phase(PhaseId.IDLE, "Stopped at anti-bot gate.")
                 return
 
+            await self._pay_for_run()
             await add_keyboard_trap(browser, initial_probe)
             before_total = len(initial_probe.issues)
             before_axe = after_axe = await self._count_axe(browser)
@@ -1087,6 +1118,9 @@ class WayfinderSessionController:
         except asyncio.CancelledError:
             await self._set_phase(PhaseId.IDLE, "Audit stopped.")
             raise
+        except (LoginRequired, PaidLimitReached) as limit:
+            await self._set_phase(PhaseId.IDLE, "")
+            await self._send_limit(limit)
         except Exception as exc:
             logger.error("Audit failed: %s: %s", type(exc).__name__, self._safe_redact(str(exc)))
             await self._sink.send_json(
@@ -1598,6 +1632,7 @@ class WayfinderSessionController:
         """Handle structured A2UI userAction events sent back from the frontend catalog."""
         name = action.action_name
         ctx = action.context
+        self._touch_activity()
 
         if name == "toggle_patch" and self._browser and self._patch:
             desired = bool(ctx.get("enabled", not self._patch_enabled))

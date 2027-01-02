@@ -31,8 +31,9 @@ def controller():
     class Engine:
         is_configured = True
 
-    async def charge(user):
-        charged.append(user)
+    async def charge(user, count=True):
+        if count:
+            charged.append(user)
 
     ctrl = WayfinderSessionController(session_id="s", sink=Sink(), driver=None, engine=Engine(), semaphore=asyncio.Semaphore(1), charge_run=charge)
     return ctrl, sent, charged
@@ -76,6 +77,7 @@ async def test_a_guest_gets_one_audit_of_a_demo_page_each_day(public_service, mo
     ran = []
 
     async def pipeline(payload):
+        await ctrl._pay_for_run()
         ran.append(payload.target_url)
 
     monkeypatch.setattr(ctrl, "_run_pipeline", pipeline)
@@ -90,6 +92,32 @@ async def test_a_guest_gets_one_audit_of_a_demo_page_each_day(public_service, mo
     ctrl._user, ctrl._visit = GOOGLE, Visit(limits, "a")
     await ctrl._run_with_limit(demo)
     assert len(ran) == 3
+
+
+@pytest.mark.asyncio
+async def test_a_guest_keeps_the_audit_when_it_does_not_start(public_service, monkeypatch):
+    ctrl, sent, _ = controller()
+    ctrl._visit = Visit(VisitorLimits(), "a")
+    full = [True]
+
+    async def charge(user, count=True):
+        if full[0] and count:
+            raise PaidLimitReached("daily_limit", "used up")
+
+    async def page_does_not_open(payload):
+        pass
+
+    ctrl._charge_run = charge
+    demo = StartRunPayload(target_url="/demo/checkout", goal="Buy")
+    with pytest.raises(PaidLimitReached):
+        await ctrl._pay_for_run()
+    monkeypatch.setattr(ctrl, "_run_pipeline", page_does_not_open)
+    await ctrl._run_with_limit(demo)
+    full[0] = False
+    await ctrl._pay_for_run()
+    with pytest.raises(LoginRequired):
+        await ctrl._pay_for_run()
+    assert sent == []
 
 
 def test_paid_routes_need_the_login(public_service):

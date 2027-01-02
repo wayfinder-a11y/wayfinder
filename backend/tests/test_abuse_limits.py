@@ -1,6 +1,9 @@
 """Limits for one visitor, the size of a request, and what a hostile page can reach."""
 import asyncio
+import json
+import time
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -10,10 +13,11 @@ from app import main, visitor_limits
 from app.auth_secrets import is_same_site
 from app.drivers import egress_proxy, playwright_cdp
 from app.drivers.target_url import is_public_ip
-from app.engines.gemini_extension import is_safe_attribute
+from app.engines.gemini_extension import MAX_LIST_CHARS, _list_for_prompt, is_safe_attribute
 from app.models import MAX_SOURCE_CHARS, SourceDiffRequest, StartRunPayload, TabDomFix
 from app.orchestrator import WayfinderSessionController
 from app.usage_guard import UsageGuard
+from app.vcs import get_vcs_provider
 from app.visitor_limits import LIVE_BROWSERS, PER_HOUR, SOCKETS, TooMuchWork, Visit, VisitorLimits
 
 FROM = {"x-forwarded-for": "192.0.2.7"}
@@ -96,12 +100,73 @@ def test_ipv6_addresses_of_one_connection_are_one_visitor():
 def test_large_requests_are_refused():
     client = TestClient(main.app)
     size = visitor_limits.MAX_BODY_BYTES + 1
+    assert client.post("/api/assist/describe", content=b"x" * size).status_code == 422  # a screenshot can be larger
     assert client.post("/api/assist/simplify", content=b"x" * size).status_code == 413
     assert client.post("/api/assist/simplify", content=iter([b"x" * size])).status_code == 413  # without a declared size
     with pytest.raises(ValidationError):
         StartRunPayload(target_url="/demo/checkout", goal="x" * 1001)
     with pytest.raises(ValidationError):
         SourceDiffRequest(source_code="x" * (MAX_SOURCE_CHARS + 1), patch={})
+
+
+def test_many_wrong_items_give_a_short_answer():
+    answer = TestClient(main.app).post("/api/heal/tab", content=b'{"url":"x","issues":[' + b"1," * 400_000 + b"1]}")
+    assert answer.status_code == 422 and len(answer.content) < 3000 and "input" not in answer.json()["detail"][0]
+
+
+def test_long_values_do_not_go_into_a_prompt():
+    huge = "x" * 900_000
+    assert len(_list_for_prompt([{"detail": huge, huge: "a"}] * 200)) <= 2 * MAX_LIST_CHARS
+    assert json.loads(_list_for_prompt([{"selector": "#a", "kind": "tiny_target"}])) == [{"selector": "#a", "kind": "tiny_target"}]
+
+
+@pytest.mark.parametrize("address", ["http://127.0.0.1:18082/any/path?q=1#", "https://a.example/#", "https://a.example/?q", "https://u:p@a.example", "http://a.example", "file:///etc"])
+def test_a_repository_server_needs_a_plain_https_address(address):
+    with pytest.raises(ValueError, match="https address"):
+        get_vcs_provider("gitlab", token="t", base_url=address)
+
+
+@pytest.mark.asyncio
+async def test_a_repository_server_cannot_be_internal():
+    proxy = egress_proxy.EgressProxy()
+    await proxy.start()
+    try:
+        for address in ("https://127.0.0.1", "https://169.254.169.254", "metadata.google.internal"):
+            with pytest.raises(httpx.ProxyError):
+                await get_vcs_provider("gitlab", token="t", base_url=address, proxy=proxy.address).verify_token()
+    finally:
+        await proxy.stop()
+    assert get_vcs_provider("gitlab", token="t", proxy="http://x")._proxy is None
+    assert get_vcs_provider("github", token="t", base_url="https://a.example")._api == "https://api.github.com"
+
+
+def test_a_closed_tab_gives_its_place_back_while_it_waits(monkeypatch):
+    """Before this, two reloads while all browsers are in use blocked the visitor."""
+    limits = VisitorLimits()
+    monkeypatch.setattr(main, "visitor_limits", limits)
+    monkeypatch.setattr(main, "session_semaphore", asyncio.Semaphore(0))
+    with TestClient(main.app) as client:
+        for n in range(LIVE_BROWSERS + 1):
+            with client.websocket_connect(f"/ws/session/wait{n}", headers=FROM) as ws:
+                ws.send_json({"type": "preview_url", "payload": {"target_url": "/demo/checkout"}})
+                while (message := ws.receive_json())["type"] in ("connected", "ping", "auth_updated"):
+                    pass
+                assert message.get("waiting"), message
+                ws.close()
+                for _ in range(50):
+                    if not limits._open["browser"]:
+                        break
+                    time.sleep(0.05)
+                assert not limits._open["browser"]
+
+
+@pytest.mark.asyncio
+async def test_a_tab_cannot_fill_the_memory():
+    async def receive():
+        return "x" * 900_000
+
+    with pytest.raises(TooMuchWork):
+        await visitor_limits.Inbox().fill(receive)
 
 
 def test_security_headers():
@@ -177,8 +242,12 @@ async def test_a_public_name_cannot_lead_to_an_internal_server(monkeypatch):
             assert answer.headers.get(egress_proxy.BLOCKED_HEADER) == "internal", address
         assert hits == []
         driver.proxy.local_ports.add(port)  # a demo page of this server stays open
-        await page.goto(f"http://127.0.0.1:{port}/demo?x=1")
-        assert await page.inner_text("body") == "secret" and hits[0] == b"GET /demo?x=1 HTTP/1.1\r\n"
+        await page.goto(f"http://127.0.0.1:{port}/demo/checkout?x=1")
+        assert await page.inner_text("body") == "secret" and hits[0] == b"GET /demo/checkout?x=1 HTTP/1.1\r\n"
+        # A hostile page must not use the API of this server, where it has no address and no limit
+        for head in (f"POST http://127.0.0.1:{port}/demo/checkout", f"GET http://127.0.0.1:{port}/api/presets", f"CONNECT 127.0.0.1:{port}"):
+            assert b"x-wayfinder-blocked: internal" in await ask(f"{head} HTTP/1.1"), head
+        assert len(hits) == 1
     finally:
         await driver.stop()
         server.close()

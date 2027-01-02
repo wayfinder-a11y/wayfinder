@@ -1124,7 +1124,7 @@ class PlaywrightCDPDriver:
                 "args": [
                     f"--proxy-server={self.proxy.address}",
                     "--proxy-bypass-list=<-loopback>",
-                    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
                     "--disable-dev-shm-usage",
                     "--disable-gpu",
                     "--disable-background-timer-throttling",

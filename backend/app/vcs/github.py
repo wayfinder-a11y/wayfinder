@@ -15,13 +15,12 @@ class GitHubProvider:
     def __init__(
         self,
         token: str,
-        base_url: str = "",
         *,
         installation_mode: bool = False,
         account_handle_hint: str = "",
     ) -> None:
         self._token = (token or "").strip()
-        self._api = (base_url.strip().rstrip("/") or GITHUB_API)
+        self._api = GITHUB_API
         self._installation_mode = installation_mode
         self._account_handle_hint = (account_handle_hint or "").strip()
 

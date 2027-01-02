@@ -818,7 +818,7 @@
                     el.dataset.wfExtEscBound = "1";
                     document.addEventListener("keydown", (e) => {
                       if (e.key === "Escape") {
-                        const closeBtn = document.querySelector(fix.value);
+                        const closeBtn = el.querySelector(fix.value); // only a button of this dialog
                         if (closeBtn) closeBtn.click();
                       }
                     });
@@ -848,7 +848,22 @@
     }
   }
 
+  // The same rule as loads_a_file() on the server: a style with an address can send the content of the page away
+  function cssLoadsAFile(css) {
+    const plain = (text) =>
+      text.replace(/\\(?:([0-9a-f]{1,6})\s?|([\s\S]))/gi, (_, hex, char) => {
+        const code = hex ? parseInt(hex, 16) : 0;
+        return char || (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "?");
+      });
+    return [css, css.replace(/\/\*[\s\S]*?\*\//g, "")].map(plain).some(
+      (text) =>
+        /@import\b|\bsrc\s*\(|image-set\s*\(/i.test(text) ||
+        [...text.matchAll(/url\s*\(\s*['"]?\s*([^\s'")]{0,20})/gi)].some((m) => !/^(data:|#)/i.test(m[1])),
+    );
+  }
+
   function applyCssPatch(cssText) {
+    if (cssLoadsAFile(cssText || "")) cssText = "";
     let styleEl = document.getElementById("wf-ext-patch-style");
     if (!styleEl) {
       styleEl = document.createElement("style");

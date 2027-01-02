@@ -24,11 +24,27 @@ _DESTRUCTIVE_CSS_RULES: list[tuple[re.Pattern[str], str]] = [
         re.compile(r"url\s*\(\s*['\"]?\s*javascript:", re.IGNORECASE),
         "CSS contains a javascript: URL",
     ),
-    (
-        re.compile(r"@import\b|url\s*\(\s*['\"]?\s*(?:https?:)?//", re.IGNORECASE),
-        "CSS loads an external resource",
-    ),
 ]
+
+_CSS_ESCAPE_RE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})\s?|(.))", re.DOTALL)
+_CSS_LOAD_RE = re.compile(r"@import\b|\bsrc\s*\(|image-set\s*\(", re.IGNORECASE)
+_CSS_URL_RE = re.compile(r"url\s*\(\s*['\"]?\s*([^\s'\")]{0,20})", re.IGNORECASE)
+
+
+def loads_a_file(css: str) -> bool:
+    """A selector such as input[value^="a"] with a picture can send the content of a page to another server."""
+
+    def character(m: re.Match[str]) -> str:
+        code = int(m[1], 16) if m[1] else 0
+        return m[2] or (chr(code) if 0 < code <= 0x10FFFF else "?")
+
+    # Read it with and without comments: a string can hold "/*" and hide the rule after it
+    for text in (css, _CSS_COMMENT_RE.sub("", css)):
+        plain = _CSS_ESCAPE_RE.sub(character, text)
+        if _CSS_LOAD_RE.search(plain) or any(not t.lower().startswith(("data:", "#")) for t in _CSS_URL_RE.findall(plain)):
+            return True
+    return False
+
 
 _FORBIDDEN_JS_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bdocument\.write(?:ln)?\s*\("), "document.write() is forbidden"),
@@ -91,6 +107,8 @@ def validate_patch_safety(css_patch: str, js_patch: str) -> tuple[bool, list[str
         for pat, reason in _DESTRUCTIVE_CSS_RULES:
             if pat.search(css_no_comments):
                 violations.append(reason)
+        if loads_a_file(css):
+            violations.append("CSS loads an external resource")
 
     if js.strip():
         # Read the raw code: removing comments first would let a string such as "/*" hide a forbidden call

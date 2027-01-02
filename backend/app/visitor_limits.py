@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections import Counter, OrderedDict, deque
+from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
 from app.auth_firebase import GUEST_LIMIT_TEXT, LoginRequired
@@ -16,7 +18,11 @@ PER_HOUR: dict[FreeWork, int] = {"page": 120, "pull_request": 10}
 DAY_S = 86_400.0
 LIVE_BROWSERS = 2
 SOCKETS = 4
-MAX_BODY_BYTES = 8 * 1024 * 1024  # the extension sends one screenshot
+MAX_BODY_BYTES = 1024 * 1024
+LARGE_BODY_BYTES = {
+    "/api/assist/describe": 8 * 1024 * 1024,  # the extension sends one screenshot
+    "/api/pr/create": 2 * 1024 * 1024,  # a complete source file
+}
 
 
 class TooMuchWork(PageLoadError):
@@ -49,6 +55,16 @@ class VisitorLimits:
             raise TooMuchWork(f"You reached the limit of {limit} {what} in one hour. Try again later.")
         used.append(now)
 
+    def check_guest_audit(self, visitor: str) -> None:
+        """Refuse before the page opens. count() decides."""
+        now = time.monotonic()
+        if visitor and sum(now - t < DAY_S for t in self._done.get(("guest_audit", visitor), ())) >= settings.guest_audits_per_day:
+            raise LoginRequired(GUEST_LIMIT_TEXT)
+
+    def give_back(self, work: FreeWork, visitor: str) -> None:
+        if used := self._done.get((work, visitor)):
+            used.pop()
+
     def enter(self, place: Literal["browser", "socket"], visitor: str) -> bool:
         """Take one place. The caller must give it back with leave()."""
         limit = LIVE_BROWSERS if place == "browser" else SOCKETS
@@ -72,8 +88,14 @@ class Visit:
     def open_page(self) -> None:
         self._limits.count("page", self._visitor)
 
+    def check_guest_audit(self) -> None:
+        self._limits.check_guest_audit(self._visitor)
+
     def guest_audit(self) -> None:
         self._limits.count("guest_audit", self._visitor)
+
+    def give_back_guest_audit(self) -> None:
+        self._limits.give_back("guest_audit", self._visitor)
 
     def take_browser(self) -> None:
         if self._has_browser:
@@ -86,6 +108,30 @@ class Visit:
         if self._has_browser:
             self._has_browser = False
             self._limits.leave("browser", self._visitor)
+
+
+class Inbox:
+    """The messages of one tab, in their order. The reader sees a closed tab also while the work waits."""
+
+    MAX_CHARS = 2_000_000
+    MAX_MESSAGES = 2_000
+
+    def __init__(self) -> None:
+        self._waiting: asyncio.Queue[str] = asyncio.Queue()
+        self._chars = 0
+
+    async def fill(self, receive: Callable[[], Awaitable[str]]) -> None:
+        while True:
+            raw = await receive()
+            self._chars += len(raw)
+            if self._chars > self.MAX_CHARS or self._waiting.qsize() >= self.MAX_MESSAGES:
+                raise TooMuchWork("This tab sends too many messages.")
+            self._waiting.put_nowait(raw)
+
+    async def get(self) -> str:
+        raw = await self._waiting.get()
+        self._chars -= len(raw)
+        return raw
 
 
 SECURITY_HEADERS = [
@@ -114,12 +160,13 @@ class RequestGuard:
             await self._app(scope, receive, send)
             return
         size, started = 0, False
+        limit = LARGE_BODY_BYTES.get(scope["path"], MAX_BODY_BYTES)
 
         async def guarded_receive() -> Any:
             nonlocal size
             message = await receive()
             size += len(message.get("body", b""))
-            if size > MAX_BODY_BYTES:
+            if size > limit:
                 raise _TooLarge
             return message
 
@@ -136,7 +183,7 @@ class RequestGuard:
 
         declared = dict(scope["headers"]).get(b"content-length", b"0")
         try:
-            if declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+            if declared.isdigit() and int(declared) > limit:
                 raise _TooLarge
             await self._app(scope, guarded_receive, guarded_send)
         except _TooLarge:

@@ -13,9 +13,11 @@ from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import quote
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
@@ -57,10 +59,11 @@ from app.personas import PERSONA_SPECS
 from app.presets import DEMO_PRESETS, get_preset_by_id
 from app.route_meta import render_route_meta
 from app.run_helpers import describe_bad_request, service_error
-from app.usage_guard import PaidLimitReached, PaidWork, extra_source_cents, service_guard
+from app.usage_guard import COST_CENTS, PaidLimitReached, PaidWork, extra_source_cents, service_guard
 from app.vault_crypto import EnvelopeCrypto
 from app.vcs import get_vcs_provider
-from app.visitor_limits import RequestGuard, TooMuchWork, Visit, VisitorLimits
+from app.vcs.base import GITLAB_COM
+from app.visitor_limits import Inbox, RequestGuard, TooMuchWork, Visit, VisitorLimits
 from app.vcs.oauth import (
     build_gitlab_authorize_url,
     exchange_gitlab_code,
@@ -91,18 +94,14 @@ async def signed_in(user: FirebaseUser | None = Depends(get_optional_user)) -> N
         raise HTTPException(status_code=401, detail=str(exc)) from exc
 
 
-def paid(work: PaidWork) -> Any:
-    """A route that costs money counts it first. Without a key the route does no paid work."""
-
-    async def check(request: Request, user: FirebaseUser | None = Depends(get_optional_user)) -> None:
-        if not agent_engine.is_configured:
-            return
-        try:
-            await usage_guard.charge(work, usage_guard.visitor_key(request.headers), account_of(user))
-        except PaidLimitReached as limit:
-            raise HTTPException(status_code=429, detail=limit.message) from limit
-
-    return Depends(check)
+async def pay(work: PaidWork, request: Request, user: FirebaseUser | None, cents: int | None = None) -> None:
+    """Call it in the route and not as a dependency: then a request that is not valid costs nothing."""
+    if not agent_engine.is_configured:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not configured on the server.")
+    try:
+        await usage_guard.charge(work, usage_guard.visitor_key(request.headers), account_of(user), cents=cents)
+    except PaidLimitReached as limit:
+        raise HTTPException(status_code=429, detail=limit.message) from limit
 
 
 def account_of(user: FirebaseUser | None) -> str:
@@ -181,6 +180,12 @@ def _vcs_to_dto(doc: dict[str, Any]) -> VCSConnectionDTO:
     )
 
 
+async def _checked_network() -> str:
+    """The same proxy as for Chromium: it connects only to public addresses."""
+    await browser_driver.proxy.start()
+    return browser_driver.proxy.address
+
+
 async def _load_vcs_provider(uid: str, conn_id: str) -> tuple[dict[str, Any], Any]:
     doc = await cabinet_store.get_vcs(uid, conn_id)
     if not doc:
@@ -209,12 +214,16 @@ async def _load_vcs_provider(uid: str, conn_id: str) -> tuple[dict[str, Any], An
     aad = f"{uid}:vcs:{conn_id}"
     payload = await vault_crypto.decrypt_dict(doc["encrypted_token"], aad=aad)
     token = str(payload.get("token") or "")
-    provider = get_vcs_provider(
-        doc["provider"],
-        token=token,
-        base_url=str(doc.get("base_url") or ""),
-        username=str(doc.get("username") or ""),
-    )
+    try:
+        provider = get_vcs_provider(
+            doc["provider"],
+            token=token,
+            base_url=str(doc.get("base_url") or ""),
+            username=str(doc.get("username") or ""),
+            proxy=await _checked_network(),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return doc, provider
 
 
@@ -258,6 +267,13 @@ app.add_middleware(
 
 
 app.add_middleware(RequestGuard)
+
+
+@app.exception_handler(RequestValidationError)
+async def refuse_wrong_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """The first errors are enough, and without the wrong content: it can be very long, and it can be a password."""
+    errors = [{"loc": list(e["loc"]), "msg": str(e["msg"])[:300], "type": e["type"]} for e in exc.errors()[:5]]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 class WebSocketRealtimeSink:
@@ -557,9 +573,7 @@ async def start_gitlab_oauth_connect(
             detail="GitLab OAuth is not configured yet on this server.",
         )
     label = str((body or {}).get("label") or "").strip()[:80]
-    base_url = str((body or {}).get("base_url") or "https://gitlab.com").strip().rstrip("/")
-    if not base_url.startswith("https://"):
-        base_url = "https://gitlab.com"
+    base_url = GITLAB_COM  # the secret of this app must go to no other server
     origin = _resolve_public_origin(request)
     redirect_uri = f"{origin}/api/cabinet/vcs/gitlab/callback"
     state = issue_oauth_state(user.uid, "gitlab", label=label, base_url=base_url, secret=_oauth_state_key())
@@ -584,7 +598,7 @@ async def gitlab_oauth_callback(
         state_data = verify_oauth_state(state, "gitlab", secret=_oauth_state_key())
         uid = str(state_data["uid"])
         label_override = str(state_data.get("label") or "").strip()
-        base_url = str(state_data.get("base_url") or "https://gitlab.com").strip().rstrip("/") or "https://gitlab.com"
+        base_url = GITLAB_COM
         if not code:
             raise ValueError("GitLab did not return an authorization code.")
         origin = _resolve_public_origin(request)
@@ -614,7 +628,7 @@ async def gitlab_oauth_callback(
                 "auth_mode": "oauth",
                 "label": label_override or f"GitLab ({account_handle})",
                 "account_handle": account_handle,
-                "base_url": "" if base_url == "https://gitlab.com" else base_url,
+                "base_url": "",
                 "username": "",
                 "encrypted_token": envelope,
                 "last_verified_at": int(time.time() * 1000),
@@ -637,16 +651,15 @@ async def create_vcs_connection(
     req: VCSConnectionCreate,
     user: FirebaseUser = Depends(get_current_user),
 ) -> VCSConnectionDTO:
-    provider = get_vcs_provider(
-        req.provider,
-        token=req.token,
-        base_url=req.base_url,
-        username=req.username,
-    )
     try:
+        provider = get_vcs_provider(
+            req.provider, token=req.token, base_url=req.base_url, username=req.username, proxy=await _checked_network()
+        )
         account_handle = await provider.verify_token()
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=400, detail="Wayfinder cannot reach this server. It must have a public address.") from exc
 
     import uuid as _uuid, time as _time
     conn_id = f"vcs_{_uuid.uuid4().hex[:12]}"
@@ -659,7 +672,7 @@ async def create_vcs_connection(
             "provider": req.provider,
             "label": req.label.strip(),
             "account_handle": account_handle,
-            "base_url": req.base_url.strip().rstrip("/"),
+            "base_url": req.base_url.strip().rstrip("/") if req.provider == "gitlab" else "",
             "username": req.username.strip(),
             "encrypted_token": envelope,
             "last_verified_at": int(_time.time() * 1000),
@@ -716,7 +729,7 @@ async def delete_vcs_connection(conn_id: str, user: FirebaseUser = Depends(get_c
     return {"deleted": True}
 
 
-@app.post("/api/pr/diff", response_model=SourceDiffResponse, dependencies=[Depends(signed_in), paid("source_change")])
+@app.post("/api/pr/diff", response_model=SourceDiffResponse, dependencies=[Depends(signed_in)])
 async def generate_pr_diff(
     req: SourceDiffRequest,
     request: Request,
@@ -731,15 +744,14 @@ async def generate_pr_diff(
         _doc, vcs_provider = await _load_vcs_provider(user.uid, req.vcs_connection_id)
 
     async def charge_size(chars: int) -> None:
-        if extra := extra_source_cents(chars):
-            await usage_guard.charge("source_change", usage_guard.visitor_key(request.headers), account_of(user), cents=extra)
+        await pay("source_change", request, user, COST_CENTS["source_change"] + extra_source_cents(chars))
 
     try:
         return await build_source_diff(
             req, agent_engine, vcs_provider=vcs_provider, driver=browser_driver, charge_size=charge_size
         )
-    except PaidLimitReached as limit:
-        raise HTTPException(status_code=429, detail=limit.message) from limit
+    except HTTPException:
+        raise
     except (json.JSONDecodeError, ValidationError) as exc:
         raise service_error("The source change", exc) from exc
     except ValueError as exc:
@@ -768,33 +780,30 @@ async def create_pr(
         raise service_error("The pull request", exc) from exc
 
 
-@app.post("/api/heal/tab", response_model=TabHealResponse, dependencies=[paid("tab_repair")])
-async def heal_live_tab(req: TabHealRequest) -> TabHealResponse:
+@app.post("/api/heal/tab", response_model=TabHealResponse)
+async def heal_live_tab(req: TabHealRequest, request: Request, user: FirebaseUser | None = Depends(get_optional_user)) -> TabHealResponse:
     """CSP-safe declarative live tab healer for the Wayfinder MV3 Companion Chrome Extension."""
-    if not agent_engine.is_configured:
-        raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not configured on the server.")
+    await pay("tab_repair", request, user)
     try:
         return await agent_engine.synthesize_declarative_tab_patch(req)
     except Exception as exc:
         raise service_error("The repair of this tab", exc) from exc
 
 
-@app.post("/api/assist/describe", response_model=AssistDescribeResponse, dependencies=[paid("assist")])
-async def assist_describe(req: AssistDescribeRequest) -> AssistDescribeResponse:
+@app.post("/api/assist/describe", response_model=AssistDescribeResponse)
+async def assist_describe(req: AssistDescribeRequest, request: Request, user: FirebaseUser | None = Depends(get_optional_user)) -> AssistDescribeResponse:
     """Describe unlabeled images, charts, and icon buttons in context for blind & low-vision users."""
-    if not agent_engine.is_configured:
-        raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not configured on the server.")
+    await pay("assist", request, user)
     try:
         return await agent_engine.assist_describe_elements(req)
     except Exception as exc:
         raise service_error("The description", exc) from exc
 
 
-@app.post("/api/assist/simplify", response_model=AssistSimplifyResponse, dependencies=[paid("assist")])
-async def assist_simplify(req: AssistSimplifyRequest) -> AssistSimplifyResponse:
+@app.post("/api/assist/simplify", response_model=AssistSimplifyResponse)
+async def assist_simplify(req: AssistSimplifyRequest, request: Request, user: FirebaseUser | None = Depends(get_optional_user)) -> AssistSimplifyResponse:
     """Simplify dense text or explain confusing form fields in plain language."""
-    if not agent_engine.is_configured:
-        raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not configured on the server.")
+    await pay("assist", request, user)
     try:
         return await agent_engine.assist_simplify_content(req)
     except Exception as exc:
@@ -832,7 +841,7 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
         semaphore=session_semaphore,
         cabinet_store=cabinet_store,
         vault_crypto=vault_crypto,
-        charge_run=lambda user: usage_guard.charge("run", visitor, account_of(user)),
+        charge_run=lambda user, count=True: usage_guard.charge("run", visitor, account_of(user), count=count),
         visit=Visit(visitor_limits, visitor),
     )
 
@@ -841,19 +850,9 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
             await asyncio.sleep(20)
             await sink.send_json({"type": "ping", "ts": asyncio.get_running_loop().time()})
 
-    hb_task = asyncio.create_task(heartbeat())
-    try:
-        await sink.send_json(
-            {
-                "type": "connected",
-                "session_id": session_id,
-                "gemini_configured": agent_engine.is_configured,
-                "chromium_ready": browser_driver.is_ready,
-                "login_required": settings.needs_login,
-            }
-        )
+    async def work(inbox: Inbox) -> None:
         while True:
-            raw = await ws.receive_text()
+            raw = await inbox.get()
             try:
                 msg = json.loads(raw)
             except Exception:
@@ -916,14 +915,41 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
                 await controller.handle_a2ui_action(action)
             elif msg_type == "browser_input":
                 await controller.handle_browser_input(msg.get("payload", {}))
+
+    hb_task = asyncio.create_task(heartbeat())
+    reader = worker = None
+    try:
+        await sink.send_json(
+            {
+                "type": "connected",
+                "session_id": session_id,
+                "gemini_configured": agent_engine.is_configured,
+                "chromium_ready": browser_driver.is_ready,
+                "login_required": settings.needs_login,
+            }
+        )
+        inbox = Inbox()
+        reader = asyncio.create_task(inbox.fill(ws.receive_text))
+        worker = asyncio.create_task(work(inbox))
+        done, _ = await asyncio.wait({reader, worker}, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
     except WebSocketDisconnect:
         pass
     except Exception as exc:
         logger.warning("Session ended by an error: %s", type(exc).__name__)
     finally:
         visitor_limits.leave("socket", visitor)
-        hb_task.cancel()
-        await controller.close()
+        tasks = [task for task in (hb_task, reader, worker) if task is not None]
+
+        async def end_session() -> None:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            await controller.close()
+
+        # The browser must get free also when the server ends this connection during the cleanup
+        await asyncio.shield(asyncio.create_task(end_session()))
 
 
 # --- Static Built Frontend Serving + Per-Route OpenGraph Meta Injection ---

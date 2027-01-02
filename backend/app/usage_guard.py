@@ -105,6 +105,8 @@ class UsageGuard:
     def visitor_key(self, headers: Mapping[str, str]) -> str:
         """Cloud Run adds the real address at the end. A visitor can write all entries before it."""
         address = headers.get("x-forwarded-for", "").rsplit(",", 1)[-1].strip()
+        if not address and os.environ.get("K_SERVICE"):
+            address = "no address"  # Cloud Run always gives one, so this request did not come from the network
         try:
             ip = ipaddress.ip_address(address)
             if ip.version == 6 and ip.ipv4_mapped is None:
@@ -129,8 +131,8 @@ class UsageGuard:
             used.popleft()
         return sum(cents for _, cents in used or ())
 
-    async def charge(self, work: PaidWork, visitor: str = "", account: str = "", *, cents: int | None = None) -> None:
-        """Count the work, or raise PaidLimitReached before it costs money."""
+    async def charge(self, work: PaidWork, visitor: str = "", account: str = "", *, cents: int | None = None, count: bool = True) -> None:
+        """Count the work, or raise PaidLimitReached before it costs money. Without count it only looks."""
         cents = COST_CENTS[work] if cents is None else cents
         part = hashlib.sha256(account.encode()).hexdigest()[:32] if account else "open"
         part_limit = self._account_cents if account else self._open_cents
@@ -145,6 +147,8 @@ class UsageGuard:
             if self._daily_cents and await self._spent_today(day) + cents > self._daily_cents:
                 logger.warning("The AI budget of the day is used up")
                 raise PaidLimitReached("daily_limit", DAILY_LIMIT_TEXT)
+            if not count:
+                return
             self._day_cents += cents
             self._part_cents[part] = self._part_cents.get(part, 0) + cents
             if visitor and not account:

@@ -11,7 +11,7 @@ import socket
 from urllib.parse import urlsplit
 
 from app.config import settings
-from app.drivers.target_url import is_public_ip
+from app.drivers.target_url import ALLOWED_DEMO_PATHS, is_public_ip
 
 logger = logging.getLogger(__name__)
 
@@ -48,9 +48,9 @@ class EgressProxy:
         for task in list(self._tasks):
             task.cancel()
 
-    async def _open(self, host: str, port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    async def _open(self, host: str, port: int, *, demo: bool = False) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         host = host.strip("[]").rstrip(".").lower()
-        if host == "127.0.0.1" and port in self.local_ports:
+        if demo and host == "127.0.0.1" and port in self.local_ports:
             return await asyncio.open_connection(host, port)
         if host.endswith((".internal", ".local", ".localhost")):
             raise BlockedAddress(host)
@@ -81,9 +81,11 @@ class EgressProxy:
             parts = urlsplit(f"//{target}" if tunnel else target)
             if not parts.hostname or (not tunnel and parts.scheme != "http"):
                 raise BlockedAddress("request")
+            # A page must not call the API of this server: only its demo pages are open, and only for reading
+            demo = not tunnel and method == "GET" and parts.path.rstrip("/") in ALLOWED_DEMO_PATHS
             try:
                 up_reader, upstream = await asyncio.wait_for(
-                    self._open(parts.hostname, parts.port or (443 if tunnel else 80)), CONNECT_LIMIT_S
+                    self._open(parts.hostname, parts.port or (443 if tunnel else 80), demo=demo), CONNECT_LIMIT_S
                 )
             except (OSError, TimeoutError):
                 await self._refuse(writer, "502 Bad Gateway", "unreachable")

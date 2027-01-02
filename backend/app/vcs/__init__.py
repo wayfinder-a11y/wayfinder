@@ -15,16 +15,16 @@ def get_vcs_provider(
     username: str = "",
     installation_mode: bool = False,
     account_handle_hint: str = "",
+    proxy: str | None = None,
 ) -> VCSProvider:
     if provider == "github":
         return GitHubProvider(
             token=token,
-            base_url=base_url,
             installation_mode=installation_mode,
             account_handle_hint=account_handle_hint,
         )
     if provider == "gitlab":
-        return GitLabProvider(token=token, base_url=base_url)
+        return GitLabProvider(token=token, base_url=base_url, proxy=proxy)
     if provider == "bitbucket":
         return BitbucketProvider(token=token, username=username)
     raise ValueError(f"Unsupported VCS provider: {provider}")

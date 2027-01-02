@@ -6,17 +6,16 @@ from urllib.parse import quote
 import httpx
 
 from app.models import CreatePRResponse, VCSFileItem, VCSRepoItem
-from app.vcs.base import pick_preferred_file
+from app.vcs.base import GITLAB_COM, clean_server_address, pick_preferred_file
 
 
 class GitLabProvider:
     """GitLab REST API v4 connector (supports gitlab.com and self-hosted GitLab instances)."""
 
-    def __init__(self, token: str, base_url: str = "") -> None:
+    def __init__(self, token: str, base_url: str = "", proxy: str | None = None) -> None:
         self._token = (token or "").strip()
-        host = (base_url or "https://gitlab.com").strip().rstrip("/")
-        if not host.startswith(("http://", "https://")):
-            host = f"https://{host}"
+        host = clean_server_address(base_url) or GITLAB_COM
+        self._proxy = None if host == GITLAB_COM else proxy
         self._base = host
         self._api = f"{host}/api/v4"
 
@@ -25,6 +24,10 @@ class GitLabProvider:
             "PRIVATE-TOKEN": self._token,
             "User-Agent": "Wayfinder-A11y-Studio",
         }
+
+    def _client(self, timeout: float) -> httpx.AsyncClient:
+        """The proxy refuses an internal address. A person can enter any name for their own server."""
+        return httpx.AsyncClient(timeout=timeout, headers=self._headers(), proxy=self._proxy)
 
     def _encode_project(self, repo: str) -> str:
         clean = repo.strip().removeprefix(self._base + "/").strip("/")
@@ -52,14 +55,14 @@ class GitLabProvider:
     async def verify_token(self) -> str:
         if not self._token:
             raise ValueError("GitLab access token is required.")
-        async with httpx.AsyncClient(timeout=12.0, headers=self._headers()) as client:
+        async with self._client(12.0) as client:
             r = await client.get(f"{self._api}/user")
             if r.status_code != 200:
                 raise ValueError(self._err("verify account", r))
             return str(r.json().get("username") or "gitlab-user")
 
     async def list_repos(self, limit: int = 30) -> list[VCSRepoItem]:
-        async with httpx.AsyncClient(timeout=15.0, headers=self._headers()) as client:
+        async with self._client(15.0) as client:
             r = await client.get(
                 f"{self._api}/projects",
                 params={"membership": "true", "simple": "true", "order_by": "last_activity_at", "per_page": min(50, limit)},
@@ -84,7 +87,7 @@ class GitLabProvider:
             params["ref"] = branch
         if path.strip().strip("/"):
             params["path"] = path.strip().strip("/")
-        async with httpx.AsyncClient(timeout=15.0, headers=self._headers()) as client:
+        async with self._client(15.0) as client:
             r = await client.get(f"{self._api}/projects/{pid}/repository/tree", params=params)
             if r.status_code != 200:
                 raise ValueError(self._err("list repository files", r))
@@ -100,7 +103,7 @@ class GitLabProvider:
     async def fetch_file(self, repo: str, file_path: str | None = None, branch: str = "") -> tuple[str, str]:
         pid = self._encode_project(repo)
         ref = branch or "HEAD"
-        async with httpx.AsyncClient(timeout=15.0, headers=self._headers()) as client:
+        async with self._client(15.0) as client:
             target = (file_path or "").strip().lstrip("/")
             if not target:
                 tr = await client.get(f"{self._api}/projects/{pid}/repository/tree", params={"ref": ref, "per_page": "100"})
@@ -129,7 +132,7 @@ class GitLabProvider:
     ) -> CreatePRResponse:
         pid = self._encode_project(repo)
         branch_name = f"wayfinder/a11y-fix-{int(time.time())}"
-        async with httpx.AsyncClient(timeout=20.0, headers=self._headers()) as client:
+        async with self._client(20.0) as client:
             br = await client.post(
                 f"{self._api}/projects/{pid}/repository/branches",
                 json={"branch": branch_name, "ref": base_branch},

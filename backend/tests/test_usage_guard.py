@@ -84,7 +84,7 @@ async def test_a_refused_run_opens_no_browser_and_says_why():
     class Engine:
         is_configured = True
 
-    async def refuse(_user):
+    async def refuse(_user, count=True):
         raise PaidLimitReached("daily_limit", "used up")
 
     ctrl = WayfinderSessionController(
@@ -99,8 +99,8 @@ async def test_a_refused_run_opens_no_browser_and_says_why():
     [
         ("/api/heal/tab", {"url": "https://example.com", "title": "x"}),
         ("/api/assist/describe", {"url": "https://example.com", "items": []}),
-        ("/api/assist/simplify", {"text": "x"}),
-        ("/api/pr/diff", {}),
+        ("/api/assist/simplify", {"url": "https://example.com"}),
+        ("/api/pr/diff", {"source_code": "x", "patch": {"summary": "x", "css_patch": "", "js_patch": "", "barriers": [], "expected_impact": ""}}),
     ],
 )
 def test_each_paid_route_stops_at_the_limit(monkeypatch, path, body):
@@ -114,6 +114,27 @@ def test_each_paid_route_stops_at_the_limit(monkeypatch, path, body):
     answer = TestClient(main.app).post(path, json=body)
     assert answer.status_code == 429, answer.text
     assert "00:00 UTC" in answer.json()["detail"]
+
+
+@pytest.mark.parametrize("path", ["/api/heal/tab", "/api/assist/describe", "/api/assist/simplify", "/api/pr/diff"])
+def test_a_wrong_request_costs_nothing(monkeypatch, path):
+    class Engine:
+        is_configured = True
+
+    guard = UsageGuard(daily_cents=100, visitor_cents=0)
+    monkeypatch.setattr(main, "agent_engine", Engine())
+    monkeypatch.setattr(main, "usage_guard", guard)
+    assert TestClient(main.app).post(path, json={}).status_code == 422
+    assert guard._day_cents == 0
+
+
+@pytest.mark.asyncio
+async def test_a_look_at_the_budget_does_not_count():
+    guard = UsageGuard(daily_cents=COST_CENTS["run"], visitor_cents=0)
+    await guard.charge("run", count=False)
+    await guard.charge("run")
+    with pytest.raises(PaidLimitReached):
+        await guard.charge("run", count=False)
 
 
 def test_a_long_source_file_costs_more():

@@ -27,6 +27,7 @@ from app.models import (
     StartRunPayload,
 )
 from app.orchestrator import WayfinderSessionController
+from app.usage_guard import PaidLimitReached
 from test_orchestrator import FakeBrowserSession, FakeSink
 
 
@@ -266,3 +267,30 @@ async def test_four_real_websocket_clients_against_live_uvicorn_zero_leaks():
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
+
+
+@pytest.mark.asyncio
+async def test_an_audit_is_counted_after_the_page_opens_and_before_gemini_works():
+    driver, log, full = _CountingDriver(), [], True
+    heal_entered, release_heal = asyncio.Event(), asyncio.Event()
+
+    async def charge(_user, count=True):
+        log.append((count, driver.active))
+        if count and full:
+            raise PaidLimitReached("daily_limit", "used up")
+
+    sink = FakeSink()
+    ctrl = WayfinderSessionController(
+        session_id="pay", sink=sink, driver=driver, engine=_SlowHealEngine(heal_entered, release_heal), semaphore=asyncio.Semaphore(1), charge_run=charge
+    )
+    audit = StartRunPayload(target_url="/demo/checkout", goal="Buy", persona=PersonaId.SCREEN_READER, enable_tts=False)
+    await ctrl.start_run(audit)
+    await asyncio.wait_for(ctrl._run_task, timeout=3.0)
+    assert log == [(False, 0), (True, 1)] and not heal_entered.is_set()
+    assert [e["code"] for e in sink.events if e.get("type") == "error"] == ["daily_limit"]
+
+    full = False
+    await ctrl.start_run(audit)
+    await asyncio.wait_for(heal_entered.wait(), timeout=3.0)
+    assert log[2:] == [(False, 1), (True, 1)]
+    await ctrl.close()

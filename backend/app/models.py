@@ -228,7 +228,7 @@ class PatchAnswer(BaseModel):
 
 
 class PatchProposal(PatchAnswer):
-    barriers: list[BarrierItem] = Field(default_factory=list)
+    barriers: list[BarrierItem] = Field(default_factory=list, max_length=300, fail_fast=True)
     css_patch: CodeText = ""
     js_patch: CodeText = ""
     unified_diff: FileText = ""
@@ -265,7 +265,7 @@ class RunSummary(BaseModel):
     before_note: str = ""
     after_note: str = ""
     barriers_fixed: int
-    wcag_criteria_fixed: list[str] = Field(default_factory=list)
+    wcag_criteria_fixed: list[str] = Field(default_factory=list, max_length=300, fail_fast=True)
     before_goal_confidence: float = 0.0
     after_goal_confidence: float = 0.0
     before_issues_count: int = 0
@@ -276,11 +276,11 @@ class RunSummary(BaseModel):
     # Elements that fail a WCAG A or AA rule of axe-core, which is not our code. None: not measured.
     before_axe_count: int | None = None
     after_axe_count: int | None = None
-    remaining_findings: list[str] = Field(default_factory=list)
+    remaining_findings: list[str] = Field(default_factory=list, max_length=300, fail_fast=True)
     repair_attempts: int = 0
     total_duration_s: float = 0.0
-    before_stops: list[str] = Field(default_factory=list)
-    after_stops: list[str] = Field(default_factory=list)
+    before_stops: list[str] = Field(default_factory=list, max_length=300, fail_fast=True)
+    after_stops: list[str] = Field(default_factory=list, max_length=300, fail_fast=True)
 
 
 class SourceDiffRequest(BaseModel):
@@ -377,9 +377,9 @@ class TabDomFix(BaseModel):
 class TabHealRequest(BaseModel):
     url: WebAddress
     title: ModelText = ""
-    issues: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[dict[str, Any]] = Field(default_factory=list, max_length=200, fail_fast=True)
     html_excerpt: FileText = ""
-    profiles: list[str] = Field(default_factory=list)
+    profiles: list[ShortText] = Field(default_factory=list, max_length=20, fail_fast=True)
     color_vision_mode: ColorVisionMode = "deuteranopia"
 
 
@@ -393,20 +393,20 @@ class TabHealResponse(BaseModel):
 
 # --- Extension v2.0 Assistive Aid Endpoints (for people with disabilities) ---
 class AssistDescribeItem(BaseModel):
-    selector: str
-    tag: str = ""
-    src: str = ""
-    nearby_text: str = ""
-    role: str = ""
-    current_label: str = ""
+    selector: ModelText
+    tag: ShortText = ""
+    src: CodeText = ""  # can be a picture inside the address
+    nearby_text: ModelText = ""
+    role: ShortText = ""
+    current_label: ModelText = ""
 
 
 class AssistDescribeRequest(BaseModel):
     url: WebAddress
     title: ModelText = ""
-    items: list[AssistDescribeItem] = Field(default_factory=list)
+    items: list[AssistDescribeItem] = Field(default_factory=list, max_length=100, fail_fast=True)
     screenshot_b64: PictureText | None = None
-    profiles: list[str] = Field(default_factory=list)
+    profiles: list[ShortText] = Field(default_factory=list, max_length=20, fail_fast=True)
 
 
 class AssistDescribedElement(BaseModel):
@@ -426,7 +426,7 @@ class AssistSimplifyRequest(BaseModel):
     url: WebAddress
     title: ModelText = ""
     selected_text: FileText = ""
-    form_fields: list[dict[str, Any]] = Field(default_factory=list)
+    form_fields: list[dict[str, Any]] = Field(default_factory=list, max_length=200, fail_fast=True)
     page_excerpt: FileText = ""
     reading_level: Literal["simple", "standard"] = "simple"
 
@@ -519,8 +519,8 @@ class VCSConnectionCreate(BaseModel):
     provider: VCSProviderType
     label: str = Field(min_length=1, max_length=80)
     token: str = Field(min_length=1, max_length=500)
-    base_url: str = ""
-    username: str = ""
+    base_url: str = Field(default="", max_length=300)
+    username: str = Field(default="", max_length=200)
 
 
 class VCSConnectionDTO(BaseModel):
