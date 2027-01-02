@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 import httpx
-from playwright.async_api import async_playwright
+from playwright.async_api import Page, Route, WebSocketRoute, async_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 AXE_JS = ROOT / "frontend" / "node_modules" / "axe-core" / "axe.min.js"
@@ -47,6 +47,70 @@ def wait_up() -> None:
             pass
         time.sleep(0.3)
     raise RuntimeError("Local Uvicorn failed to start for E2E audit")
+
+
+async def check_source_dialog(page: Page, axe_source: str) -> list[dict]:
+    """Uses a simulated session and a simulated /api/pr/diff: no Gemini call and no pull request."""
+    patch = {"summary": "Named the pay button", "css_patch": ".pay { color: #111; }", "js_patch": "", "barriers": []}
+    card = {"id": "patch", "component": "PatchDiffCard", "props": {"summary": patch["summary"], "cssPatch": patch["css_patch"]}}
+    diff = {"file_path": "checkout.html", "unified_diff": "-<div>Pay</div>\n+<button>Pay</button>", "patched_content": "x"}
+    sockets: list[WebSocketRoute] = []
+
+    def on_socket(ws: WebSocketRoute) -> None:
+        sockets.append(ws)
+        ws.on_message(lambda _: None)
+        ws.send(json.dumps({"type": "connected", "gemini_configured": True}))
+
+    def finish_audit(css: str) -> None:
+        for msg in (
+            {"type": "run_started", "demo_id": "checkout"},
+            {"type": "patch_applied_live", "patch": {**patch, "css_patch": css}},
+            {"type": "a2ui.surfaceUpdate", "surface_id": "inspector", "components": [card]},
+        ):
+            sockets[-1].send(json.dumps(msg))
+
+    async def on_diff(route: Route) -> None:
+        await asyncio.sleep(0.4)
+        await route.fulfill(json=diff)
+
+    await page.route_web_socket("**/ws/session/**", on_socket)
+    await page.route("**/api/pr/diff", on_diff)
+    await page.goto(f"{BASE}/studio", wait_until="networkidle")
+    dialog = page.locator("dialog.pr-dialog")
+    open_button = page.get_by_role("button", name="Source Diff")
+    generate = dialog.locator(".card-actions .primary-cta")
+    result = dialog.get_by_text("UNIFIED GIT DIFF · ")
+
+    finish_audit(".pay { color: #111; }")
+    await open_button.click()
+    await generate.focus()
+    await page.keyboard.press("Enter")
+    await dialog.get_by_text("generating diff").wait_for(timeout=2000)
+    assert await generate.evaluate("el => el === document.activeElement"), "The busy button loses the keyboard focus"
+    await result.wait_for(timeout=4000)
+    await page.add_script_tag(content=axe_source)
+    violations = await page.evaluate("""async () => {
+        const res = await axe.run(document, {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
+        });
+        return res.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, target: v.nodes[0]?.target }));
+    }""")
+
+    await dialog.get_by_role("button", name="GitHub Repo").click()
+    await dialog.get_by_label("GitHub Repository").fill("owner/first")
+    assert await result.count() == 0, "The demo change is offered for a GitHub repository"
+    await generate.click()
+    await result.wait_for(timeout=4000)
+    await dialog.get_by_label("GitHub Repository").fill("owner/second")
+    await result.wait_for(state="detached", timeout=2000)
+    await generate.click()
+    await result.wait_for(timeout=4000)
+    await page.keyboard.press("Escape")
+    assert await open_button.evaluate("el => el === document.activeElement"), "The focus does not go back after Escape"
+    finish_audit(".pay { color: #222; }")
+    await open_button.click()
+    assert await result.count() == 0, "The dialog shows the change of the audit before"
+    return violations
 
 
 async def main() -> int:
@@ -357,6 +421,16 @@ async def main() -> int:
                         print(f"ISSUE interactive@{theme}: errs={errs}")
                     interactive_checks.append(f"lenses_{count}@{theme}")
                     await ctx.close()
+
+                # 3c. Source change dialog: keyboard focus, axe, and no old change for a new target
+                for theme in THEMES:
+                    ctx_pr = await browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme=theme)
+                    viol_pr = await check_source_dialog(await ctx_pr.new_page(), axe_source)
+                    if viol_pr:
+                        total_violations += len(viol_pr)
+                        print(f"ISSUE source_dialog@{theme}: {viol_pr}")
+                    interactive_checks.append(f"source_dialog@{theme}")
+                    await ctx_pr.close()
 
                 # 4. Mobile 390x844 /studio 2-bar + bottom-sheet audit
                 for theme in THEMES:

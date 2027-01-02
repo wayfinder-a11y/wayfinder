@@ -96,6 +96,24 @@ export function PullRequestDialog({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
+  // A source change belongs to one patch and one target. When one of them changes, the old
+  // change must go away, because "Open PR" would send it to the wrong place.
+  const changeKey = JSON.stringify([
+    patch?.css_patch,
+    patch?.js_patch,
+    mode,
+    ...(mode === "demo" ? [demoId] : []),
+    ...(mode === "paste" ? [pasteFileName, pastedCode] : []),
+    ...(mode === "github" ? [repo, filePath] : []),
+    ...(mode === "connected" ? [selectedVcsId, repo, filePath, baseBranch] : []),
+  ]);
+  const changeKeyRef = useRef(changeKey);
+  useEffect(() => {
+    changeKeyRef.current = changeKey;
+    setDiffResult(null);
+    setPrResult(null);
+  }, [changeKey]);
+
   useEffect(() => {
     const dlg = dialogRef.current;
     if (!dlg) return;
@@ -114,6 +132,7 @@ export function PullRequestDialog({
   const displayedDiff = formatReadableDiff(rawDiff);
 
   const handleGenerateSourceDiff = async () => {
+    if (loadingDiff) return;
     setError(null);
     if (mode === "connected" && (!selectedVcsId || !repo.trim())) {
       setError("Select a connected provider and repository first.");
@@ -127,6 +146,7 @@ export function PullRequestDialog({
       setError("Paste your HTML, JSX, or TSX component code first.");
       return;
     }
+    const requestKey = changeKey;
     setLoadingDiff(true);
     try {
       const payload =
@@ -171,6 +191,10 @@ export function PullRequestDialog({
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.detail || "Failed to generate source diff.");
+      if (changeKeyRef.current !== requestKey) {
+        setError("The patch or the target changed while Gemini worked. Generate the source diff again.");
+        return;
+      }
       setDiffResult(data);
     } catch (err: any) {
       setError(err.message || "Error generating source diff.");
@@ -180,6 +204,7 @@ export function PullRequestDialog({
   };
 
   const handleCreatePR = async () => {
+    if (creatingPR) return;
     if (!diffResult) {
       setError("Generate the source diff first before opening a Pull Request.");
       return;
@@ -261,7 +286,7 @@ export function PullRequestDialog({
         {prResult && (
           <div className="alert-banner" style={{ borderColor: "var(--accent-emerald)", background: "var(--accent-emerald-tint)" }}>
             <Check size={16} aria-hidden="true" />
-            <span>
+            <span role="status">
               Pull Request #{prResult.pr_number} opened on branch <code>{prResult.branch}</code>!
             </span>
             <a
@@ -422,12 +447,22 @@ export function PullRequestDialog({
           </div>
         )}
 
+        <p className="visually-hidden" role="status">
+          {loadingDiff
+            ? "Gemini writes the source change."
+            : creatingPR
+              ? "Wayfinder opens the pull request."
+              : diffResult
+                ? "The source change is ready."
+                : ""}
+        </p>
+
         <div className="card-actions">
           <button
             type="button"
             className="primary-cta"
             style={{ marginLeft: 0 }}
-            disabled={loadingDiff}
+            aria-disabled={loadingDiff || undefined}
             onClick={handleGenerateSourceDiff}
           >
             {loadingDiff ? <Loader2 size={15} aria-hidden="true" /> : <GitPullRequest size={15} aria-hidden="true" />}
@@ -459,7 +494,7 @@ export function PullRequestDialog({
             {diffResult ? `UNIFIED GIT DIFF · ${diffResult.file_path}` : "LIVE REPAIR · CSS AND JS"}
           </div>
           {diffResult && (
-            <p className="card-body" role="status" style={{ marginBottom: 8 }}>
+            <p className="card-body" style={{ marginBottom: 8 }}>
               {diffResult.file_check ? (
                 <>
                   <strong>
@@ -536,7 +571,8 @@ export function PullRequestDialog({
               <button
                 type="button"
                 className="btn-emerald"
-                disabled={creatingPR || (mode === "github" && !githubToken.trim())}
+                disabled={mode === "github" && !githubToken.trim()}
+                aria-disabled={creatingPR || undefined}
                 onClick={handleCreatePR}
               >
                 {creatingPR ? <Loader2 size={14} aria-hidden="true" /> : <GitPullRequest size={14} aria-hidden="true" />}

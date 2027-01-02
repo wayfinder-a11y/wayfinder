@@ -129,6 +129,13 @@ button {
   cursor: pointer;
 }
 
+/* Code must show the exact characters: no joined "->" or "--". */
+pre,
+code,
+.mono {
+  font-variant-ligatures: none;
+}
+
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -609,7 +616,10 @@ button {
   flex-shrink: 0;
 }
 
-.primary-cta:hover:not(:disabled) { filter: brightness(1.08); }
+.primary-cta:hover:not(:disabled, [aria-disabled="true"]) { filter: brightness(1.08); }
+/* aria-disabled: the button is busy, but it keeps the keyboard focus. */
+.btn-emerald[aria-disabled="true"],
+.primary-cta[aria-disabled="true"],
 .primary-cta:disabled { opacity: 0.55; cursor: not-allowed; }
 .primary-cta.danger { background: #b91c1c; color: #ffffff; }
 
