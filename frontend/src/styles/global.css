@@ -209,7 +209,7 @@ code,
 }
 
 .brand-sub {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -232,7 +232,7 @@ code,
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -383,7 +383,7 @@ code,
 }
 
 .mobile-sheet-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -414,7 +414,7 @@ code,
 
 .mobile-preset-card span {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -458,7 +458,7 @@ code,
 .icon-btn.voice-select { cursor: pointer; font-family: inherit; }
 
 @media (max-width: 360px) {
-  .icon-btn.voice-select { width: 97px; padding: 0; font-size: 11px; }
+  .icon-btn.voice-select { width: 97px; padding: 0; font-size: 12px; }
 }
 
 .icon-btn.compact-btn {
@@ -554,7 +554,7 @@ code,
 .studio-input.url-input {
   padding-right: 54px;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .url-open-btn {
@@ -574,8 +574,10 @@ code,
 
 .status-chip.on-tint { background: var(--bg-surface); }
 
-.run-lock { display: contents; }
-.run-lock:disabled :is(button, input),
+.run-setup { display: contents; }
+.run-line { flex: 1; min-width: 0; min-height: 36px; margin: 0; display: flex; align-items: center; gap: 14px; font-size: 14px; }
+.run-line > span:first-child { white-space: nowrap; }
+.run-goal { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: 13px; }
 .mobile-sheet-trigger:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .studio-input.goal-input {
@@ -662,7 +664,7 @@ code,
 
 .empathy-cat-label {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -678,7 +680,7 @@ code,
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -694,19 +696,18 @@ code,
 }
 
 .severity-control {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 7px;
   padding: 0 10px;
   border-radius: var(--radius-sm);
   background: var(--bg-inset);
   border: 1px solid var(--border-subtle);
-  flex-shrink: 0;
   height: 34px;
 }
 
 .severity-label {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -723,7 +724,8 @@ code,
 }
 
 .severity-slider {
-  width: 92px;
+  flex: 1;
+  min-width: 64px;
 }
 
 .severity-slider::-webkit-slider-runnable-track,
@@ -821,7 +823,7 @@ code,
   gap: 5px;
   padding: 4px 9px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
@@ -839,6 +841,12 @@ code,
   border-color: var(--accent-emerald);
   background: var(--accent-emerald-tint);
   color: var(--accent-emerald);
+}
+
+.phase-step.blocked {
+  border-color: var(--accent-danger);
+  background: var(--accent-danger-tint);
+  color: var(--text-primary);
 }
 
 .theater-controls {
@@ -918,7 +926,7 @@ code,
   justify-content: space-between;
   gap: 10px;
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .bezel-left {
@@ -943,7 +951,7 @@ code,
 
 .bezel-hint {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -955,7 +963,7 @@ code,
   align-items: center;
   gap: 6px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-primary);
   min-width: 0;
@@ -969,7 +977,7 @@ code,
   border-radius: 4px;
   background: var(--accent-cobalt-bg);
   color: #ffffff;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -1124,7 +1132,7 @@ code,
   padding: 3px 9px;
   border-radius: 6px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   background: rgba(14, 17, 22, 0.88);
   color: #ffffff;
@@ -1216,14 +1224,14 @@ code,
 
 .caption-meta {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-muted);
   margin-bottom: 1px;
 }
 
 .caption-text {
   margin: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text-primary);
   line-height: 1.35;
@@ -1296,7 +1304,7 @@ code,
 
 .a2ui-badge {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 999px;
@@ -1382,7 +1390,7 @@ code,
 .challenge-label {
   display: block;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.07em;
   color: var(--accent-cobalt);
@@ -1411,7 +1419,7 @@ code,
   padding: 2px 8px;
   border-radius: 999px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1436,7 +1444,7 @@ code,
   border-radius: var(--radius-sm);
   padding: 8px 10px;
 }
-.proof-metric .label { font-size: 11px; color: var(--text-muted); display: block; }
+.proof-metric .label { font-size: 12px; color: var(--text-muted); display: block; }
 .proof-metric .val { font-family: var(--font-mono); font-size: 13px; font-weight: 700; }
 .proof-metric .proof-note { display: block; margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--text-secondary); }
 
@@ -1449,7 +1457,7 @@ code,
   background: var(--bg-inset);
   border: 1px solid var(--border-subtle);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--text-primary);
   overflow-x: auto;
@@ -1626,7 +1634,7 @@ dialog.wcag-dialog {
   flex-wrap: wrap;
 }
 .wcag-rule-code {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--accent-cobalt);
 }
@@ -1822,10 +1830,8 @@ dialog.auth-dialog {
 @media (max-width: 1520px) and (min-width: 1024px) {
   .brand-sub { display: none; }
   .url-input-wrap { width: 175px; }
-  /* Not display: none. The slider keeps the name "Intensity". */
-  .severity-prefix { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .severity-slider { width: 64px; }
-  .persona-pill { padding: 3px 6px; font-size: 11px; gap: 3px; }
+  .persona-pill { padding: 3px 7px; }
+  .empathy-ribbon .persona-pill svg { display: none; }
   .empathy-divider { margin: 0 2px; }
   .empathy-cat-label { display: none; }
 }
@@ -1987,7 +1993,7 @@ dialog.auth-dialog {
 
   .bezel-hint { display: none; }
 
-  .caption-text { font-size: 13px; }
+  .caption-text { font-size: 15px; }
 
   .inspector-tabs { display: flex; }
 
@@ -2432,7 +2438,7 @@ dialog.auth-dialog {
 }
 
 .promo-wcag {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -2491,7 +2497,7 @@ dialog.auth-dialog {
   background: var(--bg-elevated);
   color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
   cursor: pointer;
@@ -2523,7 +2529,7 @@ dialog.auth-dialog {
 
 .wcag-info-codes {
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -2612,7 +2618,7 @@ dialog.auth-dialog {
 .impact-sub {
   display: block;
   margin-top: 3px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-muted);
 }
@@ -2642,7 +2648,7 @@ dialog.auth-modal {
   align-items: center;
   gap: 10px;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -2812,7 +2818,7 @@ dialog.auth-modal {
 .lockup-wordmark { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; }
 .light-ink { color: #f4f6f8; }
 .dark-ink { color: #14171c; }
-.stage-caption { font-size: 11px; color: #8f9db0; }
+.stage-caption { font-size: 12px; color: #8f9db0; }
 .light-stage .stage-caption { color: #4b5563; }
 
 .swatch-grid {
@@ -2852,7 +2858,7 @@ dialog.auth-modal {
 
 .swatch-hex { font-size: 12px; font-weight: 700; color: var(--accent-cobalt); }
 .swatch-role { font-size: 12px; color: var(--text-secondary); }
-.swatch-cr { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.swatch-cr { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
 .type-specimen-sans { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; color: var(--text-primary) !important; }
 .type-specimen-mono { font-size: 22px; font-weight: 700; color: var(--text-primary) !important; }
@@ -2944,7 +2950,7 @@ dialog.auth-modal {
   .nav-link {
     min-height: 36px;
     padding: 0 7px;
-    font-size: 11.5px;
+    font-size: 12px;
   }
   .promo-hero,
   .promo-subhero,
@@ -2963,7 +2969,7 @@ dialog.auth-modal {
   border: 1px solid var(--accent-emerald);
   background: var(--bg-surface);
   color: var(--accent-emerald);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   border-radius: 6px;
   padding: 2px 8px;
@@ -3010,7 +3016,7 @@ dialog.auth-modal {
   }
   .segmented-toggle button {
     padding: 0 9px;
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 
@@ -3043,7 +3049,7 @@ dialog.auth-modal {
   flex-wrap: wrap;
 }
 .progress-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
@@ -3093,14 +3099,14 @@ dialog.auth-modal {
 
 .vcs-setup-details code {
   overflow-wrap: anywhere;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .vcs-divider {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;

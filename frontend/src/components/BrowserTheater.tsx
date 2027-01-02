@@ -12,6 +12,7 @@ import { TheaterToolbar } from "./theater/TheaterToolbar";
 
 // The lenses that change the picture. At the end, two pictures show the repair best
 const PICTURE_LENSES: PersonaId[] = ["color_blind", "low_vision", "cognitive_dyslexia", "tunnel_vision", "motor_tremor", "magnifier_reflow"];
+const SPOKEN_LENSES: PersonaId[] = ["screen_reader", "switch_access"];
 const FILTER_LENSES: PersonaId[] = ["color_blind", "low_vision", "cognitive_dyslexia"];
 
 interface BrowserTheaterProps {
@@ -43,6 +44,7 @@ interface BrowserTheaterProps {
   beforeWipeSrc: string | null;
   afterWipeSrc: string | null;
   progress?: ProgressUpdate | null;
+  geminiWorks: boolean;
   scrubStep?: { stepId: string; frameSrc: string; overlay: OverlayTelemetry | null; label: string } | null;
   onExitScrub?: () => void;
   onToggleControl: (enabled: boolean) => void;
@@ -77,6 +79,7 @@ export function BrowserTheater({
   beforeWipeSrc,
   afterWipeSrc,
   progress,
+  geminiWorks,
   scrubStep,
   onExitScrub,
   onToggleControl,
@@ -245,8 +248,8 @@ export function BrowserTheater({
       e.preventDefault();
       onToggleControl(false);
       // Leave at once. The server answers later, and the next key must not go to the page.
-      if (controlButtonRef.current?.offsetParent) controlButtonRef.current.focus();
-      else stageRef.current?.blur();
+      stageRef.current?.blur();
+      setTimeout(() => controlButtonRef.current?.focus(), 0);
       return;
     }
     if (persona === "switch_access" && e.key === " ") {
@@ -279,6 +282,7 @@ export function BrowserTheater({
       <TheaterToolbar
         studioMode={studioMode}
         phase={phase}
+        beforeResult={beforeResult}
         persona={persona}
         perspective={perspective}
         onChangePerspective={setChosenView}
@@ -323,7 +327,7 @@ export function BrowserTheater({
               applyLens={applyLens}
               takeControl={takeControl}
               mobileSize={isPortraitMobile ? `${vw}×${vh}` : null}
-              announcement={displayOverlay?.a11y_announcement}
+              announcement={studioMode === "audit" ? displayOverlay?.a11y_announcement : undefined}
               flashCount={flashAreas.length}
               scrubLabel={scrubStep ? scrubStep.label : null}
               onExitScrub={onExitScrub}
@@ -568,6 +572,8 @@ export function BrowserTheater({
         caption={caption}
         previewSlipMessage={previewSlipMessage}
         progress={progress}
+        geminiWorks={geminiWorks}
+        announcement={SPOKEN_LENSES.includes(persona) ? overlay?.a11y_announcement : undefined}
         isSpeaking={isSpeaking}
         onReplayAudio={onReplayAudio}
       />

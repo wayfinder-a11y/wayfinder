@@ -105,7 +105,7 @@ const DISABILITIES: DisabilityItem[] = [
   {
     id: "color_blind",
     category: "Vision",
-    title: "Color Blindness (Deut / Prot / Trit)",
+    title: "Color Blindness (green, red, or blue)",
     reach: "~300M people worldwide",
     detail: "Three types of color blindness from a published vision model (Machado 2009). Signals that use only color disappear.",
     wcag: "1.4.1 · 3.3.1",

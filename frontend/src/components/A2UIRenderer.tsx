@@ -15,6 +15,7 @@ import {
   Volume2,
   XCircle,
 } from "lucide-react";
+import { StrengthSlider } from "./StrengthSlider";
 import type { A2UIComponent, PersonaOption } from "../types";
 import { formatReadableCss } from "../utils/exportReport";
 import { describeOpenFindings } from "../utils/openFindings";
@@ -31,6 +32,8 @@ interface A2UIRendererProps {
   onExportHtml?: () => void;
   onExportJson?: () => void;
   onCopyMarkdown?: () => Promise<void>;
+  severity: number;
+  onChangeSeverity: (value: number) => void;
   onStartAudit: () => void;
   onWatchStory: () => void;
   onQuickScan?: () => void;
@@ -45,6 +48,8 @@ export function A2UIRenderer({
   components,
   selectedPersona,
   previewIssuesCount,
+  severity,
+  onChangeSeverity,
   isRunning,
   scrubStepId,
   stepFrames,
@@ -97,9 +102,9 @@ export function A2UIRenderer({
               disabled={isRunning}
               onClick={onQuickScan}
               title="Run instant deterministic WCAG 2.2 A/AA/AAA probe (0 AI tokens)"
-              style={{ minHeight: 28, padding: "2px 9px", fontSize: 11.5 }}
+              style={{ minHeight: 28, padding: "2px 9px", fontSize: 12 }}
             >
-              Quick Scan
+              Quick Scan (no AI)
             </button>
           )}
         </div>
@@ -158,6 +163,8 @@ export function A2UIRenderer({
               </h3>
               <p className="card-body">{selectedPersona.description}</p>
 
+              <StrengthSlider value={severity} onChange={onChangeSeverity} />
+
               {!isRunning && <div className="story-start">
                 <button type="button" className="primary-cta" onClick={() => startAudit(onWatchStory)}>
                   <Play size={15} aria-hidden="true" />
@@ -191,18 +198,8 @@ export function A2UIRenderer({
                   onClick={() => startAudit()}
                 >
                   <Play size={14} aria-hidden="true" />
-                  <span>Run Audit with {selectedPersona.short_label}</span>
+                  <span>Run the audit</span>
                 </button>
-                {onQuickScan && (
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    disabled={isRunning}
-                    onClick={onQuickScan}
-                  >
-                    <span>Quick Scan without AI</span>
-                  </button>
-                )}
               </div>
             </article>
           ) : (
@@ -224,7 +221,7 @@ export function A2UIRenderer({
                     <span className={`status-chip ${total === 0 ? "success" : "cobalt"}`}>
                       QUICK SCAN · NO AI
                     </span>
-                    <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                    <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
                       {String(p.durationMs ?? 0)}ms
                     </span>
                   </div>
@@ -276,7 +273,7 @@ export function A2UIRenderer({
                       {healed ? <CheckCircle2 size={13} aria-hidden="true" /> : <AlertTriangle size={13} aria-hidden="true" />}
                       {healed ? "REPAIR WORKS" : "REPAIR RESULT"}
                     </span>
-                    <span className="mono" style={{ fontSize: 11 }}>
+                    <span className="mono" style={{ fontSize: 12 }}>
                       {p.totalDurationS}s total
                     </span>
                   </div>
@@ -415,7 +412,7 @@ export function A2UIRenderer({
                       <XCircle size={12} aria-hidden="true" />
                       {p.wcagCriterion}
                     </span>
-                    <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                    <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
                       {p.selector}
                     </span>
                   </div>
@@ -492,7 +489,7 @@ export function A2UIRenderer({
                     <span className={`status-chip ${isAfter ? "success" : "cobalt"}`}>
                       {isAfter ? "AFTER" : "BEFORE"} · STEP {p.stepNumber}
                     </span>
-                    <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                    <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
                       {p.actionSummary}
                     </span>
                   </div>

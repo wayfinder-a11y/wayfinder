@@ -78,7 +78,7 @@ const FALLBACK_PERSONAS: PersonaOption[] = [
     short_label: "Low Vision",
     description: "Cataract blur + contrast wash with a live 200% magnifier loupe.",
     who_it_helps: "People with cataracts, macular degeneration, or aging vision.",
-    try_it_prompt: "Move your cursor to use the 200% loupe, then drag Split Peek to compare contrast.",
+    try_it_prompt: "Move your cursor to use the 200% loupe, then select Split to compare contrast.",
     wcag_focus: ["1.4.3 Contrast", "1.4.4 Resize Text"],
     simulation_badge: "Optical Blur · 200% Loupe",
   },
@@ -585,6 +585,7 @@ export default function App() {
             takeControl={session.takeControl}
             onToggleControl={session.setControlMode}
             isRunning={session.isRunning}
+            finished={session.phase === "complete" && session.summary !== null}
             connected={session.connected}
             pageIsOpen={selectedPresetId !== null || session.openedUrls.includes(targetUrl.trim())}
             onSelectPreset={handleSelectPreset}
@@ -679,6 +680,7 @@ export default function App() {
               beforeWipeSrc={session.beforeWipeSrc}
               afterWipeSrc={session.afterWipeSrc}
               progress={session.progress}
+              geminiWorks={Object.values(session.models).some((m) => m.active)}
               scrubStep={scrubStep}
               onExitScrub={() => setScrubStepId(null)}
               onToggleControl={session.setControlMode}
@@ -690,6 +692,8 @@ export default function App() {
               components={session.inspectorComponents}
               selectedPersona={selectedPersonaObj}
               previewIssuesCount={session.previewIssuesCount}
+              severity={severity}
+              onChangeSeverity={setSeverity}
               isRunning={session.isRunning}
               scrubStepId={scrubStepId}
               stepFrames={session.stepFrames}

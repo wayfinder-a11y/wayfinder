@@ -72,7 +72,7 @@ const LENS_ROWS = [
     you: "The same blur, and a 200% magnifier that follows your pointer",
   },
   {
-    lens: "Color Blindness (Deut / Prot / Trit)",
+    lens: "Color Blindness (green, red, or blue)",
     gemini: "Colors from the published Machado 2009 model, one for each type",
     you: "The same colors, and a curtain that you drag to compare",
   },
@@ -164,7 +164,7 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
                 <article key={m.name} className="promo-card">
                   <div className="card-top-row">
                     <span className={`status-chip ${m.tone}`}>{m.badge}</span>
-                    <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>{m.api}</span>
+                    <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>{m.api}</span>
                   </div>
                   <h3 className="mono" style={{ fontSize: 16 }}>{m.name}</h3>
                   <p>{m.desc}</p>

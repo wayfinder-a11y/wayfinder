@@ -76,7 +76,7 @@ async def run_mobile_checks(base: str) -> None:
             # Verify mobile Auth dialog layout (tabs + icon button width)
             await page.locator("button.mobile-sheet-trigger").first.click()
             await page.locator("dialog.mobile-sheet-dialog[open]").wait_for(state="visible", timeout=5000)
-            await page.get_by_role("button", name="Auth & Secrets (Optional)").click()
+            await page.get_by_role("button", name="Page login (optional)").click()
             await page.locator("dialog.auth-dialog[open] .auth-kv-row .icon-btn").first.wait_for(
                 state="visible", timeout=5000
             )

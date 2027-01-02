@@ -491,7 +491,7 @@ export function PullRequestDialog({
         </div>
 
         <div>
-          <div className="mono" style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>
+          <div className="mono" style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 6 }}>
             {diffResult ? `UNIFIED GIT DIFF · ${diffResult.file_path}` : "LIVE REPAIR · CSS AND JS"}
           </div>
           {diffResult && (

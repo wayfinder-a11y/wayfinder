@@ -195,18 +195,18 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
 
     # The start button goes away. The focus must stay in the panel.
     await page.add_script_tag(content=axe_source)
-    await page.get_by_role("button", name="Run Audit with").focus()
+    await page.locator(".empathy-run-btn").focus()
     await page.keyboard.press("Enter")
     finish_audit(".pay { color: #111; }")
     await open_button.wait_for(timeout=4000)
     assert await page.evaluate("document.activeElement.closest('.inspector-column') !== null"), "The start of an audit loses the focus"
 
     sockets[-1].send(json.dumps({"type": "phase_changed", "phase": "experience"}))
-    await page.get_by_role("button", name="Stop Audit").wait_for(timeout=2000)
+    await page.get_by_role("button", name="Stop", exact=True).wait_for(timeout=2000)
     # The audit keeps its site and its lens: a visitor must not change them before the end
-    for name in ("Screen Reader", "Low Vision"):
-        assert await page.get_by_role("radio", name=name).first.is_disabled(), f"{name} can be selected during an audit"
-    assert await page.get_by_label("Target website URL").is_disabled(), "The address can be changed during an audit"
+    assert await page.get_by_role("radio").count() == 0, "A lens can be selected during an audit"
+    assert await page.get_by_label("Target website URL").count() == 0, "The address can be changed during an audit"
+    await page.locator(".run-line", has_text="Color Blind on Metro Civic").wait_for(timeout=2000)
     # The two moments that nobody may miss: the user is blocked, and the page is repaired
     stage = page.locator(".stage-holder")
     pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
@@ -273,7 +273,12 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     await page.keyboard.press("Escape")
 
     # Without AI budget, the story plays as a recording. Messages of the live page must not change it
+    summary_msg = json.dumps({"type": "run_complete", "summary": summary})
     sockets[-1].send(json.dumps({"type": "phase_changed", "phase": "complete"}))
+    sockets[-1].send(summary_msg)
+    await page.get_by_role("button", name="Run again").wait_for(timeout=2000)
+    await page.get_by_role("button", name="Change").click()
+    assert await address.evaluate("el => el === document.activeElement"), "The button Change loses the keyboard focus"
     await address.press("Enter")
     sockets[-1].send(json.dumps({"type": "preview_ready", "title": "Page", "target_url": first}))
     sent = len(runs)
@@ -285,7 +290,7 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     await notice.wait_for(timeout=5000)
     sockets[-1].send(json.dumps({"type": "phase_changed", "phase": "complete"}))
     await page.get_by_text("RECORDED AUDIT", exact=True).wait_for(timeout=3000)
-    await page.get_by_role("button", name="Stop Audit").wait_for(timeout=3000)
+    await page.get_by_role("button", name="Stop", exact=True).wait_for(timeout=3000)
     violations += await run_axe(page)
     await notice.get_by_role("button", name="Open the live page").click()
     await notice.wait_for(state="detached", timeout=2000)
@@ -543,7 +548,7 @@ async def main() -> int:
                     await page.keyboard.press("Shift+Escape")
                     await page.keyboard.press("Tab")
                     assert not await stage.evaluate("el => el === document.activeElement"), "Keyboard trap in the live page"
-                    await page.get_by_role("button", name="Take Control").first.click()
+                    await page.get_by_role("button", name="Use the page").click()
                     interactive_checks.append(f"keyboard_exit@{theme}")
 
                     # 3. Cycle all Empathy Picker disability lenses + Color Vision sub-modes
@@ -565,7 +570,7 @@ async def main() -> int:
                     # Verify Deuteranopia / Protanopia / Tritanopia toggle on color_blind
                     cb_btn = page.get_by_role("radio", name="Color Blind")
                     await cb_btn.click()
-                    for sub in ("Deut", "Prot", "Trit"):
+                    for sub in ("Green-blind", "Red-blind", "Blue-blind"):
                         await page.get_by_role("button", name=sub, exact=True).click()
                         await page.wait_for_timeout(40)
                     ovf = await page.evaluate("() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth)")
@@ -665,7 +670,7 @@ async def main() -> int:
                     # Check A: Open Auth & Secrets dialog on 390x844 mobile via Site sheet
                     await pmob.locator("button.mobile-sheet-trigger").first.click()
                     await pmob.locator("dialog.mobile-sheet-dialog[open]").wait_for(state="visible", timeout=4000)
-                    await pmob.get_by_role("button", name="Auth & Secrets (Optional)").click()
+                    await pmob.get_by_role("button", name="Page login (optional)").click()
                     await pmob.locator("dialog.auth-dialog[open]").wait_for(state="visible", timeout=4000)
                     await pmob.locator("dialog.auth-dialog[open] .auth-kv-row .icon-btn").first.wait_for(state="visible", timeout=4000)
                     auth_metrics = await pmob.evaluate("""() => {

@@ -38,7 +38,7 @@ export function SiteCard({ site, runs, onOpen, onEditAuth, onEdit, onToggleRuns,
         </p>
       )}
       {site.last_before_issues !== null && (
-        <p className="mono" style={{ fontSize: 11.5, color: "var(--accent-emerald)" }}>
+        <p className="mono" style={{ fontSize: 12, color: "var(--accent-emerald)" }}>
           Last run: {site.last_status} · DOM {site.last_before_issues} → {site.last_after_issues ?? 0}
         </p>
       )}

@@ -1,4 +1,4 @@
-import { Fragment, useId } from "react";
+import { Fragment } from "react";
 import {
   Brain,
   CircleDot,
@@ -8,7 +8,6 @@ import {
   Mic,
   Zap,
   Palette,
-  SlidersHorizontal,
   ToggleRight,
   VolumeX,
   Wind,
@@ -20,9 +19,7 @@ import { onRovingKeyDown } from "../utils/rovingKeys";
 interface EmpathyPickerProps {
   personas: PersonaOption[];
   selected: PersonaId;
-  severity: number;
   onSelect: (id: PersonaId) => void;
-  onChangeSeverity: (val: number) => void;
 }
 
 export function DisabilityIcon({ id }: { id: PersonaId }) {
@@ -58,19 +55,14 @@ const CATEGORY_ORDER: { key: PersonaCategory; label: string }[] = [
   { key: "vision", label: "Vision" },
   { key: "hearing", label: "Hearing" },
   { key: "motor", label: "Motor" },
-  { key: "cognitive", label: "Cog" },
+  { key: "cognitive", label: "Cognitive" },
 ];
 
 export function EmpathyPicker({
   personas,
   selected,
-  severity,
   onSelect,
-  onChangeSeverity,
 }: EmpathyPickerProps) {
-  const sliderId = useId();
-  const severityLabel = severity < 0.45 ? "Mild" : severity < 0.8 ? "Moderate" : "Severe";
-
   return (
     <div className="empathy-picker-row">
       <div className="empathy-ribbon" role="radiogroup" aria-label="Disability simulation lens" onKeyDown={onRovingKeyDown}>
@@ -99,25 +91,6 @@ export function EmpathyPicker({
             </Fragment>
           );
         })}
-      </div>
-
-      <div className="severity-control">
-        <SlidersHorizontal size={13} aria-hidden="true" />
-        <label htmlFor={sliderId} className="severity-label">
-          <span className="severity-prefix">Intensity: </span>
-          <strong className="mono">{severityLabel}</strong>
-        </label>
-        <input
-          id={sliderId}
-          type="range"
-          min={0.2}
-          max={1.0}
-          step={0.05}
-          value={severity}
-          aria-valuetext={`${severityLabel}, ${Math.round(severity * 100)}%`}
-          onChange={(e) => onChangeSeverity(Number(e.target.value))}
-          className="severity-slider"
-        />
       </div>
     </div>
   );

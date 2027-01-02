@@ -234,7 +234,7 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
               {user && (
                 <div className="cabinet-user-box">
                   <div>
-                    <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                    <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
                       {user.isAnonymous ? "GUEST DEMO SESSION" : "SIGNED IN"}
                     </span>
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>

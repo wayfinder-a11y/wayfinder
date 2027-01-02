@@ -1,6 +1,7 @@
+import { useEffect, useState } from "react";
 import { RotateCcw, Wrench } from "lucide-react";
 import type { CaptionState, PersonaId, PhaseId, ProgressUpdate, StudioMode } from "../../types";
-import { PERSONA_SHORT } from "./personaNames";
+import { PERSONA_SHORT, WHO_TRIES } from "./personaNames";
 
 interface CaptionBarProps {
   studioMode: StudioMode;
@@ -10,8 +11,29 @@ interface CaptionBarProps {
   caption: CaptionState | null;
   previewSlipMessage: string | null;
   progress?: ProgressUpdate | null;
+  geminiWorks: boolean;
+  /** What the lens says about the part of the page with the focus. */
+  announcement?: string;
   isSpeaking: boolean;
   onReplayAudio: (stepId: string) => void;
+}
+
+const TYPICAL_RUN_S = 80; // the median of 39 measured audits is 79 s
+const STEP_OF_PHASE: Partial<Record<PhaseId, number>> = { experience: 1, heal: 2, verify: 3 };
+
+/** Seconds since the start of the audit. The server sends the time only with its messages. */
+function useRunSeconds(progress: ProgressUpdate | null | undefined, running: boolean) {
+  const [seconds, setSeconds] = useState(0);
+  const elapsed = progress?.elapsed_ms ?? 0;
+  useEffect(() => {
+    const start = performance.now() - elapsed;
+    const show = () => setSeconds(Math.round((performance.now() - start) / 1000));
+    show();
+    if (!running) return;
+    const timer = window.setInterval(show, 1000);
+    return () => window.clearInterval(timer);
+  }, [elapsed, running]);
+  return seconds;
 }
 
 /** The words of the persona, the progress of the audit, and the replay button. */
@@ -23,11 +45,16 @@ export function CaptionBar({
   caption,
   previewSlipMessage,
   progress,
+  geminiWorks,
+  announcement,
   isSpeaking,
   onReplayAudio,
 }: CaptionBarProps) {
   // The last "before" words do not describe the repaired page.
   const stepCaption = phase === "verify" && caption?.phase === "before" ? null : caption;
+  const step = STEP_OF_PHASE[phase];
+  const seconds = useRunSeconds(progress, step !== undefined);
+  const says = studioMode === "feel" ? announcement : undefined;
 
   return (
     <div className="caption-bar" aria-label="Live narration and slip feedback">
@@ -51,16 +78,19 @@ export function CaptionBar({
               : stepCaption
                 ? `${stepCaption.phase.toUpperCase()} · ${stepCaption.actionSummary}`
                 : studioMode === "feel"
-                  ? `YOUR TURN · ${PERSONA_SHORT[persona].toUpperCase()}`
-                  : phase === "verify" ? "AFTER" : phase.toUpperCase()}
+                  ? says ? `${PERSONA_SHORT[persona].toUpperCase()} SAYS` : `YOUR TURN · ${PERSONA_SHORT[persona].toUpperCase()}`
+                  : phase === "verify" ? "AFTER" : phase === "experience" ? "WHO TRIES" : phase.toUpperCase()}
           </span>
           {studioMode === "audit" && progress && (
-            <span className="progress-meta mono">
-              {progress.percent}% · {(progress.elapsed_ms / 1000).toFixed(1)}s
-              {progress.repair_attempt ? " · Pass 2" : ""}
-              {typeof progress.before_issues === "number"
-                ? ` · ${progress.before_issues}${typeof progress.after_issues === "number" ? `→${progress.after_issues}` : ""} findings`
-                : ""}
+            <span className="progress-meta">
+              {step !== undefined ? (
+                <>
+                  {geminiWorks && phase !== "heal" && <span className="gemini-works">Gemini looks at the page… </span>}
+                  Step {step} of 3 · {seconds} s{seconds <= TYPICAL_RUN_S ? ` of about ${TYPICAL_RUN_S} s` : ""}
+                </>
+              ) : (
+                `${seconds} s`
+              )}
             </span>
           )}
         </div>
@@ -72,8 +102,10 @@ export function CaptionBar({
             </>
           ) : stepCaption ? (
             `“${stepCaption.text}”`
+          ) : studioMode === "audit" && phase === "experience" ? (
+            WHO_TRIES[persona]
           ) : (
-            phaseMessage
+            says || phaseMessage
           )}
         </p>
         {(stepCaption?.targetSlip || previewSlipMessage) && (

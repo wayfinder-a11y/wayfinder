@@ -1,11 +1,12 @@
 import type { Ref } from "react";
-import { CheckCircle2, Columns2, Eye, Hand, Monitor, Ruler, SplitSquareHorizontal } from "lucide-react";
-import type { ColorVisionMode, PersonaId, PhaseId, StudioMode, VisionField } from "../../types";
+import { CheckCircle2, Columns2, Eye, Hand, Monitor, Ruler, SplitSquareHorizontal, XCircle } from "lucide-react";
+import type { ColorVisionMode, PassResult, PersonaId, PhaseId, StudioMode, VisionField } from "../../types";
 import { VisionFieldToggle } from "../VisionFieldToggle";
 
 interface TheaterToolbarProps {
   studioMode: StudioMode;
   phase: PhaseId;
+  beforeResult: PassResult | null;
   persona: PersonaId;
   perspective: "user" | "split" | "dev";
   onChangePerspective: (perspective: "user" | "split" | "dev") => void;
@@ -19,15 +20,16 @@ interface TheaterToolbarProps {
   wipeOpen: boolean;
   onToggleWipe: () => void;
   hasFrame: boolean;
+  /** The keys and clicks of the visitor go to the page. */
   takeControl: boolean;
   controlButtonRef: Ref<HTMLButtonElement>;
   onToggleControl: () => void;
 }
 
 const PHASE_ORDER: { id: PhaseId; num: string; label: string }[] = [
-  { id: "experience", num: "1", label: "Experience" },
+  { id: "experience", num: "1", label: "Try" },
   { id: "heal", num: "2", label: "Repair" },
-  { id: "verify", num: "3", label: "Verify Fix" },
+  { id: "verify", num: "3", label: "Try again" },
 ];
 
 function phaseRank(p: PhaseId): number {
@@ -42,6 +44,7 @@ function phaseRank(p: PhaseId): number {
 export function TheaterToolbar({
   studioMode,
   phase,
+  beforeResult,
   persona,
   perspective,
   onChangePerspective,
@@ -79,18 +82,21 @@ export function TheaterToolbar({
             const rank = phaseRank(item.id);
             const isDone = currentRank > rank;
             const isActive = currentRank === rank;
+            const blocked = item.id === "experience" && isDone && beforeResult?.status === "blocked";
             return (
               <li
                 key={item.id}
-                className={`phase-step ${isDone ? "done" : isActive ? "active" : ""}`}
+                className={`phase-step ${blocked ? "blocked" : isDone ? "done" : isActive ? "active" : ""}`}
                 aria-current={isActive ? "step" : undefined}
               >
-                {isDone ? (
+                {blocked ? (
+                  <XCircle size={12} aria-hidden="true" />
+                ) : isDone ? (
                   <CheckCircle2 size={12} aria-hidden="true" />
                 ) : (
                   <span className="mono">{item.num}.</span>
                 )}
-                <span>{item.label}</span>
+                <span>{blocked ? `${item.num}. ` : ""}{item.label}{blocked ? ": blocked" : ""}</span>
               </li>
             );
           })}
@@ -105,7 +111,7 @@ export function TheaterToolbar({
             onClick={() => onChangePerspective("user")}
           >
             <Eye size={13} aria-hidden="true" />
-            <span>User&apos;s Eyes</span>
+            <span>Lens</span>
           </button>
           <button
             type="button"
@@ -113,7 +119,7 @@ export function TheaterToolbar({
             onClick={() => onChangePerspective("split")}
           >
             <SplitSquareHorizontal size={13} aria-hidden="true" />
-            <span>Split Peek</span>
+            <span>Split</span>
           </button>
           <button
             type="button"
@@ -121,7 +127,7 @@ export function TheaterToolbar({
             onClick={() => onChangePerspective("dev")}
           >
             <Monitor size={13} aria-hidden="true" />
-            <span>Dev View</span>
+            <span>Original</span>
           </button>
         </div>
 
@@ -133,7 +139,7 @@ export function TheaterToolbar({
               title="Deuteranopia (red-green, green cone)"
               onClick={() => onChangeColorMode("deuteranopia")}
             >
-              <span>Deut</span>
+              <span>Green-blind</span>
             </button>
             <button
               type="button"
@@ -141,7 +147,7 @@ export function TheaterToolbar({
               title="Protanopia (red-green, red cone)"
               onClick={() => onChangeColorMode("protanopia")}
             >
-              <span>Prot</span>
+              <span>Red-blind</span>
             </button>
             <button
               type="button"
@@ -149,7 +155,7 @@ export function TheaterToolbar({
               title="Tritanopia (blue-yellow)"
               onClick={() => onChangeColorMode("tritanopia")}
             >
-              <span>Trit</span>
+              <span>Blue-blind</span>
             </button>
           </div>
         )}
@@ -182,16 +188,15 @@ export function TheaterToolbar({
           </button>
         )}
 
-        {hasFrame && (phase === "complete" || studioMode === "feel") && (
+        {hasFrame && !takeControl && (phase === "complete" || studioMode === "feel") && (
           <button
             ref={controlButtonRef}
             type="button"
             className="icon-btn compact-btn mobile-hide"
-            aria-pressed={takeControl}
             onClick={onToggleControl}
           >
             <Hand size={13} aria-hidden="true" />
-            <span>{takeControl ? "Control: ON" : "Take Control"}</span>
+            <span>Use the page</span>
           </button>
         )}
       </div>

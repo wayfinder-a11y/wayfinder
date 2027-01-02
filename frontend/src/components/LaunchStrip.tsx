@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Globe, Hand, KeyRound, Monitor, Play, SlidersHorizontal, Smartphone, Square, X } from "lucide-react";
+import { ChevronDown, Globe, Hand, KeyRound, Monitor, Play, Smartphone, Square, X } from "lucide-react";
+import { StrengthSlider } from "./StrengthSlider";
 import { VisionFieldToggle } from "./VisionFieldToggle";
 import type { ColorVisionMode, DemoPreset, DeviceProfile, PersonaCategory, PersonaId, PersonaOption, VisionField } from "../types";
 import { DisabilityIcon, EmpathyPicker } from "./EmpathyPicker";
@@ -25,6 +26,8 @@ interface LaunchStripProps {
   takeControl?: boolean;
   onToggleControl?: (enabled: boolean) => void;
   isRunning: boolean;
+  /** The result of an audit is on the screen. */
+  finished: boolean;
   connected: boolean;
   pageIsOpen: boolean; // false while the address is new: the task still belongs to the page before
   onSelectPreset: (preset: DemoPreset) => void;
@@ -104,6 +107,7 @@ export function LaunchStrip({
   takeControl = true,
   onToggleControl,
   isRunning,
+  finished,
   connected,
   pageIsOpen,
   onSelectPreset,
@@ -122,7 +126,6 @@ export function LaunchStrip({
   const goalId = useId();
   const mobileUrlId = useId();
   const mobileGoalId = useId();
-  const mobileSliderId = useId();
   const siteTitleId = useId();
   const lensTitleId = useId();
 
@@ -162,7 +165,16 @@ export function LaunchStrip({
       }
     })();
   const severityPct = Math.round(severity * 100);
-  const severityLabel = severity < 0.45 ? "Mild" : severity < 0.8 ? "Moderate" : "Severe";
+  // During an audit and with its result, one row is enough. The page gets the rest of the height
+  const [changing, setChanging] = useState(false);
+  const urlRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (isRunning) setChanging(false);
+  }, [isRunning]);
+  useEffect(() => {
+    if (changing) urlRef.current?.focus();
+  }, [changing]);
+  const oneRow = isRunning || (finished && !changing);
 
   if (isMobile) {
     return (
@@ -299,7 +311,7 @@ export function LaunchStrip({
                   className="preset-chip"
                   onClick={() => onApplyGoalSuggestion(goalSuggestion)}
                 >
-                  Use Suggested Goal
+                  Use the suggested task
                 </button>
               )}
             </div>
@@ -341,7 +353,7 @@ export function LaunchStrip({
                 }}
               >
                 <KeyRound size={15} aria-hidden="true" />
-                <span>{authConfigured ? `Auth Active (${authSummary || "set"})` : "Auth & Secrets (Optional)"}</span>
+                <span>{authConfigured ? `Page login: ${authSummary || "on"}` : "Page login (optional)"}</span>
               </button>
             )}
 
@@ -383,23 +395,7 @@ export function LaunchStrip({
           </div>
           <div className="dialog-body">
             <div className="mobile-sheet-section">
-              <div className="severity-control" style={{ width: "100%" }}>
-                <SlidersHorizontal size={14} aria-hidden="true" />
-                <label htmlFor={mobileSliderId} className="severity-label">
-                  Intensity: <strong className="mono">{severityLabel} ({severityPct}%)</strong>
-                </label>
-                <input
-                  id={mobileSliderId}
-                  type="range"
-                  min={0.2}
-                  max={1.0}
-                  step={0.05}
-                  value={severity}
-                  aria-valuetext={`${severityLabel}, ${severityPct}%`}
-                  onChange={(e) => onChangeSeverity(Number(e.target.value))}
-                  className="severity-slider"
-                />
-              </div>
+              <StrengthSlider value={severity} onChange={onChangeSeverity} />
             </div>
 
             {persona === "color_blind" && onChangeColorMode && (
@@ -408,9 +404,9 @@ export function LaunchStrip({
                 <div className="segmented-toggle" role="group" aria-label="Color vision deficiency mode" style={{ width: "100%" }}>
                   {(
                     [
-                      ["deuteranopia", "Deut"],
-                      ["protanopia", "Prot"],
-                      ["tritanopia", "Trit"],
+                      ["deuteranopia", "Green-blind"],
+                      ["protanopia", "Red-blind"],
+                      ["tritanopia", "Blue-blind"],
                     ] as const
                   ).map(([mode, lbl]) => (
                     <button
@@ -470,7 +466,7 @@ export function LaunchStrip({
                 onClick={() => onToggleControl(!takeControl)}
               >
                 <Hand size={15} aria-hidden="true" />
-                <span>{takeControl ? "Direct Page Control: ON" : "Direct Page Control: OFF"}</span>
+                <span>{takeControl ? "Use the page: on" : "Use the page: off"}</span>
               </button>
             )}
 
@@ -493,7 +489,15 @@ export function LaunchStrip({
       {/* Row 1: Unified single-line Command Bar on desktop/laptop */}
       <div className="command-bar">
         {/* The audit uses one site and one lens from start to end */}
-        <fieldset className="run-lock" role="presentation" disabled={isRunning}>
+        {oneRow ? (
+          <p className="run-line">
+            <span>
+              <strong>{activePersonaObj?.short_label}</strong> on <strong>{activeSiteLabel}</strong>
+            </span>
+            <span className="run-goal" title={goal}>{goal}</span>
+          </p>
+        ) : (
+        <div className="run-setup">
         <div className="preset-scroller" role="group" aria-label="Instant demo websites">
           {presets.map((preset) => (
             <button
@@ -522,6 +526,7 @@ export function LaunchStrip({
               Target website URL
             </label>
             <input
+              ref={urlRef}
               id={urlId}
               type="text"
               className="studio-input url-input"
@@ -554,7 +559,7 @@ export function LaunchStrip({
               onClick={() => onApplyGoalSuggestion(goalSuggestion)}
               style={{ flexShrink: 0 }}
             >
-              Use Auto-Goal
+              Use the suggested task
             </button>
           )}
         </div>
@@ -587,20 +592,27 @@ export function LaunchStrip({
             type="button"
             className={`icon-btn auth-trigger-btn ${authConfigured ? "auth-btn-active" : ""}`}
             aria-haspopup="dialog"
-            title={authConfigured ? `Auth active: ${authSummary}` : "Configure session-only headers, cookies, storage, or {{SECRET}} values"}
+            title={authConfigured ? `Page login: ${authSummary}` : "Configure session-only headers, cookies, storage, or {{SECRET}} values"}
             onClick={onOpenAuth}
           >
             <KeyRound size={14} aria-hidden="true" />
-            <span>{authConfigured ? "Auth ON" : "Auth"}</span>
+            <span>{authConfigured ? "Page login: on" : "Page login"}</span>
           </button>
         )}
 
-        </fieldset>
+        </div>
+        )}
+
+        {oneRow && !isRunning && (
+          <button type="button" className="btn-secondary" onClick={() => setChanging(true)}>
+            Change
+          </button>
+        )}
 
         {isRunning ? (
           <button type="button" className="primary-cta danger" onClick={onStop}>
             <Square size={14} aria-hidden="true" />
-            <span>Stop Audit</span>
+            <span>Stop</span>
           </button>
         ) : (
           <button
@@ -610,21 +622,13 @@ export function LaunchStrip({
             onClick={pageIsOpen ? onStart : onPreview}
           >
             <Play size={14} aria-hidden="true" />
-            <span>{pageIsOpen ? "Run AI Audit & Heal" : "Open this page first"}</span>
+            <span>{pageIsOpen ? oneRow ? "Run again" : "Run the audit" : "Open this page first"}</span>
           </button>
         )}
       </div>
 
-      {/* Row 2: Single-line Empathy Lens Ribbon + Intensity Slider */}
-      <fieldset className="run-lock" role="presentation" disabled={isRunning}>
-        <EmpathyPicker
-          personas={personas}
-          selected={persona}
-          severity={severity}
-          onSelect={onChangePersona}
-          onChangeSeverity={onChangeSeverity}
-        />
-      </fieldset>
+      {/* Row 2: the 12 lenses */}
+      {!oneRow && <EmpathyPicker personas={personas} selected={persona} onSelect={onChangePersona} />}
     </section>
   );
 }
