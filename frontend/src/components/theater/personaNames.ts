@@ -15,18 +15,18 @@ export const PERSONA_SHORT: Record<PersonaId, string> = {
   magnifier_reflow: "Reflow 200%",
 };
 
-/** Who tries the task, until Gemini says the first words. */
-export const WHO_TRIES: Record<PersonaId, string> = {
-  screen_reader: "This user cannot see the page. They use the keyboard, and software reads the page to them.",
-  low_vision: "This user sees the page blurred and with low contrast.",
-  color_blind: "This user cannot tell some colors apart.",
-  tunnel_vision: "This user sees only a part of the page at one time.",
-  deaf_hard_of_hearing: "This user does not hear the page.",
-  motor_tremor: "The hand of this user shakes, so small buttons are hard to hit.",
-  switch_access: "This user has one switch. It goes from control to control, and it can press one.",
-  voice_control: "This user does not use their hands. They say the words that they see on the page.",
-  cognitive_dyslexia: "This user reads slowly, and dense text makes it harder.",
-  photosensitive_epilepsy: "Fast flashes can cause a seizure for this user.",
-  vestibular_motion: "Motion on the screen makes this user dizzy.",
-  magnifier_reflow: "This user enlarges the page to 200%, so they see only a part of it.",
+/** The limits of the lens, until Gemini says the first words. Gemini has these limits, but no disability. */
+export const GEMINI_LIMITS: Record<PersonaId, string> = {
+  screen_reader: "Gemini now has only the keyboard and the names of the controls. It gets no picture.",
+  low_vision: "Gemini now gets a blurred picture of the page, with low contrast.",
+  color_blind: "Gemini now gets a picture without some of the color differences.",
+  tunnel_vision: "Gemini now gets only a part of the picture at one time.",
+  deaf_hard_of_hearing: "Gemini now gets the page without its sound.",
+  motor_tremor: "The clicks of Gemini now land a few pixels away from the target.",
+  switch_access: "Gemini now has one switch. It goes from control to control, and it can press one.",
+  voice_control: "Gemini can now only say commands, with the words that are on the page.",
+  cognitive_dyslexia: "Gemini now gets a picture in which dense text is hard to read.",
+  photosensitive_epilepsy: "Gemini must now leave a page that flashes more than three times in one second.",
+  vestibular_motion: "Gemini now uses the page with the setting for less motion.",
+  magnifier_reflow: "Gemini now gets a page that is enlarged to 200%, so it sees only a part.",
 };

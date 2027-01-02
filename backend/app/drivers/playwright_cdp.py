@@ -886,9 +886,7 @@ class PlaywrightCDPSession:
                             or after_el.get("text") != before_el.get("text")
                         ):
                             telemetry["slip_message"] = (
-                                f"Tremor deflected your click off tiny {br['width']}×{br['height']}px target "
-                                f"('{before_el.get('text') or before_el.get('tag')}') onto "
-                                f"'{after_el.get('text') or after_el.get('tag', 'empty space')}'!"
+                                f"Your click missed the {br['width']}×{br['height']} px button “{before_el.get('text') or before_el.get('tag')}”."
                             )
 
             if self.is_mobile:

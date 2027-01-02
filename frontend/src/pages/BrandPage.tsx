@@ -41,7 +41,7 @@ const SHARE_BLURBS = [
   },
   {
     title: "One sentence",
-    text: "Use any public web page through 12 disability lenses, see where a person gets stuck, and let Gemini repair the page and prove that it works.",
+    text: "Wayfinder shows where a web page stops people with disabilities, repairs it live with Gemini, and tries the same task again to see if it works.",
   },
 ];
 

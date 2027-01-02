@@ -9,17 +9,17 @@ SITE_URL = "https://wayfinder.cloud.run"
 # route -> (title, description, share image path)
 ROUTE_META: dict[str, tuple[str, str, str]] = {
     "/": (
-        "Wayfinder — Experience the Web in First Person",
-        "Use any public web page through 12 disability lenses. Gemini tries a task, shows where a person gets stuck, repairs the live page, and tries again.",
+        "Wayfinder: see where people get stuck, repair it live",
+        "Use any public web page through 12 disability lenses. Gemini tries a task, shows where it gets stuck, repairs the live page, and tries again.",
         "/brand/og-card.png",
     ),
     "/studio": (
-        "Wayfinder Studio — Live Accessibility Simulator & Auto-Heal",
+        "Wayfinder Studio: try a disability lens on a live page",
         "Open a web page in a live browser, choose a disability lens, and start the audit. Get 22 WCAG 2.2 checks, a repaired page, and a GitHub pull request.",
         "/brand/og-card.png",
     ),
     "/cabinet": (
-        "Private Cabinet | Wayfinder: saved sites, logins, and code repositories",
+        "Cabinet: saved sites and results | Wayfinder",
         "Save your web sites with encrypted login data, connect GitHub, GitLab, or Bitbucket, and see the results of your earlier audits.",
         "/brand/og-card.png",
     ),
@@ -29,17 +29,17 @@ ROUTE_META: dict[str, tuple[str, str, str]] = {
         "/brand/og-card.png",
     ),
     "/how-it-works": (
-        "How Wayfinder Works: four Gemini models and one real browser",
+        "How Wayfinder works: four Gemini models and one real browser",
         "Gemini uses your page with the limits of a disability, repairs what stops it, and does the task again. Checks without AI measure the page before and after.",
         "/brand/og-card.png",
     ),
     "/extension": (
-        "Wayfinder Accessibility Shield v2.0.0 — Assistive & Dev Chrome Extension",
+        "Wayfinder for Chrome: make a web page work for you",
         "A Chrome side panel that helps on any page: clearer colors, larger text, a guard for a tremor, less motion, switch scanning, image descriptions, and read aloud.",
         "/brand/extension-shield.png",
     ),
     "/brand": (
-        "Wayfinder Brand: logo, colors, and text to share",
+        "Wayfinder brand: logo, colors, and texts",
         "Download the Wayfinder logo and the preview card, and copy the colors with their measured contrast.",
         "/brand/og-card.png",
     ),

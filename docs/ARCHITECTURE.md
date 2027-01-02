@@ -1,6 +1,6 @@
 # Wayfinder — Architecture & Contract Map
 
-Compact 1-page reference for humans and AI coding agents. See [AGENTS.md](../AGENTS.md) for ground rules.
+One page about the modules, the API, and the data. See also [all features](FEATURES.md) and [the measurements](BENCHMARK.md).
 
 ## 1. Repository Layout
 
@@ -11,6 +11,7 @@ Compact 1-page reference for humans and AI coding agents. See [AGENTS.md](../AGE
 | `backend/app/models.py` | Shared DTOs (`AuthConfig`, `PatchProposal`, `RunSummary`, `SavedSiteDTO`, `VCSConnectionDTO`, etc.) |
 | `backend/app/orchestrator.py` | Closed-loop run controller (Preview, Quick Scan, Phase 1 Before → Phase 2 Patch → Phase 3 Verify + Repair Pass 2) |
 | `backend/app/run_helpers.py` | Parts of a run without browser or model: messages, order of findings, repairs with one measured answer |
+| `backend/app/usage_guard.py` | Budget for the paid Gemini work: one for each day (shared by all instances), and one for each visitor |
 | `backend/app/a2ui.py` | Compiles session state into declarative A2UI inspector cards |
 | `backend/app/drivers/playwright_cdp.py` | Headless Chromium singleton, screencast streaming, `390×844` mobile touch mode, Tab/motion/reflow audits |
 | `backend/app/drivers/page_scripts.py` | JavaScript for the audited page: DOM probe (22 checks + 4 mobile checks), code that adds and removes a repair |
@@ -24,7 +25,7 @@ Compact 1-page reference for humans and AI coding agents. See [AGENTS.md](../AGE
 | `backend/app/vault_crypto.py` | Cloud KMS AES-256-GCM envelope encryption (`AAD = uid:resource_id`) + local test KEK |
 | `backend/app/vcs/` | `github.py` (PAT + GitHub App installation mode), `gitlab.py`, `bitbucket.py`, `oauth.py` (RS256 JWT, HMAC state, OAuth 2.0) |
 | `backend/app/git_pr.py` | Source diff generation & real GitHub PR / GitLab MR / Bitbucket PR creation |
-| `backend/app/demos/` | 4 built-in accessible-defect demos (`checkout`, `civic-portal`, `saas-billing`, `media-hub`) |
+| `backend/app/demos/` | 4 demo pages with typical accessibility problems (`checkout`, `civic-portal`, `saas-billing`, `media-hub`) |
 | `frontend/src/pages/` | `ShowcasePage` (`/`), `CabinetPage` (`/cabinet`), `ImpactPage` (`/impact`), `HowItWorksPage` (`/how-it-works`), `ExtensionPage` (`/extension`), `BrandPage` (`/brand`) |
 | `frontend/src/components/` | `StudioHeader`, `LaunchStrip`, `EmpathyPicker`, `BrowserTheater` (parts in `theater/`), Cabinet cards and dialogs (`cabinet/`), `A2UIRenderer`, `AuthModal`, `AuthSecretsDialog`, `PullRequestDialog`, `SiteFooter`, `WayfinderLogo` |
 | `frontend/src/utils/exportReport.ts` | Responsive HTML report (`@container` stacked table), JSON/Markdown exports, `formatReadableDiff`, `formatReadableCss` |
@@ -49,12 +50,13 @@ Compact 1-page reference for humans and AI coding agents. See [AGENTS.md](../AGE
 
 ## 3. WebSocket Protocol (`/ws/session/{session_id}`)
 
-- **Client → Server:** `preview`, `start_run`, `quick_scan`, `cancel`, `set_persona`, `set_device`, `set_auth`, `authenticate`, `load_saved_site`, `user_action`, `input_event`, `take_control`
-- **Server → Client:** `cdp_frame`, `a2ui_surface`, `a2ui_data`, `status`, `progress`, `auth_updated`, `audio_chunk`, `model_activity`, `error`
+- **Client → Server:** `preview_url`, `quick_scan`, `update_lens`, `start_run`, `stop_run`, `browser_input`, `a2ui.userAction`, `set_auth`, `authenticate`, `load_saved_site`, `pong`
+- **Server → Client:** `connected`, `ping`, `cdp_frame`, `overlay`, `preview_ready`, `preview_slip`, `preview_idle`, `goal_suggestion`, `quick_scan_complete`, `run_started`, `phase_changed`, `progress_update`, `step_frame`, `step_decision`, `caption`, `step_speech`, `step_audio`, `voice_result`, `pass_result`, `patch_applied_live`, `patch_toggled`, `control_mode`, `run_complete`, `model_activity`, `a2ui.surfaceUpdate`, `auth_updated`, `ws_authenticated`, `site_loaded`, `error`
 
 ## 4. Security & Data Invariants
 
-- **Firestore layout:** Strictly `users/{uid}/sites/{siteId}`, `users/{uid}/sites/{siteId}/runs/{runId}`, `users/{uid}/vcs/{connId}`.
+- **Service limits:** `service_usage/{day}` holds one number, and no data about visitors.
+- **Firestore layout:** Strictly `users/{uid}/sites/{siteId}`, `users/{uid}/sites/{siteId}/runs/{runId}`, `users/{uid}/vcs_connections/{connId}`.
 - **Encryption:** Cloud KMS AES-256-GCM envelope with `AAD = f"{uid}:site:{site_id}"` or `f"{uid}:vcs:{conn_id}"`. Ciphertext is never returned to the browser.
 - **GitHub App:** No long-lived PAT stored. Callbacks verify ownership via `/user/installations`; runtime mints ephemeral 1-hour installation tokens from RS256 app JWTs and calls `/installation/repositories`.
 - **Browser Auth Vault:** Session-only in RAM, origin-checked route headers, host-scoped cookies, origin-guarded storage init script, `{{SECRET}}` masked typing, and `redact_probe()` before any Gemini call.

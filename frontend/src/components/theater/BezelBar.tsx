@@ -62,7 +62,7 @@ export function BezelBar({
       ) : persona === "deaf_hard_of_hearing" && applyLens ? (
         <div className="bezel-sr" aria-hidden="true">
           <span className="bezel-sr-tag">MUTED</span>
-          <span>Zero audio — checking captions, transcripts &amp; visual alerts</span>
+          <span>No sound. Look for captions and visible alerts.</span>
         </div>
       ) : persona === "photosensitive_epilepsy" && applyLens ? (
         <div className="bezel-sr" aria-hidden="true">
@@ -72,19 +72,19 @@ export function BezelBar({
       ) : persona === "vestibular_motion" && applyLens ? (
         <div className="bezel-sr" aria-hidden="true">
           <span className="bezel-sr-tag">MOTION</span>
-          <span>Testing prefers-reduced-motion: reduce &amp; infinite animations</span>
+          <span>The setting for less motion is on. Look for what still moves.</span>
         </div>
       ) : persona === "magnifier_reflow" && applyLens ? (
         <div className="bezel-sr" aria-hidden="true">
           <span className="bezel-sr-tag">200%</span>
-          <span>Pan cursor to inspect zoomed viewport &amp; right-edge overflow</span>
+          <span>Move your pointer to see the rest of the page.</span>
         </div>
       ) : (
         <div className="bezel-hint">
           {perspective === "split"
-            ? "Drag handle to compare"
+            ? "Drag the line to compare"
             : takeControl
-              ? "Click or Tab inside viewport"
+              ? "Click the page, or press Tab"
               : "View only"}
         </div>
       )}

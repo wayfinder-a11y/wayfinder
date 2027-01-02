@@ -181,6 +181,9 @@ export function A2UIRenderer({
               <p className="card-body" style={{ fontSize: 12 }}>
                 <strong>Who this affects:</strong> {selectedPersona.who_it_helps}
               </p>
+              <p className="card-body" style={{ fontSize: 12 }}>
+                A lens shows barriers, not what it is like to have a disability.
+              </p>
 
               <div className="decision-row">
                 {selectedPersona.wcag_focus.map((w) => (
@@ -251,7 +254,7 @@ export function A2UIRenderer({
                   <div className="card-actions">
                     <button type="button" className="btn-emerald" disabled={isRunning} onClick={() => startAudit()}>
                       <Play size={13} aria-hidden="true" />
-                      <span>AI Audit &amp; Auto-Heal</span>
+                      <span>Run the audit</span>
                     </button>
                     {onQuickScan && (
                       <button type="button" className="btn-secondary" disabled={isRunning} onClick={onQuickScan}>

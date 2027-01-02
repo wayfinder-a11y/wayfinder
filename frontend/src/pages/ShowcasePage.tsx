@@ -541,7 +541,8 @@ export function ShowcasePage({ onNavigate, onWatchStory }: ShowcasePageProps) {
               <h2>Twelve lenses to try on a live page</h2>
               <p>
                 Each lens opens in the studio with a page that shows the problem. The <strong>WCAG 2.2</strong> button
-                explains the rules behind it.
+                explains the rules behind it. A lens shows barriers. It does not show what it is like to have a disability, so
+                test with disabled people too.
               </p>
             </div>
 
@@ -687,20 +688,20 @@ export function ShowcasePage({ onNavigate, onWatchStory }: ShowcasePageProps) {
         <section className="promo-section promo-cta-band">
           <div className="promo-container promo-cta-band-inner">
             <div>
-              <h2>See what your visitors experience</h2>
+              <h2>Find the first barrier on your page</h2>
               <p>Use one of the four demo pages, or enter the address of a public page. It is free, and you need no account.</p>
             </div>
             <div className="promo-cta-row">
               <a href="/studio" className="primary-cta promo-btn-lg" onClick={(e) => go(e, "/studio")}>
                 <Play size={16} aria-hidden="true" />
-                <span>Open Live Studio</span>
+                <span>Test your own page</span>
               </a>
               <a
                 href="/extension"
                 className="btn-secondary promo-btn-lg"
                 onClick={(e) => go(e, "/extension")}
               >
-                <span>Get Chrome Extension</span>
+                <span>Get the Chrome extension</span>
               </a>
             </div>
           </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RotateCcw, Wrench } from "lucide-react";
 import type { CaptionState, PersonaId, PhaseId, ProgressUpdate, StudioMode } from "../../types";
-import { PERSONA_SHORT, WHO_TRIES } from "./personaNames";
+import { GEMINI_LIMITS, PERSONA_SHORT } from "./personaNames";
 
 interface CaptionBarProps {
   studioMode: StudioMode;
@@ -79,7 +79,7 @@ export function CaptionBar({
                 ? `${stepCaption.phase.toUpperCase()} · ${stepCaption.actionSummary}`
                 : studioMode === "feel"
                   ? says ? `${PERSONA_SHORT[persona].toUpperCase()} SAYS` : `YOUR TURN · ${PERSONA_SHORT[persona].toUpperCase()}`
-                  : phase === "verify" ? "AFTER" : phase === "experience" ? "WHO TRIES" : phase.toUpperCase()}
+                  : phase === "verify" ? "AFTER" : phase === "experience" ? "THE LIMITS" : phase.toUpperCase()}
           </span>
           {studioMode === "audit" && progress && (
             <span className="progress-meta">
@@ -103,7 +103,7 @@ export function CaptionBar({
           ) : stepCaption ? (
             `“${stepCaption.text}”`
           ) : studioMode === "audit" && phase === "experience" ? (
-            WHO_TRIES[persona]
+            GEMINI_LIMITS[persona]
           ) : (
             says || phaseMessage
           )}

@@ -165,7 +165,7 @@ export function StudioHeader({
             className="primary-cta header-studio-cta"
             onClick={(e) => handleNavClick(e, "/studio")}
           >
-            Launch Studio
+            Open the studio
           </a>
         )}
 

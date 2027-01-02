@@ -320,13 +320,13 @@ async def test_fastapi_http_endpoints():
 
         r_root = await client.get("/")
         assert r_root.status_code == 200
-        assert "<title>Wayfinder — Experience the Web in First Person</title>" in r_root.text
-        assert 'property="og:title" content="Wayfinder — Experience the Web in First Person"' in r_root.text
+        assert "<title>Wayfinder: see where people get stuck, repair it live</title>" in r_root.text
+        assert 'property="og:title" content="Wayfinder: see where people get stuck, repair it live"' in r_root.text
 
         r_studio = await client.get("/studio")
         assert r_studio.status_code == 200
-        assert "<title>Wayfinder Studio — Live Accessibility Simulator &amp; Auto-Heal</title>" in r_studio.text
-        assert 'property="og:title" content="Wayfinder Studio — Live Accessibility Simulator &amp; Auto-Heal"' in r_studio.text
+        assert "<title>Wayfinder Studio: try a disability lens on a live page</title>" in r_studio.text
+        assert 'property="og:title" content="Wayfinder Studio: try a disability lens on a live page"' in r_studio.text
 
 
 @pytest.mark.asyncio

@@ -17,7 +17,7 @@ const STEPS = [
   },
   {
     title: "Write the repair",
-    text: "Gemini Helium gets the findings, the page, and the steps that failed. It writes a small patch of CSS and JavaScript. A safety filter checks the patch. Then the checks run again, and Gemini 4 Neon repairs what is still open.",
+    text: "Gemini Helium gets the findings, the page, and the steps that failed. It writes a small patch of CSS and JavaScript. A safety filter checks it, and the 22 checks run again. Code repairs what has only one correct answer, for example the nearest readable text color. Gemini 4 Neon repairs the rest.",
   },
   {
     title: "Prove it",
@@ -221,8 +221,8 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
         <section className="promo-section">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Gemini gets limits in its input, not only a description</h2>
-              <p>Each lens changes the picture, the accessibility tree, or the place of the click. You can feel the same limits in the studio. One limit is not complete: from the second step, Gemini also gets up to 400 characters of the page text with all picture lenses except Voice Control.</p>
+              <h2>Each lens changes what Gemini gets</h2>
+              <p>The lens changes the picture, the accessibility tree, or the place of the click. You can try the same limits in the studio. They show barriers, not what it is like to have a disability. One limit is not complete: from the second step, Gemini also gets up to 400 characters of the page text with all picture lenses except Voice Control.</p>
             </div>
 
             <div className="table-scroll" tabIndex={0} role="region" aria-label="What Gemini gets and what you get in each lens">
