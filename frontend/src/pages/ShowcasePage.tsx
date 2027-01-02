@@ -581,6 +581,7 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
                         onClick={(e) => go(e, "/studio", `?persona=${d.id}&preset=${d.preset}`)}
                       >
                         <span>Try this lens live</span>
+                        <span className="visually-hidden">: {d.title}</span>
                         <ArrowRight size={14} aria-hidden="true" />
                       </a>
                     </div>
@@ -785,6 +786,7 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
                   }}
                 >
                   <span>Try this lens live</span>
+                  <span className="visually-hidden">: {activeWcagLens.title}</span>
                   <ArrowRight size={14} aria-hidden="true" />
                 </a>
               </div>

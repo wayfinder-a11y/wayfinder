@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { KeyRound, Lock, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import type { AuthConfig } from "../types";
+import { onRovingKeyDown } from "../utils/rovingKeys";
 
 interface AuthSecretsDialogProps {
   open: boolean;
@@ -185,7 +186,7 @@ export function AuthSecretsDialog({
           </span>
         </div>
 
-        <div className="segmented-toggle auth-tabs" role="tablist" aria-label="Authentication method">
+        <div className="segmented-toggle auth-tabs" role="tablist" aria-label="Authentication method" onKeyDown={onRovingKeyDown}>
           {(
             [
               ["headers", "Headers / Basic"],
@@ -198,7 +199,10 @@ export function AuthSecretsDialog({
               key={id}
               type="button"
               role="tab"
+              id={`auth-tab-${id}`}
               aria-selected={tab === id}
+              aria-controls={tab === id ? "auth-tabpanel" : undefined}
+              tabIndex={tab === id ? 0 : -1}
               className={tab === id ? "active-tab" : ""}
               onClick={() => setTab(id)}
             >
@@ -208,7 +212,7 @@ export function AuthSecretsDialog({
         </div>
 
         {tab === "headers" && (
-          <div role="tabpanel" className="auth-panel">
+          <div role="tabpanel" id="auth-tabpanel" aria-labelledby={`auth-tab-${tab}`} className="auth-panel">
             <p className="card-body">
               Injected via origin-checked routing — never leaked to CDNs, analytics, or third-party scripts.
             </p>
@@ -283,7 +287,7 @@ export function AuthSecretsDialog({
         )}
 
         {tab === "cookies" && (
-          <div role="tabpanel" className="auth-panel">
+          <div role="tabpanel" id="auth-tabpanel" aria-labelledby={`auth-tab-${tab}`} className="auth-panel">
             <div className="form-field">
               <label htmlFor={cookieId}>Cookie Header String (scoped to target origin)</label>
               <textarea
@@ -301,7 +305,7 @@ export function AuthSecretsDialog({
         )}
 
         {tab === "storage" && (
-          <div role="tabpanel" className="auth-panel">
+          <div role="tabpanel" id="auth-tabpanel" aria-labelledby={`auth-tab-${tab}`} className="auth-panel">
             <span className="mobile-sheet-label">localStorage (origin-guarded init script)</span>
             <div className="auth-kv-list">
               {lsRows.map((row, idx) => (
@@ -391,7 +395,7 @@ export function AuthSecretsDialog({
         )}
 
         {tab === "secrets" && (
-          <div role="tabpanel" className="auth-panel">
+          <div role="tabpanel" id="auth-tabpanel" aria-labelledby={`auth-tab-${tab}`} className="auth-panel">
             <p className="card-body">
               Gemini only sees the placeholder name (e.g., <code>{`{{LOGIN_PASS}}`}</code>). Playwright injects the
               real value privately inside <code>keyboard.type()</code> and redacts it from all logs, probes, and reports.

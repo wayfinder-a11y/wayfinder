@@ -3,6 +3,7 @@ import { ChevronDown, Globe, Hand, KeyRound, Monitor, Play, RefreshCw, SlidersHo
 import { VisionFieldToggle } from "./VisionFieldToggle";
 import type { ColorVisionMode, DemoPreset, DeviceProfile, PersonaCategory, PersonaId, PersonaOption, VisionField } from "../types";
 import { DisabilityIcon, EmpathyPicker } from "./EmpathyPicker";
+import { onRovingKeyDown } from "../utils/rovingKeys";
 
 interface LaunchStripProps {
   presets: DemoPreset[];
@@ -389,6 +390,7 @@ export function LaunchStrip({
                   max={1.0}
                   step={0.05}
                   value={severity}
+                  aria-valuetext={`${severityLabel}, ${severityPct}%`}
                   onChange={(e) => onChangeSeverity(Number(e.target.value))}
                   className="severity-slider"
                 />
@@ -427,7 +429,7 @@ export function LaunchStrip({
               </div>
             )}
 
-            <div className="mobile-sheet-section" role="radiogroup" aria-label="Disability simulation lens">
+            <div className="mobile-sheet-section" role="radiogroup" aria-label="Disability simulation lens" onKeyDown={onRovingKeyDown}>
               {SHEET_CATEGORIES.map((cat) => {
                 const items = personas.filter((p) => p.category === cat.key);
                 if (!items.length) return null;
@@ -442,6 +444,7 @@ export function LaunchStrip({
                           role="radio"
                           className="persona-pill mobile-lens-card"
                           aria-checked={persona === p.id}
+                          tabIndex={persona === p.id ? 0 : -1}
                           onClick={() => onChangePersona(p.id)}
                         >
                           <DisabilityIcon id={p.id} />

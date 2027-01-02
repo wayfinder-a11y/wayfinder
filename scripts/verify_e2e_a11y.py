@@ -309,6 +309,15 @@ async def main() -> int:
                     for i in range(count):
                         await lens_btns.nth(i).click()
                         await page.wait_for_timeout(60)
+                    # A radio group is one Tab stop, and the arrow keys select (ARIA radio pattern)
+                    stops = await lens_btns.evaluate_all("els => els.filter(el => el.tabIndex === 0).length")
+                    assert stops == 1, f"Expected 1 Tab stop in the lens group, found {stops}"
+                    await page.keyboard.press("ArrowRight")
+                    assert await lens_btns.first.get_attribute("aria-checked") == "true", "ArrowRight does not wrap to the first lens"
+                    await page.keyboard.press("End")
+                    last = lens_btns.nth(count - 1)
+                    assert await last.evaluate("el => el === document.activeElement && el.ariaChecked === 'true'"), "End does not select the last lens"
+                    interactive_checks.append(f"lens_arrow_keys@{theme}")
                     # Verify Deuteranopia / Protanopia / Tritanopia toggle on color_blind
                     cb_btn = page.get_by_role("radio", name="Color Blind")
                     await cb_btn.click()

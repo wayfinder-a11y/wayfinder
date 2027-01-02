@@ -15,6 +15,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import type { PersonaCategory, PersonaId, PersonaOption } from "../types";
+import { onRovingKeyDown } from "../utils/rovingKeys";
 
 interface EmpathyPickerProps {
   personas: PersonaOption[];
@@ -72,7 +73,7 @@ export function EmpathyPicker({
 
   return (
     <div className="empathy-picker-row">
-      <div className="empathy-ribbon" role="radiogroup" aria-label="Disability simulation lens">
+      <div className="empathy-ribbon" role="radiogroup" aria-label="Disability simulation lens" onKeyDown={onRovingKeyDown}>
         {CATEGORY_ORDER.map((cat, idx) => {
           const items = personas.filter((p) => p.category === cat.key);
           if (!items.length) return null;
@@ -87,6 +88,7 @@ export function EmpathyPicker({
                   role="radio"
                   className="persona-pill"
                   aria-checked={selected === p.id}
+                  tabIndex={selected === p.id ? 0 : -1}
                   onClick={() => onSelect(p.id)}
                   title={p.description}
                 >
@@ -112,6 +114,7 @@ export function EmpathyPicker({
           max={1.0}
           step={0.05}
           value={severity}
+          aria-valuetext={`${severityLabel}, ${Math.round(severity * 100)}%`}
           onChange={(e) => onChangeSeverity(Number(e.target.value))}
           className="severity-slider"
         />

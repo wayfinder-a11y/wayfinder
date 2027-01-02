@@ -1791,7 +1791,8 @@ dialog.auth-dialog {
 @media (max-width: 1520px) and (min-width: 1024px) {
   .brand-sub { display: none; }
   .url-input-wrap { width: 175px; }
-  .severity-prefix { display: none; }
+  /* Not display: none. The slider keeps the name "Intensity". */
+  .severity-prefix { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .severity-slider { width: 64px; }
   .persona-pill { padding: 3px 6px; font-size: 11px; gap: 3px; }
   .empathy-divider { margin: 0 2px; }

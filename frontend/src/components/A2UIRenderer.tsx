@@ -18,6 +18,7 @@ import {
 import type { A2UIComponent, PersonaOption } from "../types";
 import { formatReadableCss } from "../utils/exportReport";
 import { describeOpenFindings } from "../utils/openFindings";
+import { onRovingKeyDown } from "../utils/rovingKeys";
 
 interface A2UIRendererProps {
   components: A2UIComponent[];
@@ -97,11 +98,12 @@ export function A2UIRenderer({
       </div>
 
       {components.length > 0 && (
-        <div className="inspector-tabs" role="tablist" aria-label="Inspector sections">
+        <div className="inspector-tabs" role="tablist" aria-label="Inspector sections" onKeyDown={onRovingKeyDown}>
           <button
             type="button"
             role="tab"
             aria-selected={mobileTab === "feed"}
+            tabIndex={mobileTab === "feed" ? 0 : -1}
             onClick={() => setMobileTab("feed")}
           >
             Live Feed
@@ -110,6 +112,7 @@ export function A2UIRenderer({
             type="button"
             role="tab"
             aria-selected={mobileTab === "barriers"}
+            tabIndex={mobileTab === "barriers" ? 0 : -1}
             onClick={() => setMobileTab("barriers")}
           >
             Barriers ({barrierCount})
@@ -118,6 +121,7 @@ export function A2UIRenderer({
             type="button"
             role="tab"
             aria-selected={mobileTab === "heal"}
+            tabIndex={mobileTab === "heal" ? 0 : -1}
             onClick={() => setMobileTab("heal")}
           >
             Heal &amp; PR
