@@ -114,14 +114,14 @@ const DISABILITIES: DisabilityItem[] = [
         name: "Use of Color",
         level: "A",
         summary:
-          "Color must never be the only visual means of conveying status, required fields, or actions. Wayfinder tests Deuteranopia, Protanopia, and Tritanopia, then adds text labels, icons (✓/✕), and hatching cues.",
+          "Color must never be the only visual means of conveying status, required fields, or actions. Wayfinder tests Deuteranopia, Protanopia, and Tritanopia, then adds ✓, ✕, or a word next to the color.",
       },
       {
         code: "3.3.1",
         name: "Error Identification",
         level: "A",
         summary:
-          "Form validation errors must be described clearly in text rather than relying on red borders alone. Wayfinder injects explicit inline error messages and aria-invalid / aria-describedby bindings.",
+          "Form validation errors must be described clearly in text rather than relying on red borders alone. Wayfinder adds visible labels that stay when you type.",
       },
     ],
     preset: "civic-portal",
@@ -225,7 +225,7 @@ const DISABILITIES: DisabilityItem[] = [
         name: "Target Size (Enhanced)",
         level: "AAA",
         summary:
-          "Recommended 44×44 CSS pixel tap and click targets for comfortable, error-free activation under severe tremor or arthritis. Wayfinder upgrades key buttons toward generous hit areas.",
+          "Recommended 44×44 CSS pixel tap and click targets for comfortable, error-free activation under severe tremor or arthritis. Wayfinder makes small buttons larger, usually 32×32 px or more.",
       },
     ],
     preset: "civic-portal",
@@ -287,7 +287,7 @@ const DISABILITIES: DisabilityItem[] = [
     id: "cognitive_dyslexia",
     category: "Cognitive",
     title: "Cognitive & Dyslexia Load",
-    reach: "~15–20% of global population",
+    reach: "Up to 1 in 10 people have dyslexia (estimate)",
     detail: "Letters crowd together, and form hints disappear when you type. A reading ruler can help.",
     wcag: "3.3.2 · 1.4.12",
     wcagDetails: [
@@ -354,7 +354,7 @@ const DISABILITIES: DisabilityItem[] = [
         name: "Pause, Stop, Hide",
         level: "A",
         summary:
-          "Moving, blinking, or auto-scrolling content (like tickers or carousels) lasting over 5 seconds must be pauseable or stoppable. Wayfinder halts runaway motion and adds pause controls.",
+          "Moving, blinking, or auto-scrolling content (like tickers or carousels) lasting over 5 seconds must be pauseable or stoppable. Wayfinder stops the motion. It does not add a pause button.",
       },
     ],
     preset: "media-hub",
@@ -362,7 +362,7 @@ const DISABILITIES: DisabilityItem[] = [
   },
 ];
 
-// 39 live runs on 2027-01-01: scripts/benchmark_personas.py --repeat 3
+// 39 live runs on 2027-01-02: scripts/benchmark_personas.py --repeat 3
 const BENCHMARKS = [
   {
     site: "Aurora Goods Checkout",
@@ -370,7 +370,7 @@ const BENCHMARKS = [
     runs: 15,
     before: 12,
     findings: "11 → 0",
-    note: "A screen reader user can now close the popup and place the order.",
+    note: "With the keyboard, the simulated user can now close the pop-up and place the order.",
   },
   {
     site: "Metro Civic Portal",
@@ -604,24 +604,33 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
 
             <div className="impact-kpi-grid">
               <article className="promo-card impact-kpi-card">
-                <span className="impact-kpi-value mono">$13T–$18.3T</span>
-                <h3>Global Spending Power</h3>
-                <p>1.3B disabled consumers (1 in 6, WHO) &amp; households. In a UK survey of 2019, 69% of disabled people with access needs left a site that was hard to use.</p>
+                <span className="impact-kpi-value mono">1 in 6</span>
+                <h3>People with a significant disability</h3>
+                <p>
+                  That is 1.3 billion people (WHO).
+                </p>
               </article>
               <article className="promo-card impact-kpi-card">
                 <span className="impact-kpi-value mono">95.9%</span>
-                <h3>Top 1M Sites Still Fail</h3>
-                <p>WebAIM Million 2026: 56.1 avg WCAG errors/page — mostly 6 fixable patterns.</p>
+                <h3>Home pages with errors</h3>
+                <p>
+                  Of the top million, with 56 errors on average (WebAIM, 2026).
+                </p>
               </article>
               <article className="promo-card impact-kpi-card">
-                <span className="impact-kpi-value mono">5,114</span>
-                <h3>US ADA Lawsuits (2025)</h3>
-                <p>Up to 28% already had overlay widgets (UsableNet · FTC $1M order).</p>
+                <span className="impact-kpi-value mono">69%</span>
+                <h3>Leave a site that is difficult to use</h3>
+                <p>
+                  UK survey of people with access needs (Click-Away Pound, 2019).
+                </p>
               </article>
               <article className="promo-card impact-kpi-card">
-                <span className="impact-kpi-value mono">Now / Apr 2027</span>
-                <h3>Mandatory Deadlines</h3>
-                <p>EU Accessibility Act enforced June 2025; US DOJ Title II hits April 26, 2027.</p>
+                <span className="impact-kpi-value mono">Apr 26, 2027</span>
+                <h3>The next date in U.S. law</h3>
+                <p>
+                  Then the sites of states and cities with 50,000 people or more must follow WCAG 2.1 AA. In the EU, the
+                  Accessibility Act applies since June 2025.
+                </p>
               </article>
             </div>
 
@@ -632,7 +641,7 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
                 style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 8 }}
                 onClick={(e) => go(e, "/impact")}
               >
-                <span>Read the full Business Case, Sources &amp; Fix Guide</span>
+                <span>See the numbers and their sources</span>
                 <ArrowRight size={15} aria-hidden="true" />
               </a>
             </div>
@@ -647,7 +656,8 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
               <p>
                 We ran all 12 lenses three times each on the demo pages with the live Gemini models, and both modes of the
                 Tunnel Vision lens. Before the repair, the simulated user
-                was blocked in 13 runs. After the repair, the user completed the task in all 39. The findings went from 447 to
+                was blocked in 13 runs. After the repair, the user completed the task in all 39. The largest change
+                is with Screen Reader, Switch Access, and Voice Control: from 0 of 9 tasks to 9 of 9. The findings went from 447 to
                 12, and all 12 are missing captions.
               </p>
             </div>

@@ -156,7 +156,7 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
           <div className="promo-container">
             <div className="promo-section-head">
               <h2>What each Gemini model does</h2>
-              <p>Fast questions go to a fast model. Only the repair needs the strongest one.</p>
+              <p>The model for the repair comes from a test: Helium repaired as well as 4 Neon, in half the time and for half the price. So Helium writes the first repair, and 4 Neon gets what is still open.</p>
             </div>
 
             <div className="two-col-grid">
@@ -222,7 +222,7 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
           <div className="promo-container">
             <div className="promo-section-head">
               <h2>Gemini gets limits in its input, not only a description</h2>
-              <p>Each lens changes the picture, the accessibility tree, or the place of the click. You can feel the same limits in the studio. One limit is not complete: from the second step, Gemini also gets up to 400 characters of the page text in the lenses that send a picture.</p>
+              <p>Each lens changes the picture, the accessibility tree, or the place of the click. You can feel the same limits in the studio. One limit is not complete: from the second step, Gemini also gets up to 400 characters of the page text with all picture lenses except Voice Control.</p>
             </div>
 
             <div className="table-scroll" tabIndex={0} role="region" aria-label="What Gemini gets and what you get in each lens">

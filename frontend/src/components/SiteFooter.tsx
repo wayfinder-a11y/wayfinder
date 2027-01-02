@@ -19,7 +19,7 @@ export function SiteFooter({ onNavigate }: SiteFooterProps) {
           <WayfinderLogo size={26} />
           <div>
             <strong>Wayfinder</strong>
-            <p>Built for Build the future with the Gemini API — New Year Virtual Hackathon.</p>
+            <p>An entry for the hackathon “Build the future with the Gemini API”. Open source (AGPLv3).</p>
           </div>
         </div>
 
@@ -31,6 +31,7 @@ export function SiteFooter({ onNavigate }: SiteFooterProps) {
           <a href="/how-it-works" onClick={(e) => go(e, "/how-it-works")}>How It Works</a>
           <a href="/extension" onClick={(e) => go(e, "/extension")}>Chrome Extension</a>
           <a href="/brand" onClick={(e) => go(e, "/brand")}>Brand Kit</a>
+          <a href="https://github.com/wayfinder-a11y/wayfinder" target="_blank" rel="noreferrer">Source code</a>
         </nav>
       </div>
     </footer>

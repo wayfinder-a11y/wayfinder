@@ -24,8 +24,8 @@ ROUTE_META: dict[str, tuple[str, str, str]] = {
         "/brand/og-card.png",
     ),
     "/impact": (
-        "Why It Matters | Wayfinder — Business Case, Legal Deadlines & Fix Guide",
-        "$13T–$18.3T global spending power, 95.9% WebAIM failure rate, 5,114 US ADA lawsuits, EAA & DOJ Title II deadlines, and how Wayfinder fixes every top barrier.",
+        "Why accessible sites are good business | Wayfinder",
+        "95.9% of the top million home pages have accessibility errors. See who leaves, which laws have dates, and what Wayfinder does about nine common barriers.",
         "/brand/og-card.png",
     ),
     "/how-it-works": (
