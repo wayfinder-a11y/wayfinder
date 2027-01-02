@@ -14,7 +14,7 @@ from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from app.auth_secrets import SecretVault, origin_string, origin_tuple
 from app.config import settings
 from app.drivers.page_scripts import DOM_PROBE_SCRIPT, INJECT_PATCH_JS, PATCH_OFF_JS, STABLE_SELECTOR_JS
-from app.drivers.target_url import validate_and_resolve_url
+from app.drivers.target_url import BLOCK_INTERNAL_HOSTS_ARG, is_public_ip, validate_and_resolve_url
 from app.flash_guard import FLASH_GUARD_JS
 from app.models import DOMProbeFacts, DOMProbeIssue, DeviceProfile, KeyboardAuditSummary, PersonaId, Point, Rect
 from app.patch_safety import validate_patch_safety
@@ -181,6 +181,12 @@ class PlaywrightCDPSession:
             if "download is starting" in low:
                 raise ValueError("Target URL triggers a file download instead of an HTML web page.") from exc
             raise
+
+        # A public address can redirect to an internal one. Only a demo page starts at 127.0.0.1.
+        server = await response.server_addr() if response is not None else None
+        if server and not resolved.startswith("http://127.0.0.1:") and not is_public_ip(server["ipAddress"]):
+            await self._page.goto("about:blank", wait_until="domcontentloaded", timeout=2000)
+            raise ValueError("The target site leads to an internal network address, which is blocked for security.")
 
         if response is not None:
             ctype = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
@@ -932,6 +938,7 @@ class PlaywrightCDPDriver:
                     "--disable-gpu",
                     "--disable-background-timer-throttling",
                     "--disable-renderer-backgrounding",
+                    BLOCK_INTERNAL_HOSTS_ARG,
                 ],
             }
             if exe:

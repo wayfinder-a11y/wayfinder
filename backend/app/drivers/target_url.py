@@ -1,4 +1,8 @@
-"""SSRF guard: only public web addresses and the built-in demo pages can be audited."""
+"""SSRF guard: only public web addresses and the built-in demo pages can be audited.
+
+The address is checked three times: before the visit, in Chromium for each request (also for redirects, frames, and
+images), and after the visit, when the address of the server that answered is known.
+"""
 from __future__ import annotations
 
 import ipaddress
@@ -8,6 +12,24 @@ from urllib.parse import urlparse
 from app.config import settings
 
 ALLOWED_DEMO_PATHS = {"/demo/checkout", "/demo/civic-portal", "/demo/saas-billing", "/demo/media-hub"}
+
+# Chromium finds no server for these addresses. 127.0.0.1 stays open, because the demo pages are there.
+_INTERNAL_HOSTS = (
+    "10.*.*.*", "127.*.*.*", "169.254.*.*", "192.168.*.*", *(f"172.{n}.*.*" for n in range(16, 32)), "0.0.0.0",
+    "[::1]", "[::ffff:*]", "[fc*]", "[fd*]", "[fe80:*]", "*.internal", "*.local", "metadata",
+)
+BLOCK_INTERNAL_HOSTS_ARG = (
+    "--host-resolver-rules=" + ", ".join(f"MAP {host} ~NOTFOUND" for host in _INTERNAL_HOSTS) + ", EXCLUDE 127.0.0.1"
+)
+
+
+def is_public_ip(address: str) -> bool:
+    ip = ipaddress.ip_address(address.strip("[]").split("%", 1)[0])
+    mapped = getattr(ip, "ipv4_mapped", None)
+    ip = mapped or ip
+    return not (
+        ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified
+    )
 
 
 def validate_and_resolve_url(raw_url: str) -> str:
@@ -44,15 +66,7 @@ def validate_and_resolve_url(raw_url: str) -> str:
 
     for info in infos:
         ip_str = info[4][0]
-        ip_obj = ipaddress.ip_address(ip_str)
-        if (
-            ip_obj.is_private
-            or ip_obj.is_loopback
-            or ip_obj.is_link_local
-            or ip_obj.is_multicast
-            or ip_obj.is_reserved
-            or ip_obj.is_unspecified
-        ):
+        if not is_public_ip(ip_str):
             raise ValueError(f"Blocked non-public IP address ({ip_str}) for SSRF protection.")
 
     return url
