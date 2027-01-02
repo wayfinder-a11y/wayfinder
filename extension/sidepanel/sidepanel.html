@@ -3,19 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Wayfinder Accessibility Shield v2.0</title>
+    <title>Wayfinder</title>
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
     <header class="sp-header">
       <div class="sp-brand">
-        <h1>Wayfinder Shield</h1>
+        <h1>Wayfinder</h1>
         <span class="version-tag">v2.0</span>
       </div>
       <span id="status-pill" class="chip" role="status">Ready</span>
     </header>
 
-    <nav class="sp-tabs" role="tablist" aria-label="Wayfinder Shield modes">
+    <nav class="sp-tabs" role="tablist" aria-label="Wayfinder">
       <button
         id="tab-assist"
         type="button"
@@ -24,7 +24,7 @@
         aria-controls="panel-assist"
         class="sp-tab active"
       >
-        Assist Me
+        For me
       </button>
       <button
         id="tab-dev"
@@ -34,7 +34,7 @@
         aria-controls="panel-dev"
         class="sp-tab"
       >
-        Dev Simulator
+        For developers
       </button>
     </nav>
 
@@ -45,10 +45,10 @@
       <section id="panel-assist" role="tabpanel" aria-labelledby="tab-assist" class="sp-panel">
         <div class="card">
           <div class="card-head">
-            <h2>My Accessibility Profile</h2>
+            <h2>What helps me</h2>
             <button id="btn-clear-aids" type="button" class="link-btn">Clear</button>
           </div>
-          <p class="hint">Instant local accommodations — zero AI wait, works on every website.</p>
+          <p class="hint">These settings work without AI, on each web site.</p>
           <div class="profile-grid" id="profile-grid">
             <label class="profile-chip"><input type="checkbox" value="low_vision" /><span>Low Vision</span></label>
             <label class="profile-chip"><input type="checkbox" value="color_blind" /><span>Color Blind</span></label>
@@ -61,52 +61,52 @@
           </div>
 
           <div id="color-mode-row" class="field" hidden>
-            <label for="color-mode-select">Color Daltonization Correction</label>
+            <label for="color-mode-select">Type of color blindness</label>
             <select id="color-mode-select" class="lens-select">
-              <option value="deuteranopia">Deuteranopia (red-green, green cone)</option>
-              <option value="protanopia">Protanopia (red-green, red cone)</option>
-              <option value="tritanopia">Tritanopia (blue-yellow)</option>
+              <option value="deuteranopia">Green-blind (deuteranopia)</option>
+              <option value="protanopia">Red-blind (protanopia)</option>
+              <option value="tritanopia">Blue-blind (tritanopia)</option>
             </select>
           </div>
 
           <div class="aid-toggles">
-            <label class="toggle-line"><input id="chk-focus-ruler" type="checkbox" /><span>Reading Focus Ruler</span></label>
-            <label class="toggle-line"><input id="chk-magnifier" type="checkbox" /><span>Clean Magnifier Loupe (zero blur)</span></label>
-            <label class="toggle-line"><input id="chk-tremor-guard" type="checkbox" /><span>Tremor Click Guard (350ms debounce)</span></label>
-            <label class="toggle-line"><input id="chk-switch-scan" type="checkbox" /><span>Single-Switch Auto-Scanner</span></label>
+            <label class="toggle-line"><input id="chk-focus-ruler" type="checkbox" /><span>Reading ruler</span></label>
+            <label class="toggle-line"><input id="chk-magnifier" type="checkbox" /><span>Large letters for the text under the pointer</span></label>
+            <label class="toggle-line"><input id="chk-tremor-guard" type="checkbox" /><span>Ignore fast double clicks</span></label>
+            <label class="toggle-line"><input id="chk-switch-scan" type="checkbox" /><span>Automatic scan for one switch</span></label>
           </div>
 
           <label class="toggle-row master-toggle">
             <input id="chk-global-aids" type="checkbox" />
-            <span>Auto-apply my aids on every website</span>
+            <span>Use my settings on each web site</span>
           </label>
         </div>
 
         <div class="actions">
-          <button id="btn-heal" type="button" class="btn-primary">Heal This Page with Gemini</button>
+          <button id="btn-heal" type="button" class="btn-primary">Repair this page with Gemini</button>
           <div class="tool-grid">
-            <button id="btn-describe" type="button" class="btn-secondary">Describe Images &amp; Icons</button>
-            <button id="btn-simplify" type="button" class="btn-secondary">Simplify Selection / Form</button>
+            <button id="btn-describe" type="button" class="btn-secondary">Describe images and icons</button>
+            <button id="btn-simplify" type="button" class="btn-secondary">Explain text or form</button>
           </div>
           <p class="hint">These three buttons send parts of this page to the Wayfinder server and to Gemini. Do not use them on a page with private data.</p>
-          <button id="btn-escape" type="button" class="btn-secondary">Escape Focus Trap (Alt+Shift+E)</button>
-          <button id="btn-toggle" type="button" class="btn-secondary" hidden>Disable Gemini Patch</button>
+          <button id="btn-escape" type="button" class="btn-secondary">Keyboard is stuck? Move on (Alt+Shift+E)</button>
+          <button id="btn-toggle" type="button" class="btn-secondary" hidden>Turn off the repair</button>
         </div>
 
         <label class="toggle-row" id="auto-row" hidden>
           <input id="chk-auto" type="checkbox" />
-          <span>Remember Gemini patch for this site</span>
+          <span>Keep the repair for this site</span>
         </label>
 
         <label class="toggle-row" id="watch-row" hidden>
           <input id="chk-watch-dom" type="checkbox" checked />
-          <span>Keep fixes synced on dynamic SPA changes</span>
+          <span>Repair the page again when it changes</span>
         </label>
 
         <section id="assist-output" class="card" hidden aria-live="polite">
           <div class="card-head">
-            <h2 id="assist-output-title">Assistant Output</h2>
-            <button id="btn-read-aloud" type="button" class="btn-pill">Read Aloud</button>
+            <h2 id="assist-output-title">Answer</h2>
+            <button id="btn-read-aloud" type="button" class="btn-pill">Read aloud</button>
           </div>
           <div id="assist-output-body" class="assist-body"></div>
         </section>
@@ -120,29 +120,29 @@
       <!-- TAB 2: Developer Empathy Simulator -->
       <section id="panel-dev" role="tabpanel" aria-labelledby="tab-dev" class="sp-panel" hidden>
         <div class="lens-box">
-          <label for="lens-select">Live Empathy Lens (Simulate Disabilities)</label>
+          <label for="lens-select">See this page through a lens</label>
           <select id="lens-select" class="lens-select">
-            <option value="off">Off — Original Page</option>
-            <option value="color_blind">Color Blindness (Deuteranopia)</option>
-            <option value="protanopia">Color Blindness (Protanopia)</option>
-            <option value="tritanopia">Color Blindness (Tritanopia)</option>
-            <option value="reduced_motion">Reduced Motion (Stop Animations)</option>
-            <option value="low_vision">Low Vision (Cataract Blur)</option>
-            <option value="tunnel_vision">Tunnel Vision (Glaucoma)</option>
-            <option value="focus_ruler">Cognitive Focus Ruler</option>
+            <option value="off">Off: the original page</option>
+            <option value="color_blind">Green-blind (deuteranopia)</option>
+            <option value="protanopia">Red-blind (protanopia)</option>
+            <option value="tritanopia">Blue-blind (tritanopia)</option>
+            <option value="reduced_motion">Less motion (animations stop)</option>
+            <option value="low_vision">Low vision (blur)</option>
+            <option value="tunnel_vision">Tunnel vision</option>
+            <option value="focus_ruler">Reading ruler</option>
           </select>
         </div>
 
         <div class="actions">
-          <button id="btn-download-patch" type="button" class="btn-secondary" hidden>Download CSS Patch</button>
-          <button id="btn-open-studio" type="button" class="btn-primary">Open Full Wayfinder Studio</button>
+          <button id="btn-download-patch" type="button" class="btn-secondary" hidden>Download the repair (CSS)</button>
+          <button id="btn-open-studio" type="button" class="btn-primary">Open the studio</button>
         </div>
       </section>
 
       <details class="advanced-box">
-        <summary>Advanced Server Settings</summary>
+        <summary>Server address</summary>
         <div class="field" style="margin-top: 8px;">
-          <label for="backend-url">Wayfinder Server URL</label>
+          <label for="backend-url">Address of the Wayfinder server</label>
           <input id="backend-url" type="url" placeholder="https://wayfinder.cloud.run" />
         </div>
       </details>

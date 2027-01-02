@@ -1,4 +1,4 @@
-import { Download, Eye, HeartHandshake, Lock, RefreshCw, ShieldCheck, Sparkles, Volume2 } from "lucide-react";
+import { Download, Eye, HeartHandshake, Lock, ShieldCheck, Upload } from "lucide-react";
 import { SiteFooter } from "../components/SiteFooter";
 import type { RoutePath } from "../components/StudioHeader";
 
@@ -13,17 +13,12 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
         <section className="promo-hero">
           <div className="promo-hero-inner">
             <div className="promo-hero-copy">
-              <span className="status-chip success promo-eyebrow">
-                MANIFEST V3 · v2.0.0 · ASSIST ME + DEV MODE
-              </span>
-              <h1 className="promo-h1">
-                Immediate relief for disabled users. Live QA for builders.
-              </h1>
+              <span className="status-chip success promo-eyebrow">CHROME EXTENSION</span>
+              <h1 className="promo-h1">Make a web page work for you.</h1>
               <p className="promo-lead">
-                Because <strong>95.9% of home pages still fail WCAG 2</strong>, Wayfinder Shield v2.0 is a{" "}
-                <strong>user-owned, opt-in assistive aid</strong> for everyday browsing — with instant offline
-                accommodations, profile-aware Gemini 4 Neon healing, image descriptions, plain-language form help,
-                and read aloud with the voice of your own computer.
+                Choose clearer colors, bigger buttons, less motion, or large letters for the text under your pointer. Keep these
+                settings on every site. They work without AI. When a page is broken, Gemini can repair it, describe its images, or
+                explain a text. You start that yourself.
               </p>
 
               <div className="promo-cta-row">
@@ -34,7 +29,7 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
                   style={{ textDecoration: "none" }}
                 >
                   <Download size={16} aria-hidden="true" />
-                  <span>Download Extension v2.0 (.zip)</span>
+                  <span>Download for Chrome (.zip)</span>
                 </a>
                 <a
                   href="/studio"
@@ -44,49 +39,47 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
                     onNavigate("/studio");
                   }}
                 >
-                  <span>Open Web Studio</span>
+                  <span>Open the studio</span>
                 </a>
               </div>
             </div>
 
             <div className="promo-hero-media">
-              <div className="promo-media-frame">
+              <div className="promo-media-frame side-panel-picture">
                 <img
-                  src="/brand/extension-shield.png"
-                  alt="Floating smoked-glass Chrome extension side panel projecting emerald focus beams onto a web card"
+                  src="/brand/side-panel.webp"
+                  width="800"
+                  height="1622"
+                  alt="The side panel in Chrome. Low Vision and Color Blind are selected. Below are five more settings, the button Repair this page with Gemini, and two more Gemini tools."
                 />
               </div>
             </div>
           </div>
         </section>
 
-        {/* Two Modes: Assist Me (End Users) vs Dev Simulator */}
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Two modes in one side panel</h2>
-              <p>Built for real people today — without the legal trap of third-party site-owner overlays.</p>
+              <h2>One side panel, two tabs</h2>
+              <p>You choose the changes, and only you see them. The site itself does not change.</p>
             </div>
             <div className="two-col-grid">
               <article className="promo-card">
                 <div className="card-top-row">
                   <span className="status-chip success">
                     <HeartHandshake size={12} aria-hidden="true" />
-                    Default Tab · End Users
+                    TAB 1 · FOR ME
                   </span>
                 </div>
-                <h3>Assist Me Mode (Personal Profile Aids)</h3>
-                <p>
-                  Choose your profile once and auto-apply the settings on every website you visit.
-                  They work on your computer, without AI:
-                </p>
+                <h3>Settings that work without AI</h3>
+                <p>Select what helps you. Wayfinder can use your settings on each site that you open.</p>
                 <ul className="promo-list">
-                  <li><strong>Color Blindness:</strong> Inverse <strong>Daltonization</strong> SVG filters (Deut / Prot / Trit).</li>
-                  <li><strong>Low Vision:</strong> Text of 16px or more, bold focus rings &amp; the text under the pointer in large letters.</li>
-                  <li><strong>Motor Tremor:</strong> ≥36px target expansion + 350ms <strong>Tremor Click Guard</strong> debounce.</li>
-                  <li><strong>Cognitive &amp; Dyslexia:</strong> WCAG 1.4.12 text spacing + keyboard-aware <strong>Reading Focus Ruler</strong>.</li>
-                  <li><strong>Vestibular &amp; Deaf/HoH:</strong> Auto-freeze animations/autoplay + reveal media controls &amp; visual audio alert banner.</li>
-                  <li><strong>Switch / Keyboard:</strong> <code>Alt+1</code> Skip-to-Main, <code>Alt+Shift+E</code> <strong>Escape Focus Trap</strong> &amp; optional Single-Switch Auto-Scanner.</li>
+                  <li><strong>Color blindness:</strong> colors that are easier to tell apart, for three types.</li>
+                  <li><strong>Low vision:</strong> larger text, a thick focus ring, and a box that shows the text under your pointer in large letters.</li>
+                  <li><strong>Tremor:</strong> buttons of 36 px or more, and a guard that ignores fast double clicks.</li>
+                  <li><strong>Dyslexia:</strong> more space between letters, words, and lines, and a reading ruler.</li>
+                  <li><strong>Motion and hearing:</strong> animations and videos that start by themselves stop. Players show their controls, and a sign appears when a page plays a sound.</li>
+                  <li><strong>Keyboard and switch:</strong> <kbd>Alt+1</kbd> goes to the main part of the page. <kbd>Alt+Shift+E</kbd> moves on when the keyboard is stuck. The automatic scan moves from control to control.</li>
                 </ul>
               </article>
 
@@ -94,96 +87,91 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
                 <div className="card-top-row">
                   <span className="status-chip cobalt">
                     <Eye size={12} aria-hidden="true" />
-                    On-Demand AI + Dev Mode
+                    WITH GEMINI
                   </span>
                 </div>
-                <h3>Profile-Aware Gemini Tools &amp; Empathy Simulators</h3>
-                <p>
-                  When a website is genuinely broken, trigger Gemini directly from the
-                  Side Panel or right-click menu:
-                </p>
+                <h3>Three tools for a broken page</h3>
+                <p>Press a button in the side panel, or click an image or a selected text with the right mouse button:</p>
                 <ul className="promo-list">
-                  <li><strong>Heal This Page with Gemini:</strong> Sends your active profile(s) so patches fix what blocks <em>you</em>, synced across SPA updates.</li>
-                  <li><strong>Describe Images &amp; Icons:</strong> Right-click or tap once to label missing <code>alt</code> text and cryptic icon buttons live.</li>
-                  <li><strong>Simplify Selection / Form:</strong> Turns dense legal/civic copy and confusing forms into calm plain English.</li>
-                  <li><strong>Read Aloud:</strong> The voice of your own computer reads any simple summary or description. It is free and works without our server.</li>
-                  <li><strong>Dev Simulator Tab:</strong> Preview Deuteranopia, Protanopia, Tritanopia, Low Vision, Tunnel Vision, Reduced Motion &amp; Focus Ruler on any tab.</li>
+                  <li><strong>Repair this page with Gemini:</strong> Gemini gets your selected settings, so it repairs first what stops you.</li>
+                  <li><strong>Describe images and icons:</strong> images and buttons without a name get a short description.</li>
+                  <li><strong>Explain text or form:</strong> a difficult text or form in short, simple sentences.</li>
+                  <li><strong>Read aloud:</strong> the free voice of your computer reads the answer.</li>
+                  <li><strong>The second tab is for developers:</strong> it shows the open page through a lens, for example color blindness, low vision, or tunnel vision.</li>
                 </ul>
               </article>
             </div>
           </div>
         </section>
 
-        {/* Guarantees */}
         <section className="promo-section">
           <div className="promo-container">
-            <h2 className="visually-hidden">Security and extension guarantees</h2>
+            <div className="promo-section-head">
+              <h2>What goes to our server</h2>
+            </div>
             <div className="three-col-grid">
               <article className="promo-card">
-                <ShieldCheck size={22} className="emerald-icon" aria-hidden="true" />
-                <h3>100% CSP-Safe (Zero eval)</h3>
+                <Lock size={22} className="cobalt-icon" aria-hidden="true" />
+                <h3>Your settings: nothing</h3>
                 <p>
-                  Returns strict CSS + declarative DOM operations batched cleanly via <code>requestAnimationFrame</code>{" "}
-                  — never executes arbitrary JS strings.
+                  Colors, button size, spacing, and the click guard work in your browser. Nothing about you or the page leaves it.
                 </p>
               </article>
               <article className="promo-card">
-                <RefreshCw size={22} className="cobalt-icon" aria-hidden="true" />
-                <h3>Remembers Your Sites</h3>
+                <Upload size={22} className="cobalt-icon" aria-hidden="true" />
+                <h3>The three Gemini tools: parts of the page</h3>
                 <p>
-                  Save personal profile aids globally across all tabs and keep verified per-site Gemini patches
-                  synced through dynamic SPA updates.
+                  <strong>Repair</strong> sends the address, the title, the list of problems, up to 6,500 characters of the page code, and
+                  your selected settings. <strong>Describe</strong> sends the address, the title, a picture of the visible part of the
+                  page, images and buttons with the text next to them, and your selected settings. <strong>Explain</strong> sends the
+                  address, the title, the selected text, the names of the form fields but not what you typed, and a part of the page
+                  text.
                 </p>
               </article>
               <article className="promo-card">
-                <Lock size={22} className="amber-icon" aria-hidden="true" />
-                <h3>Keys Stay Server-Side</h3>
+                <ShieldCheck size={22} className="cobalt-icon" aria-hidden="true" />
+                <h3>What happens with it</h3>
                 <p>
-                  Your Gemini API key never enters the extension bundle. Server URL settings stay neatly tucked
-                  inside Advanced Settings.
+                  Our server sends these parts to the Gemini API and returns the answer. It does not write them to its database. The
+                  extension has no tracking. Do not use the three tools on a page with private data, for example your bank or your mail.
                 </p>
               </article>
             </div>
           </div>
         </section>
 
-        {/* 3-Step Install */}
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Install it in Chrome</h2>
-              <p>Pre-configured to point straight at our live Wayfinder Cloud Run backend.</p>
+              <h2>Install it in three steps</h2>
+              <p>
+                The extension is not in the Chrome Web Store yet, so Chrome needs its Developer mode. Install it on a computer: Chrome
+                on a phone has no side panel.
+              </p>
             </div>
 
             <div className="three-col-grid">
               <article className="promo-card">
                 <span className="promo-step-num mono">STEP 1</span>
-                <h3>Download &amp; Unzip</h3>
-                <p>Click <strong>Download Extension v2.0 (.zip)</strong> above and extract the folder on your computer.</p>
+                <h3>Download and unzip</h3>
+                <p>Press <strong>Download for Chrome (.zip)</strong> above, and unzip the file.</p>
               </article>
               <article className="promo-card">
                 <span className="promo-step-num mono">STEP 2</span>
-                <h3>Load Unpacked in Chrome</h3>
-                <p>Open <code>chrome://extensions</code>, enable <strong>Developer mode</strong>, click <strong>Load unpacked</strong>, and select the extracted folder.</p>
+                <h3>Add it to Chrome</h3>
+                <p>Open <code>chrome://extensions</code>, turn on <strong>Developer mode</strong>, select <strong>Load unpacked</strong>, and choose the folder.</p>
               </article>
               <article className="promo-card">
                 <span className="promo-step-num mono">STEP 3</span>
-                <h3>Pick Your Profile &amp; Browse</h3>
-                <p>Click the Wayfinder icon to open <strong>Assist Me</strong> mode, select your accommodations, and enable auto-apply on every site.</p>
+                <h3>Choose what helps you</h3>
+                <p>Press the Wayfinder icon, select your settings, and turn on <strong>Use my settings on each web site</strong>.</p>
               </article>
             </div>
 
-            <div className="promo-card" style={{ marginTop: 20, flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-              <Volume2 size={20} className="emerald-icon" aria-hidden="true" />
-              <Sparkles size={20} className="cobalt-icon" aria-hidden="true" />
-              <p style={{ margin: 0, flex: 1 }}>
-                <strong>Permissions used:</strong> <code>sidePanel</code>, <code>tabs</code>, <code>scripting</code>,{" "}
-                <code>storage</code>, and <code>contextMenus</code>, and access to the pages that you open. No analytics.{" "}
-                <strong>What leaves your computer:</strong> the settings send nothing. When you press a Gemini button, the
-                extension sends parts of the page and your selected profile to the Wayfinder server and to Gemini. Do not use
-                these buttons on a page with private data.
-              </p>
-            </div>
+            <p className="install-note">
+              Chrome says that the extension can read and change data on all sites. It needs this because your settings change each page
+              that you open.
+            </p>
           </div>
         </section>
       </main>

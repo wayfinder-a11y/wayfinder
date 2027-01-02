@@ -82,6 +82,8 @@ export interface OverlayTelemetry {
   phase: PhaseId;
   focused_rect?: Rect | null;
   a11y_announcement?: string;
+  /** A problem of the focused element. It is shown, and the voice does not say it. */
+  a11y_note?: string;
   focus_trail?: Point[];
   cursor_pos?: Point | null;
   intended_pos?: Point | null;

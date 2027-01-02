@@ -125,6 +125,7 @@ class DOMProbeFacts(BaseModel):
     active_many_stops: bool = False  # one element with several Tab stops, for example a video
     active_role: str = ""
     active_name: str = ""
+    active_name_is_placeholder: bool = False
     active_rect: Rect | None = None
     focus_outline_visible: bool = True
     aria_snapshot: str = ""
@@ -169,6 +170,7 @@ class OverlayTelemetry(BaseModel):
     phase: PhaseId
     focused_rect: Rect | None = None
     a11y_announcement: str = ""
+    a11y_note: str = ""  # for the eyes only: a screen reader does not say this
     focus_trail: list[Point] = Field(default_factory=list)
     cursor_pos: Point | None = None
     intended_pos: Point | None = None

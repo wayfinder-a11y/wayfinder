@@ -404,6 +404,7 @@ class PlaywrightCDPSession:
             active_many_stops=bool(raw.get("active_many_stops", False)),
             active_role=raw.get("active_role", ""),
             active_name=raw.get("active_name", ""),
+            active_name_is_placeholder=raw.get("active_name_is_placeholder", False),
             active_rect=active_rect,
             focus_outline_visible=bool(raw.get("focus_outline_visible", True)),
             aria_snapshot=aria,

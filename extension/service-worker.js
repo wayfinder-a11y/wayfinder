@@ -6,12 +6,12 @@ async function setupContextMenus() {
     await chrome.contextMenus.removeAll();
     chrome.contextMenus.create({
       id: "wf_ctx_describe",
-      title: "Wayfinder: Describe this image / control",
+      title: "Wayfinder: Describe this image or button",
       contexts: ["image", "link", "page"],
     });
     chrome.contextMenus.create({
       id: "wf_ctx_simplify",
-      title: "Wayfinder: Simplify & explain this text",
+      title: "Wayfinder: Explain this text",
       contexts: ["selection", "page"],
     });
   } catch {
@@ -55,7 +55,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     });
     await chrome.tabs.sendMessage(tab.id, {
       type: "wf_show_toast",
-      message: action === "describe" ? "Wayfinder: Describing unlabeled items in Side Panel…" : "Wayfinder: Simplifying selection in Side Panel…",
+      message: action === "describe" ? "Wayfinder: The side panel describes the images and icons…" : "Wayfinder: The side panel explains the text…",
     });
   } catch {
     // Ignore restricted pages

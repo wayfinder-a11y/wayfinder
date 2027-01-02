@@ -627,6 +627,11 @@ DOM_PROBE_SCRIPT = r"""
     return start && !compactHtml.replace(/\s+/g, " ").includes(start) ? { ...issue, html: start } : issue;
   });
 
+  const INPUT_ROLES = { checkbox: "checkbox", radio: "radio", range: "slider", submit: "button", reset: "button", image: "button", search: "searchbox" };
+  // The browser uses the placeholder as the last source of a name, so a screen reader says it
+  const placeholder = active ? (active.getAttribute("placeholder") || active.getAttribute("aria-placeholder") || "").trim() : "";
+  const ownName = active ? accessibleName(active) || nameWithoutText(active) : title;
+
   return {
     url: location.href,
     title,
@@ -634,8 +639,9 @@ DOM_PROBE_SCRIPT = r"""
     active_wf_id: active ? (active.getAttribute("data-wf-id") || "") : "",
     active_selector: active ? selectorFor(active) : "body",
     active_many_stops: active ? hasManyStops(active) : false,
-    active_role: active ? (active.getAttribute("role") || active.tagName.toLowerCase()) : "document",
-    active_name: active ? accessibleName(active) : title,
+    active_role: active ? (active.getAttribute("role") || INPUT_ROLES[active.type] || active.tagName.toLowerCase()) : "document",
+    active_name: ownName || placeholder,
+    active_name_is_placeholder: !ownName && Boolean(placeholder),
     active_rect: activeRect,
     focus_outline_visible: focusOutlineVisible,
     compact_html: compactHtml,

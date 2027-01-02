@@ -14,6 +14,7 @@ interface CaptionBarProps {
   geminiWorks: boolean;
   /** What the lens says about the part of the page with the focus. */
   announcement?: string;
+  note?: string;
   isSpeaking: boolean;
   onReplayAudio: (stepId: string) => void;
 }
@@ -47,6 +48,7 @@ export function CaptionBar({
   progress,
   geminiWorks,
   announcement,
+  note,
   isSpeaking,
   onReplayAudio,
 }: CaptionBarProps) {
@@ -108,6 +110,7 @@ export function CaptionBar({
             says || phaseMessage
           )}
         </p>
+        {says && note && <p className="caption-slip">⚠ {note}</p>}
         {(stepCaption?.targetSlip || previewSlipMessage) && (
           <p className="caption-slip">⚠ {stepCaption?.targetSlip || previewSlipMessage}</p>
         )}

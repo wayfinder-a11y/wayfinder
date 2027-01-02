@@ -1,4 +1,4 @@
-// Wayfinder Shield v2.0.0 Side Panel (async/await only, CSP-safe, zero eval / inline handlers)
+// Wayfinder v2.0.0 side panel (async/await only, CSP-safe, zero eval / inline handlers)
 
 const DEFAULT_SERVER = "https://wayfinder.cloud.run";
 
@@ -148,7 +148,7 @@ async function saveAndPushAids() {
 }
 
 function renderBarriers(data) {
-  summaryHeading.textContent = `${data.summary} (${data.latency_ms}ms)`;
+  summaryHeading.textContent = data.summary;
   barrierList.textContent = "";
   for (const b of data.barriers || []) {
     const card = document.createElement("article");
@@ -185,15 +185,15 @@ async function runDescribe(showErrors = true) {
   if (isBusy(btnDescribe)) return;
   clearAlert();
   setBusy(btnDescribe, true);
-  setStatus("Describing…");
+  setStatus("Gemini looks at the page…");
   try {
     const tab = await getHttpTab();
     await ensureContentScript(tab.id);
     const collected = await chrome.tabs.sendMessage(tab.id, { type: "wf_collect_describe_targets" });
     if (!collected.items || !collected.items.length) {
-      showAssistOutput("All Visible Items Labeled", "Every visible image and button on this page already has a label.", (body) => {
+      showAssistOutput("Every item has a name", "Every visible image and button on this page already has a label.", (body) => {
         const p = document.createElement("p");
-        p.textContent = "No unlabeled images or icon buttons found on this page.";
+        p.textContent = "Wayfinder found no image or icon button without a name on this page.";
         body.appendChild(p);
       });
       setStatus("Ready", true);
@@ -228,7 +228,7 @@ async function runDescribe(showErrors = true) {
     });
 
     const speech = (data.descriptions || []).map((d) => d.label).join(". ");
-    showAssistOutput(`${data.descriptions?.length || 0} Items Described (${data.latency_ms}ms)`, `${data.summary}. ${speech}`, (body) => {
+    showAssistOutput(`${data.descriptions?.length || 0} ${data.descriptions?.length === 1 ? "item has" : "items have"} a name now`, `${data.summary}. ${speech}`, (body) => {
       const sum = document.createElement("p");
       sum.textContent = data.summary;
       body.appendChild(sum);
@@ -236,7 +236,7 @@ async function runDescribe(showErrors = true) {
         const box = document.createElement("div");
         box.className = "assist-item";
         const strong = document.createElement("strong");
-        strong.textContent = `${item.kind === "alt" ? "IMG alt" : "ARIA"}: ${item.label}`;
+        strong.textContent = `${item.kind === "alt" ? "Picture" : "Button"}: ${item.label}`;
         box.appendChild(strong);
         if (item.detail) {
           const d = document.createElement("div");
@@ -246,9 +246,9 @@ async function runDescribe(showErrors = true) {
         body.appendChild(box);
       }
     });
-    setStatus("LABELED", true);
+    setStatus("Done", true);
   } catch (err) {
-    if (showErrors) showAlert(err.message || "Could not describe elements.");
+    if (showErrors) showAlert(err.message || "Could not describe the page.");
     setStatus("Error");
   } finally {
     setBusy(btnDescribe, false);
@@ -259,7 +259,7 @@ async function runSimplify(fallbackSelection = "") {
   if (isBusy(btnSimplify)) return;
   clearAlert();
   setBusy(btnSimplify, true);
-  setStatus("Simplifying…");
+  setStatus("Gemini reads the text…");
   try {
     const tab = await getHttpTab();
     await ensureContentScript(tab.id);
@@ -276,7 +276,7 @@ async function runSimplify(fallbackSelection = "") {
     if (!resp.ok) throw new Error(data.detail || `Server returned HTTP ${resp.status}`);
 
     const speechParts = [data.headline, data.plain_summary, ...(data.bullet_points || [])].filter(Boolean);
-    showAssistOutput(data.headline || "Plain-Language Summary", speechParts.join(". "), (body) => {
+    showAssistOutput(data.headline || "In simple words", speechParts.join(". "), (body) => {
       const p = document.createElement("p");
       p.textContent = data.plain_summary || "";
       body.appendChild(p);
@@ -296,16 +296,16 @@ async function runSimplify(fallbackSelection = "") {
           const st = document.createElement("strong");
           st.textContent = fg.field;
           const ex = document.createElement("div");
-          ex.textContent = fg.example ? `${fg.explanation} (e.g., ${fg.example})` : fg.explanation;
+          ex.textContent = fg.example ? `${fg.explanation} (for example ${fg.example})` : fg.explanation;
           box.appendChild(st);
           box.appendChild(ex);
           body.appendChild(box);
         }
       }
     });
-    setStatus("READY", true);
+    setStatus("Done", true);
   } catch (err) {
-    showAlert(err.message || "Could not simplify content.");
+    showAlert(err.message || "Could not explain the text.");
     setStatus("Error");
   } finally {
     setBusy(btnSimplify, false);
@@ -382,12 +382,12 @@ btnHeal.addEventListener("click", async () => {
   if (isBusy(btnHeal)) return;
   clearAlert();
   setBusy(btnHeal, true);
-  setStatus("Auditing…");
+  setStatus("Checking the page…");
   try {
     const tab = await getHttpTab();
     await ensureContentScript(tab.id);
     const probe = await chrome.tabs.sendMessage(tab.id, { type: "wf_probe" });
-    setStatus("Healing…");
+    setStatus("Gemini repairs the page…");
 
     const cfg = readAssistConfigFromUI();
     const resp = await fetch(`${getServerUrl()}/api/heal/tab`, {
@@ -412,11 +412,11 @@ btnHeal.addEventListener("click", async () => {
     currentPatch = { ...data, autoApply: chkAuto.checked, watchDom: chkWatchDom.checked };
     patchActive = true;
     btnToggle.hidden = false;
-    btnToggle.textContent = "Disable Gemini Patch";
+    btnToggle.textContent = "Turn off the repair";
     btnDownloadPatch.hidden = false;
     autoRow.hidden = false;
     watchRow.hidden = false;
-    setStatus("HEALED", true);
+    setStatus("Repaired", true);
     await chrome.action.setBadgeText({ tabId: tab.id, text: "ON" });
     await chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: "#047857" });
 
@@ -426,7 +426,7 @@ btnHeal.addEventListener("click", async () => {
 
     renderBarriers(data);
   } catch (err) {
-    showAlert(err.message || "Failed to heal current tab.");
+    showAlert(err.message || "Could not repair this page.");
     setStatus("Error");
   } finally {
     setBusy(btnHeal, false);
@@ -442,14 +442,14 @@ btnEscape.addEventListener("click", async () => {
     const tab = await getHttpTab();
     await ensureContentScript(tab.id);
     const res = await chrome.tabs.sendMessage(tab.id, { type: "wf_escape_focus_trap" });
-    setStatus("UNLOCKED", true);
-    showAssistOutput("Focus Trap Escaped", res.message || "Page unlocked.", (body) => {
+    setStatus("Done", true);
+    showAssistOutput("The keyboard can move on", res.message || "The focus is in the main part of the page.", (body) => {
       const p = document.createElement("p");
-      p.textContent = res.message || "Page unlocked and focus moved to main content.";
+      p.textContent = res.message || "The focus is in the main part of the page.";
       body.appendChild(p);
     });
   } catch (err) {
-    showAlert(err.message || "Could not unlock page.");
+    showAlert(err.message || "Could not move the focus.");
   }
 });
 
@@ -465,9 +465,9 @@ btnReadAloud.addEventListener("click", () => {
   if (speaking) return; // the second press stops the voice
   const utter = new SpeechSynthesisUtterance(lastReadAloudText.slice(0, 800));
   utter.onend = utter.onerror = () => {
-    btnReadAloud.textContent = "Read Aloud";
+    btnReadAloud.textContent = "Read aloud";
   };
-  btnReadAloud.textContent = "Stop Reading";
+  btnReadAloud.textContent = "Stop reading";
   window.speechSynthesis.speak(utter);
 });
 
@@ -477,8 +477,8 @@ btnToggle.addEventListener("click", async () => {
     if (patchActive) {
       await chrome.tabs.sendMessage(currentTabId, { type: "wf_remove_patch" });
       patchActive = false;
-      btnToggle.textContent = "Re-Apply Gemini Patch";
-      setStatus("OFF", false);
+      btnToggle.textContent = "Turn on the repair";
+      setStatus("Repair is off", false);
       await chrome.action.setBadgeText({ tabId: currentTabId, text: "" });
     } else {
       await chrome.tabs.sendMessage(currentTabId, {
@@ -488,12 +488,12 @@ btnToggle.addEventListener("click", async () => {
         watch_dom: chkWatchDom.checked,
       });
       patchActive = true;
-      btnToggle.textContent = "Disable Gemini Patch";
-      setStatus("HEALED", true);
+      btnToggle.textContent = "Turn off the repair";
+      setStatus("Repaired", true);
       await chrome.action.setBadgeText({ tabId: currentTabId, text: "ON" });
     }
   } catch (err) {
-    showAlert(err.message || "Could not toggle patch.");
+    showAlert(err.message || "Could not turn the repair on or off.");
   }
 });
 
@@ -539,7 +539,7 @@ lensSelect.addEventListener("change", async () => {
 
 btnDownloadPatch.addEventListener("click", () => {
   if (!currentPatch) return;
-  const content = `/* Wayfinder Accessibility Shield Patch for ${currentHostname || "tab"} */\n${currentPatch.css_patch || ""}\n`;
+  const content = `/* Wayfinder repair for ${currentHostname || "tab"} */\n${currentPatch.css_patch || ""}\n`;
   const blob = new Blob([content], { type: "text/css;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

@@ -2587,6 +2587,21 @@ dialog.auth-dialog {
   margin-top: 16px;
 }
 
+.promo-media-frame.side-panel-picture {
+  max-width: 320px;
+  margin-inline: auto;
+  aspect-ratio: auto;
+}
+.side-panel-picture img {
+  height: auto;
+}
+.install-note {
+  margin: 20px 0 0;
+  max-width: 68ch;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
 /* Architecture table */
 .impact-kpi-grid {
   display: grid;

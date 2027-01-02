@@ -51,6 +51,40 @@ def infer_goal(probe: DOMProbeFacts) -> str:
     return f"On {title}, go through the page and activate the main link or button."
 
 
+ROLE_NAMES = {
+    "a": "link",
+    "input": "text field",
+    "textarea": "text field",
+    "textbox": "text field",
+    "searchbox": "search field",
+    "select": "list",
+    "combobox": "list",
+    "menuitem": "menu item",
+    "iframe": "frame",
+    "div": "no role",
+    "span": "no role",
+}
+
+
+def spoken_focus(probe: DOMProbeFacts, *, on_page: str) -> str:
+    """What the lens says about the element with the focus."""
+    if probe.active_tag == "body":
+        return f"Document: {probe.title}{on_page}"
+    return f"{ROLE_NAMES.get(probe.active_role, probe.active_role)}: {probe.active_name or 'no name'}"
+
+
+def focus_note(probe: DOMProbeFacts) -> str:
+    """Problems of the focused element that a screen reader does not say."""
+    if probe.active_tag == "body":
+        return ""
+    notes = []
+    if probe.active_name_is_placeholder:
+        notes.append("The name comes only from the placeholder. It disappears when you type.")
+    if not probe.focus_outline_visible:
+        notes.append("The focus is not visible.")
+    return " ".join(notes)
+
+
 def leave_flashing_page(rate: float) -> AgentAction:
     """A person with photosensitive epilepsy cannot look at the page to do a task, so no model is necessary."""
     return AgentAction(

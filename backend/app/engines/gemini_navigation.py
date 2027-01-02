@@ -149,7 +149,8 @@ class NavigationEngine(GeminiClient):
                 "1) If the goal confirmation clearly appears in the accessibility tree, return action='complete'. "
                 "2) If a modal/cookie banner loops Tab focus, or a required button/menu/close control is skipped in linear Tab order, return action='blocked'. "
                 "3) When the accessibility tree shows that you must pass several controls, count them and set 'presses' so that you stop ON the control you need. "
-                "You cannot go back, so never count past it."
+                "You cannot go back, so never count past it. "
+                "4) Try before you give up: never return 'blocked' before you pressed at least one key on this page."
             )
         else:
             allowed_actions = [
@@ -180,7 +181,8 @@ class NavigationEngine(GeminiClient):
                 "2) If a popup/modal/cookie banner traps focus, or required controls (like close, menu, toggle, or submit) "
                 "are missing from the focusable tree / unresponsive after 2-3 attempts, return action='blocked' and explain why in monologue. "
                 "3) Be honest and realistic: never invent mouse clicks. "
-                "4) When the accessibility tree shows that you must pass several controls, count them and set 'presses' so that you stop ON the control you need."
+                "4) When the accessibility tree shows that you must pass several controls, count them and set 'presses' so that you stop ON the control you need. "
+                "5) Try before you give up: never return 'blocked' before you pressed at least one key on this page."
             )
 
         if device == "mobile":
@@ -197,7 +199,7 @@ class NavigationEngine(GeminiClient):
 
         focus_desc = (
             f"Currently focused: <{probe.active_tag}> role='{probe.active_role}' "
-            f"accessible_name='{probe.active_name or '(UNLABELED)'}' "
+            f"accessible_name='{probe.active_name or '(no name)'}' "
             f"focus_ring_visible={probe.focus_outline_visible}"
         )
         prompt = (

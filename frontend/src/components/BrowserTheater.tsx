@@ -574,6 +574,7 @@ export function BrowserTheater({
         progress={progress}
         geminiWorks={geminiWorks}
         announcement={SPOKEN_LENSES.includes(persona) ? overlay?.a11y_announcement : undefined}
+        note={persona === "voice_control" ? undefined : overlay?.a11y_note}
         isSpeaking={isSpeaking}
         onReplayAudio={onReplayAudio}
       />

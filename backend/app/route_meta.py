@@ -36,7 +36,7 @@ ROUTE_META: dict[str, tuple[str, str, str]] = {
     "/extension": (
         "Wayfinder for Chrome: make a web page work for you",
         "A Chrome side panel that helps on any page: clearer colors, larger text, a guard for a tremor, less motion, switch scanning, image descriptions, and read aloud.",
-        "/brand/extension-shield.png",
+        "/brand/og-card.png",
     ),
     "/brand": (
         "Wayfinder brand: logo, colors, and texts",

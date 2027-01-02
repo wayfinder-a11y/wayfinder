@@ -43,10 +43,12 @@ from app.run_helpers import (
     describe_load_error,
     describe_run_error,
     findings_to_show,
+    focus_note,
     infer_goal,
     leave_flashing_page,
     measured_repairs,
     open_findings,
+    spoken_focus,
 )
 from app.stop_rules import StopRules, out_of_steps
 from app.usage_guard import PaidLimitReached
@@ -231,12 +233,7 @@ class WayfinderSessionController:
             return
         try:
             probe = await self._browser.probe_dom()
-            label = probe.active_name or "UNLABELED"
-            announcement = (
-                f"Document: {probe.title} (press Tab to explore)"
-                if probe.active_tag == "body"
-                else f"{probe.active_role}: {label}"
-            )
+            announcement = spoken_focus(probe, on_page=" (press Tab to explore)")
             await self._sink.send_json(
                 {
                     "type": "overlay",
@@ -245,6 +242,7 @@ class WayfinderSessionController:
                         phase=PhaseId.IDLE,
                         focused_rect=probe.active_rect,
                         a11y_announcement=announcement,
+                        a11y_note=focus_note(probe),
                         focus_trail=list(self._focus_trail),
                         flash_areas=probe.flash_areas(),
                     ).model_dump(),
@@ -440,12 +438,7 @@ class WayfinderSessionController:
                 }
             )
 
-        label = probe.active_name or "UNLABELED"
-        announcement = (
-            f"Document: {probe.title} (press Tab to explore)"
-            if probe.active_tag == "body"
-            else f"{probe.active_role}: {label}"
-        )
+        announcement = spoken_focus(probe, on_page=" (press Tab to explore)")
         await self._sink.send_json(
             {
                 "type": "preview_ready",
@@ -473,6 +466,7 @@ class WayfinderSessionController:
                     phase=PhaseId.IDLE,
                     focused_rect=probe.active_rect,
                     a11y_announcement=announcement,
+                    a11y_note=focus_note(probe),
                     flash_areas=probe.flash_areas(),
                 ).model_dump(),
             }
@@ -1399,19 +1393,14 @@ class WayfinderSessionController:
             rules.try_result(voice_worked and not target_slip)
 
             if payload.persona in (PersonaId.SCREEN_READER, PersonaId.SWITCH_ACCESS):
-                if probe.active_tag == "body":
-                    announcement = f"Document: {probe.title} (no interactive control focused)"
-                else:
-                    label = probe.active_name or "UNLABELED"
-                    announcement = f"{probe.active_role}: {label}"
-                    if not probe.focus_outline_visible:
-                        announcement += " · focus ring hidden"
+                announcement = spoken_focus(probe, on_page=" (no interactive control focused)")
 
             overlay = OverlayTelemetry(
                 persona=payload.persona,
                 phase=PhaseId.EXPERIENCE if phase_tag == "before" else PhaseId.VERIFY,
                 focused_rect=voice_rect or probe.active_rect,
                 a11y_announcement=announcement,
+                a11y_note=focus_note(probe),
                 focus_trail=list(self._focus_trail),
                 cursor_pos=actual_pos,
                 intended_pos=intended_pos,
@@ -1501,7 +1490,7 @@ class WayfinderSessionController:
         for i in range(presses):
             await browser.execute_keyboard(action.name)
             probe = self._safe_redact_probe(await browser.probe_dom())
-            heard.append(f"{probe.active_role} '{probe.active_name or 'UNLABELED'}'")
+            heard.append(f"{probe.active_role} '{probe.active_name or 'no name'}'")
             if i < presses - 1 and "tab" in action.name.lower():  # the caller logs the last stop
                 rules.tab_stop(probe.active_selector, probe.active_many_stops)
             if probe.active_tag == "body":
@@ -1590,12 +1579,7 @@ class WayfinderSessionController:
             self._focus_trail.append(Point(x=cx, y=cy))
             self._focus_trail = self._focus_trail[-8:]
 
-        label = probe.active_name or "UNLABELED"
-        announcement = (
-            f"Document: {probe.title}"
-            if probe.active_tag == "body"
-            else f"{probe.active_role}: {label}" + (" · focus ring hidden" if not probe.focus_outline_visible else "")
-        )
+        announcement = spoken_focus(probe, on_page="")
 
         voice_feedback = telemetry.get("voice_feedback") if telemetry else None
         if telemetry and voice_feedback:
@@ -1616,6 +1600,7 @@ class WayfinderSessionController:
                     phase=self._phase,
                     focused_rect=(telemetry or {}).get("voice_rect") or probe.active_rect,
                     a11y_announcement=announcement,
+                    a11y_note=focus_note(probe),
                     focus_trail=list(self._focus_trail),
                     cursor_pos=cursor_pos,
                     intended_pos=intended_pos,

@@ -1095,7 +1095,7 @@
       }
       if (typeof main.focus === "function") main.focus();
     }
-    const msg = released > 0 ? `Escaped focus trap (${released} element${released === 1 ? "" : "s"} unlocked).` : "Page unlocked and focus moved to main content.";
+    const msg = "The focus is in the main part of the page. Press Tab to continue.";
     showToast(msg);
     return { ok: true, released, message: msg };
   }
@@ -1410,7 +1410,7 @@
           if (main) {
             if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
             main.focus();
-            showToast("Skipped to main content.");
+            showToast("The focus is in the main part of the page.");
           }
         } else if (e.altKey && e.shiftKey && e.key.toLowerCase() === "e") {
           e.preventDefault();
@@ -1501,7 +1501,7 @@
         // Ignore invalid selectors
       }
     }
-    if (applied > 0) showToast(`Added ${applied} screen-reader description${applied === 1 ? "" : "s"}.`);
+    if (applied > 0) showToast(`${applied} ${applied === 1 ? "item has" : "items have"} a name now.`);
     return { ok: true, applied };
   }
 

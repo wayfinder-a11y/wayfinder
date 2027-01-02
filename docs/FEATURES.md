@@ -29,9 +29,9 @@ All other pages work without an account. With an account, or as a guest, you can
 
 ## Chrome extension (`/extension`)
 
-- **Assist Me** helps on any page: clearer colors, larger text, bigger buttons, a guard against accidental clicks, less motion, text distances from WCAG 1.4.12, a reading ruler, and a scan for one switch.
-- **Read aloud, simplify, and describe images** start only when you press them. Simplify and describe use Gemini, and the side panel says what leaves your computer.
-- **Dev Simulator** shows the lenses on a page in your own browser, and can ask Gemini for a repair of the open tab.
+- **For me** helps on any page: clearer colors, larger text, bigger buttons, a guard against accidental clicks, less motion, text distances from WCAG 1.4.12, a reading ruler, and a scan for one switch.
+- **Read aloud, explain, and describe images** start only when you press them. Explain and describe use Gemini, and the side panel says what leaves your computer.
+- **For developers** shows the open page through a lens, and saves the CSS of a repair.
 
 ## Limits of the free service
 

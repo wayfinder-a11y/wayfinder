@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Wayfinder — Live Accessibility Shield",
+  "name": "Wayfinder: make pages work for you",
   "version": "2.0.0",
   "description": "Clearer colors, bigger buttons, less motion, and safer clicks on any page. When you ask, Gemini repairs the page or explains it.",
   "icons": {
@@ -9,7 +9,7 @@
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "Open Wayfinder Accessibility Shield"
+    "default_title": "Open Wayfinder"
   },
   "side_panel": {
     "default_path": "sidepanel/sidepanel.html"
