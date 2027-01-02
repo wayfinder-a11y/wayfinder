@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- Correct patterns only. The probe and the extension must report nothing here. -->
+<html lang="en"><head><meta charset="utf-8"><title>Good patterns</title><style>
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;left:-9999px}.skip:focus{left:0}
+.card{position:relative;cursor:pointer;border:1px solid #777;padding:12px;width:300px}
+.card a::after{content:"";position:absolute;inset:0}
+.ic::before{content:"★"}
+summary{cursor:pointer} label{cursor:pointer}
+.menu ul{display:none}.menu:hover ul,.menu:focus-within ul{display:block}
+.over{background:linear-gradient(#000,#222);color:#fff;padding:8px}
+[role=tab]{padding:8px 12px}
+</style></head><body>
+<a class="skip" href="#m">Skip to content</a>
+<header><nav aria-label="Main"><ul><li><a href="#a">Home</a></li><li class="menu"><a href="#b">Shop</a><ul><li><a href="#c">Shoes</a></li></ul></li></ul></nav></header>
+<main id="m"><h1>Good patterns</h1>
+<p>Read <a href="#x">the underlined guide</a> and the small inline <a href="#y">FAQ</a> link.</p>
+<h2>Forms</h2>
+<label for="e">Email</label> <input id="e" type="email">
+<label>Phone <input id="ph" type="tel"></label>
+<input id="q" type="search" aria-labelledby="ql"><span id="ql">Search the site</span>
+<input id="tt" title="Postcode"><input type="hidden" id="h"><input type="submit" id="sub" value="Send">
+<label><input type="checkbox" id="c1"> I agree to the terms</label>
+<fieldset><legend>Size</legend><label><input type="radio" name="s" id="r1"> Small</label> <label><input type="radio" name="s" id="r2"> Large</label></fieldset>
+<h2>Buttons</h2>
+<button id="b1" aria-label="Close"><svg width="24" height="24" aria-hidden="true"><path d="M0 0L24 24" stroke="#000"/></svg></button>
+<button id="b2"><span class="sr">Open menu</span><svg width="24" height="24" aria-hidden="true"></svg></button>
+<button id="b3"><svg width="24" height="24" role="img"><title>Settings</title></svg></button>
+<button id="b4"><img alt="Search" width="24" height="24" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></button>
+<button id="b5" title="Favorite"><span class="ic" aria-hidden="true"></span></button>
+<button id="b6" disabled style="color:#999;background:#eee">Sold out</button>
+<button id="b7" aria-label="Save changes now">Save changes</button>
+<h2>Widgets</h2>
+<div class="card" id="card"><h3><a href="#p">Blue shoes</a></h3><p>Light and warm.</p></div>
+<details id="d"><summary id="sm">More about delivery</summary><p>Two days.</p></details>
+<div role="tablist" aria-label="Info"><button role="tab" id="t1" aria-selected="true" tabindex="0">Details</button><button role="tab" id="t2" aria-selected="false" tabindex="-1">Reviews</button></div>
+<div role="radiogroup" aria-label="Stars"><div role="radio" id="ra" aria-checked="true" tabindex="0" style="cursor:pointer;width:30px;height:30px">1</div><div role="radio" id="rb" aria-checked="false" tabindex="-1" style="cursor:pointer;width:30px;height:30px">2</div></div>
+<ul role="listbox" aria-label="City" tabindex="0" aria-activedescendant="o1" id="lb"><li role="option" id="o1" aria-selected="true" style="cursor:pointer;height:28px">Kyiv</li><li role="option" id="o2" aria-selected="false" style="cursor:pointer;height:28px">Lviv</li></ul>
+<h2>Media</h2>
+<img id="i1" alt="" width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><img id="i2" alt="A red door" width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+<p class="over">Text on a dark gradient.</p>
+<p><span aria-hidden="true" style="color:#767676">•</span> Gray that passes: <span style="color:#767676;background:#fff">ratio 4.54</span></p>
+</main><footer><p>Contact: <a href="mailto:a@example.com">a@example.com</a></p></footer></body></html>

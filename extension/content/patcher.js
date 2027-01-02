@@ -177,17 +177,79 @@
     return most > 6 ? Math.round(most / 2) : 0;
   }
 
-  // Name of a control, for most cases: ARIA first, then the text, then the name of an icon, then the title.
-  function controlName(el) {
-    const byId = (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean);
+  // Same rules as backend/app/control_rules.py (a test compares them)
+  const NATIVE_CONTROL = /^(a|button|input|select|textarea|summary)$/i;
+  const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex="0"]';
+
+  // True when the mouse can use the element, but the keyboard uses a different element for the same action.
+  function keyboardUsesAnotherElement(el) {
+    if (/^(label|option)$/i.test(el.tagName)) return true;
+    const role = el.getAttribute("role") || "";
+    // A disabled control with a role needs no focus, the same as a native disabled button
+    if (role && el.getAttribute("aria-disabled") === "true") return true;
+    // An item of a widget that has one Tab stop: the arrow keys move between the items
+    if (/^(option|menuitem|menuitemcheckbox|menuitemradio|tab|radio|treeitem|gridcell)$/.test(role)) {
+      const box = el.parentElement && el.parentElement.closest('[role="listbox"], [role="menu"], [role="menubar"], [role="tablist"], [role="radiogroup"], [role="tree"], [role="grid"]');
+      if (box && (box.tabIndex >= 0 || box.querySelector(FOCUSABLE))) return true;
+      if (box && box.id && document.querySelector(`[aria-controls~="${CSS.escape(box.id)}"]`)) return true;
+    }
+    // A card with a pointer cursor and a real link or button in it. A click handler on the card itself is not enough.
+    return !el.hasAttribute("onclick") && !el.onclick && el.querySelector(FOCUSABLE) !== null;
+  }
+
+  // Name from an icon, a button value, or the title, for a control that shows no text
+  function nameWithoutText(el) {
     const icon = el.querySelector("img[alt], [aria-label], svg > title");
+    const button = /^(submit|reset|button|image)$/.test(el.type || "") && el.tagName === "INPUT";
     return (
-      byId.map((id) => document.getElementById(id)?.textContent || "").join(" ").trim() ||
+      (icon && (icon.getAttribute("alt") || icon.getAttribute("aria-label") || icon.textContent)) ||
+      (button && (el.value || el.getAttribute("alt") || (/^(submit|reset)$/.test(el.type) ? el.type : ""))) ||
+      el.getAttribute("title") ||
+      ""
+    ).trim();
+  }
+
+  function inputHasName(el) {
+    const ids = (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean);
+    return Boolean(
+      (el.getAttribute("aria-label") || "").trim() ||
+      ids.some((id) => (document.getElementById(id)?.textContent || "").trim()) ||
+      el.closest("label") ||
+      (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) ||
+      nameWithoutText(el)
+    );
+  }
+
+  // Undersized target (WCAG 2.5.8): "" when it passes, "crowded" when it fails, and "small" when it passes only
+  // because of the free space around it. A small target is still hard to hit with a tremor.
+  function targetSizeProblem(el, targets) {
+    const r = el.getBoundingClientRect();
+    if ((r.width >= 24 && r.height >= 24) || /^(label|option)$/i.test(el.tagName)) return "";
+    if (el.tagName === "A" && getComputedStyle(el).display === "inline" && el.closest("p, li, dd, td, blockquote")) return "";
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    for (const other of targets) {
+      if (other === el || other.contains(el) || el.contains(other) || other.tagName === "LABEL") continue;
+      const o = other.getBoundingClientRect();
+      if (!o.width || !o.height) continue;
+      const dx = x - Math.max(o.left, Math.min(x, o.right));
+      const dy = y - Math.max(o.top, Math.min(y, o.bottom));
+      const isSmall = o.width < 24 || o.height < 24;
+      const between = Math.hypot(x - (o.left + o.width / 2), y - (o.top + o.height / 2));
+      if (Math.hypot(dx, dy) < 12 || (isSmall && between < 24)) return "crowded";
+    }
+    const hasLabel = el.labels && el.labels.length > 0;
+    return Math.max(r.width, r.height) >= 24 || hasLabel ? "" : "small";
+  }
+
+  function controlName(el) {
+    const ids = (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean);
+    return (
+      ids.map((id) => document.getElementById(id)?.textContent || "").join(" ").trim() ||
       el.getAttribute("aria-label") ||
       el.innerText ||
-      (icon && (icon.getAttribute("alt") || icon.getAttribute("aria-label") || icon.textContent)) ||
+      nameWithoutText(el) ||
       el.textContent ||
-      el.getAttribute("title") ||
       ""
     ).replace(/\s+/g, " ").trim();
   }
@@ -255,6 +317,12 @@
       .filter((el) => el.matches(CONTROLS) || looksClickable(el))
       .slice(0, 220);
 
+    const targets = candidates.filter((el) => {
+      const st = getComputedStyle(el);
+      const shown = st.display !== "none" && st.visibility !== "hidden" && parseFloat(st.opacity) !== 0;
+      return shown && (NATIVE_CONTROL.test(el.tagName) || el.hasAttribute("onclick") || st.cursor === "pointer");
+    });
+
     for (const el of candidates) {
       const st = getComputedStyle(el);
       if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) continue;
@@ -266,27 +334,28 @@
       }
       const sel = selectorFor(el);
       const tag = el.tagName.toLowerCase();
-      const isNative = ["a", "button", "input", "select", "textarea"].includes(tag);
+      const isNative = NATIVE_CONTROL.test(tag);
       const hasClick = el.hasAttribute("onclick") || st.cursor === "pointer";
       const name = controlName(el);
 
-      // A disabled control with a role needs no focus, the same as a native disabled button.
-      const isDisabledControl = el.hasAttribute("role") && el.getAttribute("aria-disabled") === "true";
-      if (!isNative && hasClick && !isDisabledControl && !el.hasAttribute("tabindex")) {
+      if (!isNative && hasClick && !keyboardUsesAnotherElement(el) && !el.hasAttribute("tabindex")) {
         issues.push({ selector: sel, kind: "non_semantic_clickable", detail: `<${tag}> missing tabindex/keyboard support` });
       }
-      if ((r.width < 24 || r.height < 24) && (isNative || hasClick)) {
-        issues.push({ selector: sel, kind: "tiny_target", detail: `${Math.round(r.width)}x${Math.round(r.height)}px < 24x24px` });
+      const sizeProblem = isNative || hasClick ? targetSizeProblem(el, targets) : "";
+      if (sizeProblem) {
+        const why = sizeProblem === "crowded" ? "< 24x24px" : "is hard to hit with a tremor";
+        issues.push({ selector: sel, kind: "tiny_target", detail: `${Math.round(r.width)}x${Math.round(r.height)}px ${why}` });
       }
-      if (tag === "input" && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby") && !el.title && !el.closest("label") && !(el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`))) {
+      if (tag === "input" && !inputHasName(el)) {
         issues.push({ selector: sel, kind: "unlabeled_control", detail: `Input placeholder-only: "${el.getAttribute("placeholder") || ""}"` });
       }
-      if ((tag === "button" || hasClick) && (!name || /^[×xX›‹<>+−\-•·]+$/.test(name))) {
+      if (tag !== "input" && (tag === "button" || hasClick) && (!name || /^[×xX›‹<>+−\-•·]+$/.test(name))) {
         issues.push({ selector: sel, kind: "unlabeled_control", detail: `Missing or symbol-only label "${name}"` });
       }
       const words = (text) => (text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
       const shown = ["input", "select", "textarea"].includes(tag) ? "" : words(el.innerText);
-      if (el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby") && shown.length > 1 && shown.length <= 60 && !words(name).includes(shown)) {
+      const isControl = isNative || /^(button|link|checkbox|radio|switch|menuitem|tab|option)$/.test(el.getAttribute("role") || "");
+      if (isControl && el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby") && shown.length > 1 && shown.length <= 60 && !words(name).includes(shown)) {
         issues.push({ selector: sel, kind: "label_in_name", detail: `Shows "${shown}", but its accessible name is "${name}"` });
       }
       if (parseInt(el.getAttribute("tabindex") || "0", 10) > 0) {

@@ -90,3 +90,48 @@ async def test_selectors_find_the_same_element_after_a_reload():
     assert len(again) > 10
     assert [row for row in again if row[1:] != [1, True]] == []
     assert "data-wf-id" not in first["compact_html"]
+
+
+@pytest.mark.asyncio
+async def test_correct_patterns_give_no_findings():
+    """Labels, summaries, cards, Tab stops of widgets, and named icons once gave 21 false findings on this page."""
+    html = (ROOT / "backend" / "tests" / "fixtures" / "good_patterns.html").read_text(encoding="utf-8")
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await browser.new_page(viewport={"width": 1280, "height": 800})
+        await page.set_content(html)
+        app = await page.evaluate(DOM_PROBE_SCRIPT)
+        await page.evaluate("() => { window.chrome = { runtime: { onMessage: { addListener: (fn) => { window.__wfHandler = fn; } } } }; }")
+        await page.add_script_tag(content=(ROOT / "extension" / "content" / "patcher.js").read_text(encoding="utf-8"))
+        extension = await page.evaluate("() => new Promise((res) => window.__wfHandler({ type: 'wf_probe' }, null, res))")
+        await browser.close()
+    assert [(i["selector"], i["kind"]) for i in app["issues"]] == []
+    assert [(i["selector"], i["kind"]) for i in extension["issues"]] == []
+
+
+@pytest.mark.asyncio
+async def test_wrong_use_of_the_same_patterns_is_still_found():
+    html = """<!doctype html><html lang="en"><head><title>t</title><style>div,i,a{display:block} .s{width:18px;height:18px}</style></head><body><main><h1>t</h1>
+<div id="card" onclick="1" style="cursor:pointer;width:200px;height:60px">Open <button>Like this</button></div>
+<div role="menu" id="menu"><div role="menuitem" id="item" style="cursor:pointer;height:30px">Delete</div></div>
+<input id="field" placeholder="City" style="height:30px">
+<button id="near1" aria-label="One" class="s"></button><button id="near2" aria-label="Two" class="s"></button>
+<button id="alone" aria-label="Alone" class="s" style="display:block;margin:60px"></button></main></body></html>"""
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await browser.new_page(viewport={"width": 1280, "height": 800})
+        await page.set_content(html)
+        issues = (await page.evaluate(DOM_PROBE_SCRIPT))["issues"]
+        await browser.close()
+    found = {(i["selector"], i["kind"]): i["detail"] for i in issues}
+    assert ("#card", "non_semantic_clickable") in found
+    assert ("#item", "non_semantic_clickable") in found
+    assert ("#field", "unlabeled_control") in found
+    assert "below 24×24px minimum" in found["#near1", "tiny_target"] and "below 24×24px minimum" in found["#near2", "tiny_target"]
+    assert "hard to hit with a tremor" in found["#alone", "tiny_target"]
+
+
+def test_extension_uses_the_same_control_rules():
+    from app.control_rules import CONTROL_RULES_JS
+
+    assert CONTROL_RULES_JS in (ROOT / "extension" / "content" / "patcher.js").read_text(encoding="utf-8")

@@ -16,6 +16,7 @@ from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from app.auth_secrets import SecretVault, origin_string, origin_tuple
 from app.config import settings
+from app.control_rules import CONTROL_RULES_JS
 from app.flash_guard import FLASH_GUARD_JS, FLASH_PROBE_JS
 from app.models import DOMProbeFacts, DOMProbeIssue, DeviceProfile, KeyboardAuditSummary, PersonaId, Point, Rect
 from app.patch_safety import validate_patch_safety
@@ -269,6 +270,7 @@ DOM_PROBE_SCRIPT = r"""
   }
 
 /*STABLE_SELECTOR*/
+/*CONTROL_RULES*/
   function toRect(r) {
     return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
   }
@@ -283,6 +285,7 @@ DOM_PROBE_SCRIPT = r"""
     .slice(0, 4000)
     .filter((el) => el.matches(CONTROLS) || looksClickable(el))
     .slice(0, 320);
+  const targets = all.filter((el) => isVisible(el) && (NATIVE_CONTROL.test(el.tagName) || el.hasAttribute("onclick") || getComputedStyle(el).cursor === "pointer"));
   const found = [];
   const seenIssueKeys = new Set();
   const MAX_ISSUES = 45;
@@ -344,21 +347,19 @@ DOM_PROBE_SCRIPT = r"""
     const st = getComputedStyle(el);
     const r = el.getBoundingClientRect();
     const role = el.getAttribute("role") || "";
-    const isNativeInteractive = ["a", "button", "input", "select", "textarea"].includes(tag);
+    const isNativeInteractive = NATIVE_CONTROL.test(tag);
     const hasClick = el.hasAttribute("onclick") || typeof el.onclick === "function" || st.cursor === "pointer";
 
-    // 1. Non-semantic clickable div/span missing keyboard tabindex.
-    // A disabled control with a role needs no focus, the same as a native disabled button.
-    const isDisabledControl = role !== "" && el.getAttribute("aria-disabled") === "true";
-    if (!isNativeInteractive && hasClick && !isDisabledControl && !el.hasAttribute("tabindex")) {
+    // 1. Non-semantic clickable div/span missing keyboard tabindex
+    if (!isNativeInteractive && hasClick && !keyboardUsesAnotherElement(el) && !el.hasAttribute("tabindex")) {
       addIssue(el, "non_semantic_clickable", `<${tag}> looks/acts clickable (${selectorFor(el)}) but has no tabindex or keyboard handler (WCAG 2.1.1).`);
     }
 
     // 2. Unlabeled interactive control (empty or single symbol like ×, ›, ‹)
     if (isNativeInteractive || hasClick || role) {
-      const name = accessibleName(el);
+      const name = accessibleName(el) || nameWithoutText(el);
       const symbolOnly = /^[×xX›‹<>+−\-•·✕✖]+$/.test(name);
-      if (tag === "input" && !el.getAttribute("aria-label") && !el.closest("label") && !(el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`))) {
+      if (tag === "input" && !inputHasName(el)) {
         addIssue(el, "unlabeled_control", `Input ${selectorFor(el)} relies on placeholder only with no programmatic <label> (WCAG 3.3.2 / 4.1.2).`);
       } else if ((tag === "button" || hasClick) && (!name || symbolOnly)) {
         addIssue(el, "unlabeled_control", `Interactive control ${selectorFor(el)} has missing or icon-only accessible name "${name}" (WCAG 4.1.2).`);
@@ -375,10 +376,12 @@ DOM_PROBE_SCRIPT = r"""
       }
     }
 
-    // 3. Undersized hit target (<24x24px) — WCAG 2.5.8 exempts inline links inside prose sentences
-    const isInlineProseLink = tag === "a" && st.display === "inline" && Boolean(el.closest("p, li, dd, td, blockquote"));
-    if ((isNativeInteractive || hasClick) && !isInlineProseLink && (r.width < 24 || r.height < 24)) {
-      addIssue(el, "tiny_target", `Target ${selectorFor(el)} is ${Math.round(r.width)}×${Math.round(r.height)}px, below 24×24px minimum (WCAG 2.5.8).`);
+    // 3. Undersized hit target (<24x24px), with the spacing and inline exceptions of WCAG 2.5.8
+    const sizeProblem = isNativeInteractive || hasClick ? targetSizeProblem(el, targets) : "";
+    if (sizeProblem) {
+      const size = `${Math.round(r.width)}×${Math.round(r.height)}px`;
+      const why = sizeProblem === "crowded" ? "below 24×24px minimum (WCAG 2.5.8)" : "hard to hit with a tremor; 24×24px or more is easier (WCAG 2.5.8 allows it because of the free space around it)";
+      addIssue(el, "tiny_target", `Target ${selectorFor(el)} is ${size}, ${why}.`);
     }
 
     // 4. Positive tabindex trap
@@ -840,7 +843,7 @@ DOM_PROBE_SCRIPT = r"""
     bot_challenge_reason: botReason,
   };
 }
-""".replace("/*STABLE_SELECTOR*/", STABLE_SELECTOR_JS).replace("/*FLASH_PROBE*/", FLASH_PROBE_JS)
+""".replace("/*STABLE_SELECTOR*/", STABLE_SELECTOR_JS).replace("/*CONTROL_RULES*/", CONTROL_RULES_JS).replace("/*FLASH_PROBE*/", FLASH_PROBE_JS)
 
 
 PATCH_OFF_JS = """() => {
