@@ -11,7 +11,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.config import DEMOS_DIR
-from app.drivers.playwright_cdp import PlaywrightCDPSession
+from app.drivers.playwright_cdp import ARIA_LIMIT, PlaywrightCDPSession
 from app.models import DOMProbeFacts
 from app.run_helpers import add_keyboard_trap, measured_repairs
 
@@ -165,3 +165,25 @@ async def test_a_trap_is_a_finding_and_the_measured_repair_opens_it():
     assert after.issues == []
     assert first == "top"  # the check must not move the start of the Tab order
     assert dialog.issues == []
+
+
+@pytest.mark.asyncio
+async def test_the_simulated_user_hears_the_part_of_a_long_page_near_the_focus():
+    links = "".join(f'<li><a id="a{n}" href="#{n}">Topic number {n}</a> Some text about this topic.</li>' for n in range(200))
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True)
+        page = await browser.new_page()
+        session = PlaywrightCDPSession(page.context, page)
+        await page.set_content(f"<main><h1>All topics</h1><ul>{links}</ul></main>")
+        top = (await session.probe_dom()).aria_snapshot
+        await page.focus("#a150")
+        middle = (await session.probe_dom()).aria_snapshot
+        await page.focus("#a199")
+        end = (await session.probe_dom()).aria_snapshot
+        await browser.close()
+
+    assert "All topics" in top and "Topic number 3" in top and "Topic number 150" not in top
+    assert "All topics" in middle and '"Topic number 150" [active]' in middle and "Topic number 158" in middle
+    assert "Topic number 100" not in middle and "[ref=" not in middle
+    assert '"Topic number 199" [active]' in end and not end.endswith("more content below")
+    assert all(len(text) < ARIA_LIMIT + 100 for text in (top, middle, end))

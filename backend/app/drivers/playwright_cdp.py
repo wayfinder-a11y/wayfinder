@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 import time
 from collections.abc import Awaitable
 from typing import Any
@@ -78,6 +79,29 @@ PLAYWRIGHT_KEY_MAP = {
     "pageup": "PageUp",
     "pagedown": "PageDown",
 }
+
+
+ARIA_LIMIT = 4800
+
+
+def _whole_lines(text: str, size: int) -> str:
+    return text[:size].rpartition("\n")[0] or text[:size]
+
+
+def aria_near_focus(aria: str, limit: int = ARIA_LIMIT, top: int = 800) -> str:
+    """Shorten a long accessibility tree: keep the top of the page and the part near the focus, as complete lines."""
+    if len(aria) <= limit:
+        return aria
+    more = "\n# ... more content below"
+    focus = aria.find("[active]")
+    if focus < limit * 2 // 3:
+        return _whole_lines(aria, limit) + more
+    # A screen reader reads forward, so most of the space is for the content after the focus
+    size = limit - top
+    rest = aria[aria.find("\n", focus - size // 3, focus) + 1 or focus - size // 3 :]
+    near = rest if len(rest) <= size else _whole_lines(rest, size) + more
+    return _whole_lines(aria, top) + "\n# ... content not shown\n" + near
+
 
 
 class PlaywrightCDPSession:
@@ -315,8 +339,13 @@ class PlaywrightCDPSession:
             aria = await self._page.locator("body").aria_snapshot(timeout=2500)
         except Exception:
             aria = ""
-        if len(aria) > 3200:
-            aria = aria[:3200] + "\n# ... truncated"
+        if len(aria) > ARIA_LIMIT:
+            try:
+                # This mode marks the element with the focus: [active]
+                aria = re.sub(r" \[(?:ref|cursor)=[^\]]*\]", "", await self._page.locator("body").aria_snapshot(mode="ai", timeout=2500))
+            except Exception:
+                pass
+            aria = aria_near_focus(aria)
 
         issues = [DOMProbeIssue(**i) for i in raw.get("issues", [])]
         active_rect = Rect(**raw["active_rect"]) if raw.get("active_rect") else None
