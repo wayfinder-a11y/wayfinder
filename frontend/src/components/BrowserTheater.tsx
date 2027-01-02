@@ -20,6 +20,8 @@ interface BrowserTheaterProps {
   beforeResult: PassResult | null;
   repairedCount: number | null;
   summary: RunSummary | null;
+  /** A recorded audit has no live page behind it. */
+  recorded: boolean;
   onOpenSource: () => void;
   studioMode: StudioMode;
   phase: PhaseId;
@@ -53,6 +55,7 @@ export function BrowserTheater({
   beforeResult,
   repairedCount,
   summary,
+  recorded,
   onOpenSource,
   studioMode,
   phase,
@@ -292,7 +295,7 @@ export function BrowserTheater({
           setResultOpen(false);
           setWipeOpen((w) => !w);
         }}
-        hasFrame={Boolean(frameSrc)}
+        hasFrame={Boolean(frameSrc) && !recorded}
         takeControl={takeControl}
         controlButtonRef={controlButtonRef}
         onToggleControl={() => {
@@ -313,6 +316,7 @@ export function BrowserTheater({
             <BezelBar
               studioMode={studioMode}
               finished={phase === "complete"}
+              recorded={recorded}
               persona={persona}
               severity={severity}
               perspective={perspective}
@@ -509,11 +513,15 @@ export function BrowserTheater({
                 summary={summary}
                 onClose={() => setResultOpen(false)}
                 onOpenSource={onOpenSource}
-                onTryPage={() => {
-                  setWipeOpen(false);
-                  onToggleControl(true);
-                  setTimeout(() => stageRef.current?.focus(), 60);
-                }}
+                onTryPage={
+                  recorded
+                    ? undefined
+                    : () => {
+                        setWipeOpen(false);
+                        onToggleControl(true);
+                        setTimeout(() => stageRef.current?.focus(), 60);
+                      }
+                }
               />
             )}
             </div>

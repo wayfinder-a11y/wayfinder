@@ -1503,6 +1503,14 @@ code,
   gap: 8px;
 }
 .alert-banner.warn { border-color: var(--accent-amber); background: var(--accent-amber-tint); }
+.alert-banner > svg { flex: none; }
+.alert-banner > button { margin-left: auto; flex: none; }
+.studio-notice { margin: 10px 16px 0; }
+@media (max-width: 640px) {
+  .alert-banner:has(> button) { flex-wrap: wrap; }
+  .alert-banner:has(> button) > span { flex: 1; }
+  .alert-banner > button { margin-left: 0; width: 100%; justify-content: center; }
+}
 
 /* Native <dialog> */
 dialog:modal {

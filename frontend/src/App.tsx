@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Film } from "lucide-react";
 import { A2UIRenderer } from "./components/A2UIRenderer";
 import { AuthModal } from "./components/AuthModal";
 import { AuthSecretsDialog } from "./components/AuthSecretsDialog";
@@ -9,7 +9,7 @@ import { PullRequestDialog } from "./components/PullRequestDialog";
 import { StudioHeader, type RoutePath } from "./components/StudioHeader";
 import { useAuth } from "./hooks/useAuth";
 import { useTheme } from "./hooks/useTheme";
-import { useWayfinderSession } from "./hooks/useWayfinderSession";
+import { LIMIT_CODES, useWayfinderSession } from "./hooks/useWayfinderSession";
 import { BrandPage } from "./pages/BrandPage";
 import { CabinetPage } from "./pages/CabinetPage";
 import { ExtensionPage } from "./pages/ExtensionPage";
@@ -17,6 +17,7 @@ import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { ImpactPage } from "./pages/ImpactPage";
 import { ShowcasePage } from "./pages/ShowcasePage";
 import type { AuthConfig, ColorVisionMode, DemoPreset, DeviceProfile, PersonaId, PersonaOption, VisionField } from "./types";
+import { recordedDate } from "./utils/recordedRun";
 import { buildMarkdownReport, downloadHtmlReport, downloadJsonReport } from "./utils/exportReport";
 
 const FALLBACK_PRESETS: DemoPreset[] = [
@@ -274,6 +275,8 @@ export default function App() {
   const [scrubStepId, setScrubStepId] = useState<string | null>(null);
 
   const didAutoPreviewRef = useRef(false);
+  const storyRunsRef = useRef(false); // the last audit came from the story button
+  const [offline, setOffline] = useState(false);
   const storyWaitsRef = useRef(false); // the audit of the home page button starts when the studio is connected
   const suggestedGoalRef = useRef<string | null>(null); // replace this task when another page opens, but never the words of the person
 
@@ -425,6 +428,7 @@ export default function App() {
 
   const handleStart = () => {
     setScrubStepId(null);
+    storyRunsRef.current = false;
     setRunSetup({ targetUrl, goal, persona: personas.find((p) => p.id === persona) ?? null });
     session.startRun({
       targetUrl,
@@ -438,7 +442,7 @@ export default function App() {
   };
 
   // One press to the clearest example: the user is blocked before the repair, and the page stays visible
-  const startStory = () => {
+  const selectStory = () => {
     const site = presets.find((p) => p.id === STORY.preset) ?? FALLBACK_PRESETS[0];
     const lens = personas.find((p) => p.id === STORY.persona) ?? null;
     setSelectedPresetId(site.id);
@@ -449,6 +453,12 @@ export default function App() {
     setDevice("desktop");
     setScrubStepId(null);
     setRunSetup({ targetUrl: site.url, goal: site.default_goal, persona: lens });
+    return site;
+  };
+
+  const startStory = () => {
+    const site = selectStory();
+    storyRunsRef.current = true;
     session.startRun({ targetUrl: site.url, goal: site.default_goal, persona: STORY.persona, severity: 0.8, device: "desktop" });
   };
 
@@ -458,6 +468,28 @@ export default function App() {
     didAutoPreviewRef.current = true; // the audit opens the page itself
     startStory();
   });
+
+  const watchRecording = () => {
+    storyWaitsRef.current = false;
+    storyRunsRef.current = false;
+    didAutoPreviewRef.current = true;
+    selectStory();
+    void session.playRecording();
+  };
+
+  const openLivePage = () => session.previewUrl(targetUrl, persona, severity, colorMode, device);
+
+  // The story always plays: without a live audit, the visitor sees the recorded one
+  useEffect(() => {
+    if (storyRunsRef.current && LIMIT_CODES.includes(session.errorCode ?? "")) watchRecording();
+  });
+
+  useEffect(() => {
+    setOffline(false);
+    if (!isStudio || session.connected) return;
+    const timer = window.setTimeout(() => setOffline(true), 5000);
+    return () => window.clearTimeout(timer);
+  }, [isStudio, session.connected]);
 
   const selectedPersonaObj = personas.find((p) => p.id === persona) || personas[0] || null;
   const scrubComponent = scrubStepId
@@ -483,6 +515,12 @@ export default function App() {
     beforeWipeSrc: session.beforeWipeSrc,
     afterWipeSrc: session.afterWipeSrc,
   };
+
+  const recordingButton = (
+    <button type="button" className="btn-secondary" onClick={watchRecording}>
+      Watch a recorded audit
+    </button>
+  );
 
   return (
     <div className={isStudio ? "app-shell" : "site-shell"}>
@@ -563,7 +601,7 @@ export default function App() {
             onChangeSeverity={setSeverity}
             onPreview={() => session.previewUrl(targetUrl, persona, severity, colorMode, device)}
             onStart={handleStart}
-            onStop={session.stopRun}
+            onStop={session.recordedOn ? openLivePage : session.stopRun}
           />
 
           {!session.geminiConfigured && (
@@ -585,9 +623,33 @@ export default function App() {
               <div className="alert-banner" role="alert">
                 <AlertTriangle size={16} aria-hidden="true" />
                 <span>{session.errorMessage}</span>
+                {[...LIMIT_CODES, "run_failed", "missing_api_key"].includes(session.errorCode ?? "") && recordingButton}
               </div>
             </section>
           )}
+
+          {session.recordedOn ? (
+            <section className="alert-banner warn studio-notice" aria-label="Recorded audit">
+              <Film size={16} aria-hidden="true" />
+              <span>
+                <strong>Recorded audit, {recordedDate(session.recordedOn)}.</strong> Gemini did this audit on the live page. Open the
+                live page to use it yourself.
+              </span>
+              <button type="button" className="btn-secondary" onClick={openLivePage}>
+                Open the live page
+              </button>
+            </section>
+          ) : offline || session.waitsForBrowser ? (
+            <section className="alert-banner warn studio-notice" aria-label="Wait for a live browser">
+              <AlertTriangle size={16} aria-hidden="true" />
+              <span>
+                {offline
+                  ? "The studio cannot reach the live browser. It tries again every few seconds."
+                  : "All live browsers are in use. Yours starts when one is free."}
+              </span>
+              {recordingButton}
+            </section>
+          ) : null}
 
           <main id="main-stage" tabIndex={-1} className="workspace-grid">
             <BrowserTheater
@@ -598,6 +660,7 @@ export default function App() {
               beforeResult={session.beforeResult}
               repairedCount={session.patch ? session.patch.barriers.length : null}
               summary={session.summary}
+              recorded={session.recordedOn !== null}
               onOpenSource={() => setPrDialogOpen(true)}
               persona={persona}
               severity={severity}

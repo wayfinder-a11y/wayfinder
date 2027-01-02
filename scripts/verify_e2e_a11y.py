@@ -270,6 +270,26 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     finish_audit(".pay { color: #222; }")
     await open_button.click()
     assert await result.count() == 0, "The dialog shows the change of the audit before"
+    await page.keyboard.press("Escape")
+
+    # Without AI budget, the story plays as a recording. Messages of the live page must not change it
+    sockets[-1].send(json.dumps({"type": "phase_changed", "phase": "complete"}))
+    await address.press("Enter")
+    sockets[-1].send(json.dumps({"type": "preview_ready", "title": "Page", "target_url": first}))
+    sent = len(runs)
+    await page.get_by_role("button", name="Watch Gemini get blocked").click()
+    await page.wait_for_timeout(200)
+    assert len(runs) == sent + 1, "The story button does not start an audit"
+    sockets[-1].send(json.dumps({"type": "error", "code": "daily_limit", "message": "The AI budget is used up."}))
+    notice = page.get_by_role("region", name="Recorded audit")
+    await notice.wait_for(timeout=5000)
+    sockets[-1].send(json.dumps({"type": "phase_changed", "phase": "complete"}))
+    await page.get_by_text("RECORDED AUDIT", exact=True).wait_for(timeout=3000)
+    await page.get_by_role("button", name="Stop Audit").wait_for(timeout=3000)
+    violations += await run_axe(page)
+    await notice.get_by_role("button", name="Open the live page").click()
+    await notice.wait_for(state="detached", timeout=2000)
+    assert previews[-1]["target_url"] == "/demo/saas-billing", "The live page after the recording is a different page"
     return violations
 
 

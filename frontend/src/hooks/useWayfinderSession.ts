@@ -16,6 +16,7 @@ import type {
 } from "../types";
 import type { VoiceResult } from "../components/VoiceDock";
 import { hasDeviceVoice } from "../utils/deviceVoice";
+import { loadRecordedRun } from "../utils/recordedRun";
 
 function makeSessionId(): string {
   return `wf-${Math.random().toString(36).slice(2, 10)}`;
@@ -30,6 +31,9 @@ const INITIAL_MODELS: ModelActivityState = {
 
 /** Start of a queue item that the voice of the browser speaks. Other items are audio data. */
 const BROWSER_VOICE = "browser-voice:";
+
+/** The server refused an audit because of its budget for AI work. */
+export const LIMIT_CODES = ["daily_limit", "visitor_limit"];
 
 export type VoiceMode = "off" | "device" | "gemini";
 
@@ -64,6 +68,12 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const [phase, setPhase] = useState<PhaseId>("idle");
   const [phaseMessage, setPhaseMessage] = useState("Loading live Empathy Lab preview…");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [waitsForBrowser, setWaitsForBrowser] = useState(false);
+  // The day of the recorded audit that plays now
+  const [recordedOn, setRecordedOn] = useState<string | null>(null);
+  const recordingRef = useRef<{ timer?: number } | null>(null);
+  const handleRef = useRef<(msg: any) => void>(() => {});
 
   const [frameSrc, setFrameSrc] = useState<string | null>(null);
   const [frameSize, setFrameSize] = useState<{ width: number; height: number }>({ width: 1280, height: 800 });
@@ -222,6 +232,12 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     [stopAudio],
   );
 
+  const endRecording = useCallback(() => {
+    window.clearTimeout(recordingRef.current?.timer);
+    recordingRef.current = null;
+    setRecordedOn(null);
+  }, []);
+
   const sendWS = useCallback((obj: Record<string, unknown>) => {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -232,6 +248,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   useEffect(() => {
     if (!active) {
       stopAudio();
+      endRecording();
       wsRef.current?.close();
       wsRef.current = null;
       setConnected(false);
@@ -267,11 +284,12 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
         } catch {
           return;
         }
+        if (msg.type === "ping") ws.send(JSON.stringify({ type: "pong" }));
+        else if (!recordingRef.current || msg.type === "connected") handleRef.current(msg);
+      };
 
+      handleRef.current = (msg) => {
         switch (msg.type) {
-          case "ping":
-            ws.send(JSON.stringify({ type: "pong" }));
-            break;
           case "connected":
             setGeminiConfigured(Boolean(msg.gemini_configured));
             break;
@@ -290,6 +308,8 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setPhase("idle");
             setTakeControl(true);
             setErrorMessage(null);
+            setErrorCode(null);
+            setWaitsForBrowser(false);
             setPreviewSlipMessage(null);
             setVoiceResult(null);
             setGoalSuggestion(null);
@@ -349,6 +369,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             break;
           case "phase_changed":
             setPhase(msg.phase as PhaseId);
+            setWaitsForBrowser(Boolean(msg.waiting));
             if (msg.message) {
               setPhaseMessage(msg.message);
               onAnnounce(msg.message);
@@ -461,6 +482,9 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             break;
           case "error":
             setErrorMessage(msg.message || "An error occurred.");
+            setErrorCode(String(msg.code || ""));
+            if (LIMIT_CODES.includes(msg.code)) setStudioMode("feel"); // no audit started, so the page is still there to try
+            setWaitsForBrowser(false);
             onAnnounce(msg.message || "An error occurred.", true);
             break;
           default:
@@ -474,9 +498,39 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       disposed = true;
       if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
       stopAudio();
+      endRecording();
       wsRef.current?.close();
     };
-  }, [active, onAnnounce, queueAudio, speakInstantSR, stopAudio]);
+  }, [active, endRecording, onAnnounce, queueAudio, speakInstantSR, stopAudio]);
+
+  /** Play a recorded audit in the same interface, when a live audit is not possible. */
+  const playRecording = useCallback(async () => {
+    sendWS({ type: "stop_run" });
+    endRecording();
+    stopAudio();
+    setErrorMessage(null);
+    setErrorCode(null);
+    setWaitsForBrowser(false);
+    geminiRunRef.current = false;
+    const player: { timer?: number } = {};
+    recordingRef.current = player;
+    try {
+      const run = await loadRecordedRun();
+      if (recordingRef.current !== player) return;
+      setRecordedOn(run.recorded_on);
+      const start = performance.now();
+      let next = 0;
+      const play = () => {
+        while (next < run.messages.length && run.messages[next][0] <= performance.now() - start) handleRef.current(run.messages[next++][1]);
+        if (next < run.messages.length) player.timer = window.setTimeout(play, run.messages[next][0] - (performance.now() - start));
+      };
+      play();
+    } catch {
+      if (recordingRef.current !== player) return;
+      endRecording();
+      setErrorMessage("The recorded audit did not load. Load this page again.");
+    }
+  }, [endRecording, sendWS, stopAudio]);
 
   const updateLens = useCallback(
     (persona: PersonaId, severity: number) => {
@@ -512,6 +566,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const quickScan = useCallback(
     (targetUrl: string, persona: PersonaId, severity: number, device: DeviceProfile = "desktop") => {
       setErrorMessage(null);
+      setErrorCode(null);
       sendWS({
         type: "quick_scan",
         payload: {
@@ -534,6 +589,8 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       device: DeviceProfile = "desktop",
       auth?: AuthConfig | null,
     ) => {
+      endRecording();
+      setPhase("idle");
       askedUrlRef.current = targetUrl.trim();
       setOpenedUrls([]);
       setPreviewSlipMessage(null);
@@ -542,6 +599,8 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       setInspectorComponents([]);
       setSummary(null);
       setPatch(null);
+      setBeforeWipeSrc(null);
+      setAfterWipeSrc(null);
       setStepFrames({});
       setStepOverlays({});
       setStudioMode("feel");
@@ -558,7 +617,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
         payload,
       });
     },
-    [sendWS],
+    [endRecording, sendWS],
   );
 
   const startRun = useCallback(
@@ -573,7 +632,9 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       auth?: AuthConfig | null;
       maxSteps?: number;
     }) => {
+      endRecording();
       setErrorMessage(null);
+      setErrorCode(null);
       setPreviewSlipMessage(null);
       setStudioMode("audit");
       geminiRunRef.current = voiceRef.current === "gemini";
@@ -595,7 +656,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
         payload,
       });
     },
-    [sendWS],
+    [endRecording, sendWS],
   );
 
   const stopRun = useCallback(() => {
@@ -605,6 +666,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
 
   const sendA2UIAction = useCallback(
     (actionName: string, context: Record<string, unknown> = {}) => {
+      if (recordingRef.current) return; // the server has no page for a recorded audit
       sendWS({
         type: "a2ui.userAction",
         action_name: actionName,
@@ -618,6 +680,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   // Change the page at once: until the server answers, a key must not go to the live page.
   const setControlMode = useCallback(
     (enabled: boolean) => {
+      if (recordingRef.current) return;
       setTakeControl(enabled);
       sendA2UIAction("set_control_mode", { enabled });
     },
@@ -641,6 +704,10 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     phaseMessage,
     isRunning,
     errorMessage,
+    errorCode,
+    waitsForBrowser,
+    recordedOn,
+    playRecording,
     frameSrc,
     frameSize,
     overlay,

@@ -46,7 +46,7 @@ interface StageResultProps {
   persona: PersonaId;
   summary: RunSummary;
   onClose: () => void;
-  onTryPage: () => void;
+  onTryPage?: () => void;
   onOpenSource: () => void;
 }
 
@@ -74,10 +74,12 @@ export function StageResult({ persona, summary, onClose, onTryPage, onOpenSource
         </div>
       )}
       <div className="stage-result-actions">
-        <button type="button" className="stage-result-main" onClick={onTryPage}>
-          <Hand size={14} aria-hidden="true" />
-          <span>Try the repaired page</span>
-        </button>
+        {onTryPage && (
+          <button type="button" className="stage-result-main" onClick={onTryPage}>
+            <Hand size={14} aria-hidden="true" />
+            <span>Try the repaired page</span>
+          </button>
+        )}
         <button type="button" onClick={onOpenSource}>
           <GitPullRequest size={14} aria-hidden="true" />
           <span>See the source change</span>
