@@ -864,8 +864,9 @@ if STATIC_DIR.exists():
 
     @app.get("/{full_path:path}")
     async def spa_fallback(full_path: str):
-        candidate = STATIC_DIR / full_path
-        if full_path and candidate.exists() and candidate.is_file():
+        candidate = (STATIC_DIR / full_path.lstrip("/")).resolve()
+        # "..", or a second "/" at the start, must not open a file outside of the site
+        if full_path and candidate.is_relative_to(STATIC_DIR.resolve()) and candidate.is_file():
             return FileResponse(str(candidate))
         index_html = STATIC_DIR / "index.html"
         if index_html.exists():
