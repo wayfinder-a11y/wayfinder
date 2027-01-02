@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Globe, Hand, KeyRound, Monitor, Play, RefreshCw, SlidersHorizontal, Smartphone, Square, X } from "lucide-react";
+import { ChevronDown, Globe, Hand, KeyRound, Monitor, Play, SlidersHorizontal, Smartphone, Square, X } from "lucide-react";
 import { VisionFieldToggle } from "./VisionFieldToggle";
 import type { ColorVisionMode, DemoPreset, DeviceProfile, PersonaCategory, PersonaId, PersonaOption, VisionField } from "../types";
 import { DisabilityIcon, EmpathyPicker } from "./EmpathyPicker";
@@ -115,6 +115,7 @@ export function LaunchStrip({
   onStart,
   onStop,
 }: LaunchStripProps) {
+  const canOpen = connected && !isRunning && Boolean(targetUrl.trim());
   const urlId = useId();
   const goalId = useId();
   const mobileUrlId = useId();
@@ -168,6 +169,7 @@ export function LaunchStrip({
           <button
             type="button"
             className="mobile-sheet-trigger"
+            disabled={isRunning}
             aria-haspopup="dialog"
             onClick={() => setSiteSheetOpen(true)}
           >
@@ -179,6 +181,7 @@ export function LaunchStrip({
           <button
             type="button"
             className="mobile-sheet-trigger mobile-lens-trigger"
+            disabled={isRunning}
             aria-haspopup="dialog"
             onClick={() => setLensSheetOpen(true)}
           >
@@ -253,29 +256,29 @@ export function LaunchStrip({
 
             <div className="form-field">
               <label htmlFor={mobileUrlId}>Custom Website URL</label>
-              <div className="url-input-wrap" style={{ width: "100%" }}>
+              <form
+                className="url-input-wrap"
+                style={{ width: "100%" }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!canOpen) return;
+                  onPreview();
+                  siteDialogRef.current?.close();
+                }}
+              >
                 <input
                   id={mobileUrlId}
                   type="text"
                   className="studio-input url-input"
                   value={targetUrl}
                   onChange={(e) => onChangeUrl(e.target.value)}
-                  placeholder="https://example.com or /demo/checkout"
+                  placeholder="Your page, for example example.com"
                   autoComplete="url"
                 />
-                <button
-                  type="button"
-                  className="url-refresh-btn"
-                  disabled={!connected || !targetUrl.trim() || isRunning}
-                  onClick={() => {
-                    onPreview();
-                    siteDialogRef.current?.close();
-                  }}
-                  aria-label="Load URL in live preview"
-                >
-                  <RefreshCw size={14} aria-hidden="true" />
+                <button type="submit" className="url-open-btn" disabled={!canOpen}>
+                  Open
                 </button>
-              </div>
+              </form>
             </div>
 
             <div className="form-field">
@@ -487,6 +490,8 @@ export function LaunchStrip({
     <section className="launch-strip" aria-label="Audit and Empathy Lab configuration">
       {/* Row 1: Unified single-line Command Bar on desktop/laptop */}
       <div className="command-bar">
+        {/* The audit uses one site and one lens from start to end */}
+        <fieldset className="run-lock" role="presentation" disabled={isRunning}>
         <div className="preset-scroller" role="group" aria-label="Instant demo websites">
           {presets.map((preset) => (
             <button
@@ -504,7 +509,13 @@ export function LaunchStrip({
         </div>
 
         <div className="command-inputs">
-          <div className="url-input-wrap">
+          <form
+            className="url-input-wrap"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (canOpen) onPreview();
+            }}
+          >
             <label htmlFor={urlId} className="visually-hidden">
               Target website URL
             </label>
@@ -514,20 +525,13 @@ export function LaunchStrip({
               className="studio-input url-input"
               value={targetUrl}
               onChange={(e) => onChangeUrl(e.target.value)}
-              placeholder="https://example.com or /demo/checkout"
+              placeholder="Your page, for example example.com"
               autoComplete="url"
             />
-            <button
-              type="button"
-              className="url-refresh-btn"
-              disabled={!connected || !targetUrl.trim() || isRunning}
-              onClick={onPreview}
-              aria-label="Reload live preview"
-              title="Reload live preview (zero AI wait)"
-            >
-              <RefreshCw size={14} aria-hidden="true" />
+            <button type="submit" className="url-open-btn" disabled={!canOpen} title="Open this page">
+              Open
             </button>
-          </div>
+          </form>
 
           <label htmlFor={goalId} className="visually-hidden">
             User journey goal
@@ -589,6 +593,8 @@ export function LaunchStrip({
           </button>
         )}
 
+        </fieldset>
+
         {isRunning ? (
           <button type="button" className="primary-cta danger" onClick={onStop}>
             <Square size={14} aria-hidden="true" />
@@ -608,13 +614,15 @@ export function LaunchStrip({
       </div>
 
       {/* Row 2: Single-line Empathy Lens Ribbon + Intensity Slider */}
-      <EmpathyPicker
-        personas={personas}
-        selected={persona}
-        severity={severity}
-        onSelect={onChangePersona}
-        onChangeSeverity={onChangeSeverity}
-      />
+      <fieldset className="run-lock" role="presentation" disabled={isRunning}>
+        <EmpathyPicker
+          personas={personas}
+          selected={persona}
+          severity={severity}
+          onSelect={onChangePersona}
+          onChangeSeverity={onChangeSeverity}
+        />
+      </fieldset>
     </section>
   );
 }

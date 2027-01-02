@@ -146,11 +146,14 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     diff = {"file_path": "checkout.html", "unified_diff": "-<div>Pay</div>\n+<button>Pay</button>", "patched_content": "x"}
     sockets: list[WebSocketRoute] = []
     runs: list[dict] = []
+    previews: list[dict] = []
 
     def on_message(raw: str | bytes) -> None:
         msg = json.loads(raw)
         if msg.get("type") == "start_run":
             runs.append(msg["payload"])
+        elif msg.get("type") == "preview_url":
+            previews.append(msg["payload"])
 
     def on_socket(ws: WebSocketRoute) -> None:
         sockets.append(ws)
@@ -181,6 +184,15 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     generate = dialog.locator(".card-actions .primary-cta")
     result = dialog.get_by_text("UNIFIED GIT DIFF · ")
 
+    # Enter in the address field opens the page
+    address = page.get_by_label("Target website URL")
+    first = await address.input_value()
+    await address.fill("example.com")
+    await address.press("Enter")
+    await page.wait_for_timeout(200)
+    assert previews[-1]["target_url"] == "example.com", "Enter does not open the address"
+    await address.fill(first)
+
     # The start button goes away. The focus must stay in the panel.
     await page.add_script_tag(content=axe_source)
     await page.get_by_role("button", name="Run Audit with").focus()
@@ -189,6 +201,13 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     await open_button.wait_for(timeout=4000)
     assert await page.evaluate("document.activeElement.closest('.inspector-column') !== null"), "The start of an audit loses the focus"
 
+    sockets[-1].send(json.dumps({"type": "phase_changed", "phase": "experience"}))
+    await page.get_by_role("button", name="Stop Audit").wait_for(timeout=2000)
+    # The audit keeps its site and its lens: a visitor must not change them before the end
+    for name in ("Screen Reader", "Low Vision"):
+        assert await page.get_by_role("radio", name=name).first.is_disabled(), f"{name} can be selected during an audit"
+    assert await page.get_by_label("Target website URL").is_disabled(), "The address can be changed during an audit"
+    sockets[-1].send(json.dumps({"type": "phase_changed", "phase": "complete"}))
     assert runs[-1]["enable_tts"] is False, "A run asks for the paid voice, and nobody selected it"
 
     # The free voice of the device speaks the words of the steps in order. "Voice off" gives them to the screen reader

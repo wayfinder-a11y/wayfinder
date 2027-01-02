@@ -267,6 +267,8 @@ export default function App() {
     secrets: {},
   });
   const [prDialogOpen, setPrDialogOpen] = useState(false);
+  // The site and the lens of the audit. The visitor can select others later, but the report is about these
+  const [runSetup, setRunSetup] = useState<{ targetUrl: string; goal: string; persona: PersonaOption | null } | null>(null);
   const [scrubStepId, setScrubStepId] = useState<string | null>(null);
 
   const didAutoPreviewRef = useRef(false);
@@ -359,7 +361,8 @@ export default function App() {
       didAutoPreviewRef.current = true;
       session.previewUrl(targetUrl, persona, severity, colorMode, device);
     }
-    if (!isStudio) {
+    // After a lost connection the server has no page for us, so open it again
+    if (!isStudio || (!session.connected && session.studioMode === "feel")) {
       didAutoPreviewRef.current = false;
     }
   }, [colorMode, device, isStudio, pendingSiteId, persona, session, severity, targetUrl]);
@@ -417,6 +420,7 @@ export default function App() {
 
   const handleStart = () => {
     setScrubStepId(null);
+    setRunSetup({ targetUrl, goal, persona: personas.find((p) => p.id === persona) ?? null });
     session.startRun({
       targetUrl,
       goal,
@@ -445,9 +449,7 @@ export default function App() {
       : null;
 
   const reportPayload = {
-    targetUrl,
-    goal,
-    persona: selectedPersonaObj,
+    ...(runSetup ?? { targetUrl, goal, persona: selectedPersonaObj }),
     summary: session.summary,
     patch: session.patch,
     components: session.inspectorComponents,
@@ -558,9 +560,9 @@ export default function App() {
               persona={persona}
               severity={severity}
               colorMode={colorMode}
-              onChangeColorMode={setColorMode}
-            visionField={visionField}
-            onChangeVisionField={setVisionField}
+              onChangeColorMode={session.isRunning ? undefined : setColorMode}
+              visionField={visionField}
+              onChangeVisionField={session.isRunning ? undefined : setVisionField}
               frameSrc={session.frameSrc}
               frameSize={session.frameSize}
               overlay={session.overlay}

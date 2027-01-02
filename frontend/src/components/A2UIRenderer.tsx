@@ -319,7 +319,7 @@ export function A2UIRenderer({
                   {Array.isArray(p.wcagCriteriaFixed) && p.wcagCriteriaFixed.length > 0 && (
                     <div className="decision-row">
                       {p.wcagCriteriaFixed.map((wcag: string) => (
-                        <span key={wcag} className="status-chip cobalt">
+                        <span key={wcag} className="status-chip cobalt on-tint">
                           {wcag}
                         </span>
                       ))}

@@ -67,7 +67,7 @@ def validate_and_resolve_url(raw_url: str) -> str:
     try:
         infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
     except socket.gaierror as exc:
-        raise PageLoadError(f"Could not resolve hostname '{host}': {exc}") from exc
+        raise PageLoadError(f"We cannot find the site {host}. Check the address.") from exc
 
     for info in infos:
         ip_str = info[4][0]
