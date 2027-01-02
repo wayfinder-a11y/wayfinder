@@ -196,14 +196,19 @@ class BarrierItem(BaseModel):
     fix_label: str  # Short label for Live Surgery overlay e.g. "+ role=dialog & Escape"
 
 
-class PatchProposal(BaseModel):
+class PatchAnswer(BaseModel):
+    """What Gemini writes for a live repair. The source diff and the PR text are made later, from measured facts."""
+
     summary: str
     expected_impact: str
     barriers: list[BarrierItem] = Field(default_factory=list)
     css_patch: str = ""
     js_patch: str = ""
-    unified_diff: str = ""
     pr_title: str = ""
+
+
+class PatchProposal(PatchAnswer):
+    unified_diff: str = ""
     pr_body: str = ""
     self_check_passed: bool = False
     self_check_notes: str = ""

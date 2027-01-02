@@ -15,7 +15,6 @@ if str(ROOT / "backend") not in sys.path:
 
 from app.auth_secrets import SecretVault, origin_string, origin_tuple
 from app.drivers.playwright_cdp import PlaywrightCDPDriver
-from app.engines.direct_gemini import _normalize_unified_diff
 from app.models import AuthConfig, DOMProbeFacts, DOMProbeIssue, PersonaId
 from app.orchestrator import WayfinderSessionController
 
@@ -263,31 +262,3 @@ async def test_controller_set_auth_never_echoes_secrets_and_wipes_on_close():
 
     await ctrl.close()
     assert ctrl._auth_config is None and ctrl._vault is None
-
-
-def test_normalize_unified_diff_splits_collapsed_single_line_diff():
-    collapsed = (
-        '--- a/src/styles/global.css +++ b/src/styles/global.css '
-        '@@ -1,3 +1,11 @@ '
-        '+:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; } '
-        '+nav[aria-label="Breadcrumb"] a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; } '
-        '+header nav a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }'
-    )
-    out = _normalize_unified_diff(collapsed)
-    lines = out.split("\n")
-    assert lines == [
-        "--- a/src/styles/global.css",
-        "+++ b/src/styles/global.css",
-        "@@ -1,3 +1,11 @@",
-        "+:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }",
-        '+nav[aria-label="Breadcrumb"] a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }',
-        '+header nav a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }',
-    ]
-
-    # Already multi-line diff stays untouched
-    already = "--- a/a.css\n+++ b/a.css\n@@ -1,1 +1,1 @@\n-body { color: red; }\n+body { color: blue; }"
-    assert _normalize_unified_diff(already) == already
-
-    # Plain CSS patch without diff headers stays untouched
-    css_only = "body { color: blue; }"
-    assert _normalize_unified_diff(css_only) == css_only
