@@ -391,6 +391,92 @@
     return [...found];
   }
 
+  // The viewport setting that stops zoom, or "". WCAG 1.4.4 needs a zoom of 200%.
+  function zoomLock() {
+    const meta = document.querySelector('meta[name="viewport"]');
+    const content = ((meta && meta.getAttribute("content")) || "").toLowerCase();
+    const max = parseFloat((content.match(/maximum-scale\s*=\s*([\d.]+)/) || [])[1]);
+    return /user-scalable\s*=\s*(no|0)/.test(content) || max < 2 ? content.slice(0, 80) : "";
+  }
+
+  // Selectors of the CSS rules that show and that hide something. It reads nested rules too.
+  function visibilitySelectors() {
+    const shows = [];
+    const hides = [];
+    let count = 0;
+    const visit = (rules, parent, depth) => {
+      for (const rule of Array.from(rules || [])) {
+        if (++count > 6000 || depth > 5) return;
+        const own = rule.selectorText || "";
+        const selector = !own ? parent : !parent ? own : own.includes("&") ? own.replace(/&/g, `:is(${parent})`) : `:is(${parent}) :is(${own})`;
+        const st = rule.style;
+        if (st && selector) {
+          if ((st.display && st.display !== "none") || st.visibility === "visible" || parseFloat(st.opacity) > 0) shows.push(...splitSelector(selector));
+          if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) hides.push(...splitSelector(selector));
+        }
+        if (rule.cssRules) visit(rule.cssRules, selector, depth + 1);
+      }
+    };
+    for (const sheet of Array.from(document.styleSheets).slice(0, 60)) {
+      try {
+        visit(sheet.cssRules, "", 0);
+      } catch {
+        // A style sheet of another site cannot be read
+      }
+    }
+    return { shows, hides };
+  }
+
+  // "a:hover, b:is(c, d)" gives two selectors, not three
+  function splitSelector(selector) {
+    const parts = [""];
+    let depth = 0;
+    for (const char of selector) {
+      if (char === "(") depth++;
+      if (char === ")") depth--;
+      if (char === "," && depth === 0) parts.push("");
+      else parts[parts.length - 1] += char;
+    }
+    return parts.map((part) => part.trim());
+  }
+
+  // Hidden content that opens when the mouse is on its trigger, and that the keyboard cannot open
+  function hoverOnlyContent() {
+    const found = new Map(); // trigger -> selector of the rule
+    const query = (selector) => {
+      try {
+        return Array.from(document.querySelectorAll(selector)).slice(0, 50);
+      } catch {
+        return [];
+      }
+    };
+    const ANY = ":not(wf-none)"; // matches each element, so "a:is(:hover)" stays a correct selector
+    const { shows, hides } = visibilitySelectors();
+    const isHidden = (el, selector) => {
+      const st = getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) < 0.1) return true;
+      // The mouse can be on the trigger now. Then look for the rule that hides the content at other times.
+      return query(selector).includes(el) && hides.some((s) => query(s).includes(el));
+    };
+    const hasContent = (el) => (el.textContent || "").trim() !== "" || el.matches(FOCUSABLE) || el.querySelector(`${FOCUSABLE}, img[alt]:not([alt=""]), [aria-label]`) !== null;
+    const withFocus = shows.filter((s) => s.includes(":focus")).map((s) => s.replace(/(?<!\\):focus(-within|-visible)?(?![\w-])/g, ANY));
+    for (const selector of shows) {
+      if (found.size >= 8) break;
+      // A pseudo-element holds decoration. A rule with :focus serves the keyboard too.
+      if (!/(?<!\\):hover(?![\w-])/.test(selector) || /::|:(before|after)\b|:focus/.test(selector)) continue;
+      const target = query(selector.replace(/(?<!\\):hover(?![\w-])/g, ANY)).find((el) => !el.closest('[aria-hidden="true"]') && hasContent(el) && isHidden(el, selector));
+      if (!target) continue;
+      if (withFocus.some((s) => query(s).includes(target))) continue;
+      const triggers = query(selector.split(/(?<!\\):hover/)[0]);
+      const trigger = triggers.find((t) => t.contains(target)) || triggers[0] || target.parentElement;
+      const toggle = trigger.matches("[aria-expanded]") ? trigger : trigger.querySelector("[aria-expanded]");
+      // A button with aria-expanded opens the same content with the keyboard
+      if (toggle && toggle.matches(FOCUSABLE)) continue;
+      if (!found.has(trigger)) found.set(trigger, selector);
+    }
+    return [...found];
+  }
+
   // Keep the list short, but never let repeated items (30 calendar cells) hide a different one (the submit button).
   function selectIssues(found) {
     const MAX_ISSUES = 45;
@@ -563,9 +649,19 @@
       }
     }
 
+    const flashing = new Set(); // an element that flashes gets one finding, not a second one for its motion
+    for (const animation of document.getAnimations().slice(0, 200)) {
+      const rate = flashesPerSecond(animation);
+      if (!rate) continue;
+      const el = animation.effect.target;
+      flashing.add(el);
+      if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
+      issues.push({ selector: selectorFor(el), kind: "flash_hazard", detail: `${rate} flashes in one second; the limit is 3 (WCAG 2.3.1)` });
+    }
+
     for (const el of Array.from(document.querySelectorAll("body *")).slice(0, 300)) {
       const st = getComputedStyle(el);
-      if (st.animationName && st.animationName !== "none" && st.animationIterationCount === "infinite") {
+      if (!flashing.has(el) && st.animationName && st.animationName !== "none" && st.animationIterationCount === "infinite") {
         const r = el.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0 || isLoadingSign(el)) continue;
         if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
@@ -573,12 +669,13 @@
       }
     }
 
-    for (const animation of document.getAnimations().slice(0, 200)) {
-      const rate = flashesPerSecond(animation);
-      if (!rate) continue;
-      const el = animation.effect.target;
+    if (zoomLock()) {
+      issues.push({ selector: "meta[name='viewport']", kind: "reflow_or_zoom_lock", detail: `The page stops zoom: "${zoomLock()}" (WCAG 1.4.4)` });
+    }
+
+    for (const [el, rule] of hoverOnlyContent()) {
       if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
-      issues.push({ selector: selectorFor(el), kind: "flash_hazard", detail: `${rate} flashes in one second; the limit is 3 (WCAG 2.3.1)` });
+      issues.push({ selector: selectorFor(el), kind: "hover_only_content", detail: `"${rule.slice(0, 70)}" opens content with the mouse only (WCAG 1.4.13 / 2.1.1)` });
     }
 
     for (const el of colorOnlyMarks()) {

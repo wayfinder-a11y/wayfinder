@@ -4,6 +4,7 @@ from __future__ import annotations
 from app.color_rules import COLOR_RULES_JS
 from app.control_rules import CONTROL_RULES_JS
 from app.flash_guard import FLASH_PROBE_JS
+from app.page_rules import PAGE_RULES_JS
 
 # Selector that still finds the element after a reload, so that patches and source diffs can use it
 STABLE_SELECTOR_JS = r"""
@@ -146,6 +147,7 @@ DOM_PROBE_SCRIPT = r"""
 /*STABLE_SELECTOR*/
 /*CONTROL_RULES*/
 /*COLOR_RULES*/
+/*PAGE_RULES*/
   function toRect(r) {
     return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
   }
@@ -446,12 +448,8 @@ DOM_PROBE_SCRIPT = r"""
   // 16. Reflow overflow & zoom lock (WCAG 1.4.4 / 1.4.10)
   const devW = Math.min(vw, (window.screen && window.screen.width) || vw);
   const isMobileLike = vw <= 480 || (navigator.maxTouchPoints > 0 && devW <= 480);
-  const vpMeta = document.querySelector('meta[name="viewport"]');
-  if (vpMeta) {
-    const content = (vpMeta.getAttribute("content") || "").toLowerCase();
-    if (/user-scalable\s*=\s*(no|0)/.test(content) || /maximum-scale\s*=\s*1(\.0+)?(\b|,|$)/.test(content)) {
-      addIssue(document.documentElement, "reflow_or_zoom_lock", `Viewport meta disables pinch-to-zoom ("${content.slice(0, 80)}") (WCAG 1.4.4).`);
-    }
+  if (zoomLock()) {
+    addIssue(document.documentElement, "reflow_or_zoom_lock", `Viewport meta disables pinch-to-zoom ("${zoomLock()}") (WCAG 1.4.4).`);
   }
   const reflowLimit = isMobileLike ? devW : window.innerWidth;
   if (document.documentElement.scrollWidth > reflowLimit + 4) {
@@ -462,53 +460,9 @@ DOM_PROBE_SCRIPT = r"""
     );
   }
 
-  // 17. Hover-only reveal CSS rules missing :focus / :focus-within (recurses into @media/@supports/@layer) (WCAG 1.4.13 / 2.1.1)
-  const hoverSelectors = [];
-  const focusSelectors = [];
-  let visitedRulesCount = 0;
-  function visitRules(ruleList, depth) {
-    if (!ruleList || depth > 3 || visitedRulesCount >= 300) return;
-    for (const rule of Array.from(ruleList)) {
-      if (visitedRulesCount >= 300) break;
-      visitedRulesCount++;
-      if (rule.cssRules && rule.cssRules.length > 0 && !rule.selectorText) {
-        visitRules(rule.cssRules, depth + 1);
-        continue;
-      }
-      if (!rule.selectorText || !rule.style) continue;
-      const sel = rule.selectorText;
-      const reveals =
-        (rule.style.display && rule.style.display !== "none") ||
-        rule.style.visibility === "visible" ||
-        (rule.style.opacity && parseFloat(rule.style.opacity) > 0);
-      if (!reveals) continue;
-      if (sel.includes(":focus")) {
-        focusSelectors.push(sel);
-      } else if (sel.includes(":hover")) {
-        hoverSelectors.push(sel);
-      }
-    }
-  }
-  for (const sheet of Array.from(document.styleSheets).slice(0, 12)) {
-    let rules;
-    try {
-      rules = sheet.cssRules;
-    } catch {
-      continue;
-    }
-    visitRules(rules, 0);
-  }
-  for (const hsel of hoverSelectors.slice(0, 8)) {
-    const base = hsel.split(":hover")[0].trim();
-    const hasFocusPair = focusSelectors.some((fs) => base && fs.includes(base));
-    if (!hasFocusPair && !hsel.includes(":focus")) {
-      const sampleEl = (() => { try { return document.querySelector(base); } catch { return null; } })();
-      addIssue(
-        sampleEl || document.body,
-        "hover_only_content",
-        `CSS rule "${hsel.slice(0, 70)}" reveals content on :hover without a matching :focus/:focus-within rule (WCAG 1.4.13 / 2.1.1).`,
-      );
-    }
+  // 17. Content that only a mouse can open (WCAG 1.4.13 / 2.1.1)
+  for (const [trigger, rule] of hoverOnlyContent()) {
+    addIssue(trigger, "hover_only_content", `CSS rule "${rule.slice(0, 70)}" reveals content on :hover without a matching :focus/:focus-within rule (WCAG 1.4.13 / 2.1.1).`);
   }
 
   // 18. Visible <iframe> missing descriptive title (WCAG 4.1.2)
@@ -693,7 +647,7 @@ DOM_PROBE_SCRIPT = r"""
     bot_challenge_reason: botReason,
   };
 }
-""".replace("/*STABLE_SELECTOR*/", STABLE_SELECTOR_JS).replace("/*CONTROL_RULES*/", CONTROL_RULES_JS).replace("/*COLOR_RULES*/", COLOR_RULES_JS).replace("/*FLASH_PROBE*/", FLASH_PROBE_JS)
+""".replace("/*STABLE_SELECTOR*/", STABLE_SELECTOR_JS).replace("/*CONTROL_RULES*/", CONTROL_RULES_JS).replace("/*COLOR_RULES*/", COLOR_RULES_JS).replace("/*PAGE_RULES*/", PAGE_RULES_JS).replace("/*FLASH_PROBE*/", FLASH_PROBE_JS)
 
 
 PATCH_OFF_JS = """() => {

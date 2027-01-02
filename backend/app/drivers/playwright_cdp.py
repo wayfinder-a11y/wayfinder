@@ -17,6 +17,7 @@ from app.drivers.page_scripts import DOM_PROBE_SCRIPT, INJECT_PATCH_JS, PATCH_OF
 from app.drivers.target_url import BLOCK_INTERNAL_HOSTS_ARG, PageLoadError, is_public_ip, validate_and_resolve_url
 from app.flash_guard import FLASH_GUARD_JS
 from app.models import DOMProbeFacts, DOMProbeIssue, DeviceProfile, KeyboardAuditSummary, PersonaId, Point, Rect
+from app.page_rules import PAGE_RULES_JS
 from app.patch_safety import validate_patch_safety
 from app.personas import apply_motor_tremor
 from app.protocols.browser import FrameCallback
@@ -336,15 +337,11 @@ class PlaywrightCDPSession:
         try:
             await asyncio.sleep(0.06)
             return await self._evaluate(
-                """() => {
+                """() => {/*PAGE_RULES*/
                   const vw = window.innerWidth || 640;
                   const out = [];
-                  const meta = document.querySelector('meta[name="viewport"]');
-                  if (meta) {
-                    const c = (meta.getAttribute("content") || "").toLowerCase();
-                    if (/user-scalable\\s*=\\s*(no|0)/.test(c) || /maximum-scale\\s*=\\s*1(\\.0+)?(\\b|,|$)/.test(c)) {
-                      out.push({ selector: "meta[name='viewport']", overflow_px: 0, detail: `Viewport disables pinch-to-zoom ("${c.slice(0,80)}") (WCAG 1.4.4).` });
-                    }
+                  if (zoomLock()) {
+                    out.push({ selector: "meta[name='viewport']", overflow_px: 0, detail: `Viewport disables pinch-to-zoom ("${zoomLock()}") (WCAG 1.4.4).` });
                   }
                   const docOverflow = document.documentElement.scrollWidth - vw;
                   if (docOverflow > 4) {
@@ -371,7 +368,7 @@ class PlaywrightCDPSession:
                     }
                   }
                   return out;
-                }"""
+                }""".replace("/*PAGE_RULES*/", PAGE_RULES_JS)
             )
         finally:
             try:

@@ -160,10 +160,65 @@ async def test_red_and_green_items_without_a_key(taken, free, expected):
     assert [i["text"] for i in issues if i["kind"] == "color_only_indicator"] == ["R3"] * expected
 
 
+async def _hover_and_zoom_findings(css: str, body: str, viewport: str = "width=device-width", hover: str = "") -> tuple[list[str], list[str]]:
+    html = f"""<!doctype html><html lang="en"><head><title>t</title><meta name="viewport" content="{viewport}"><style>{css}</style></head><body><main><h1>t</h1>{body}</main></body></html>"""
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await browser.new_page(viewport={"width": 1280, "height": 800})
+        await page.set_content(html)
+        if hover:
+            await page.hover(hover)
+        app = await page.evaluate(DOM_PROBE_SCRIPT)
+        await page.evaluate("() => { window.chrome = { runtime: { onMessage: { addListener: (fn) => { window.__wfHandler = fn; } } } }; }")
+        await page.add_script_tag(content=(ROOT / "extension" / "content" / "patcher.js").read_text(encoding="utf-8"))
+        extension = await page.evaluate("() => new Promise((res) => window.__wfHandler({ type: 'wf_probe' }, null, res))")
+        await browser.close()
+    kinds = ("hover_only_content", "reflow_or_zoom_lock")
+    return [i["kind"] for i in app["issues"] if i["kind"] in kinds], [i["kind"] for i in extension["issues"] if i["kind"] in kinds]
+
+
+MENU = '<div class="m"><span tabindex="0">Menu</span><ul><li><a href="#1">First item</a></li></ul></div>'
+HIDE = ".m ul{display:none}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("css", "body", "hover", "found"),
+    [
+        (HIDE + ".m:hover ul{display:block}", MENU, "", True),
+        (HIDE + ".m:hover ul{display:block}", MENU, ".m", True),  # the mouse is on the menu during the check
+        (HIDE + ".m{&:hover{ul{display:block}}}", MENU, "", True),  # nested CSS
+        (".m ul{opacity:0}.x:hover,.m:is(:hover) ul{opacity:1}", MENU, "", True),
+        (HIDE + ".m:hover ul{display:block}.m:focus-within>ul{display:block}", MENU, "", False),
+        (HIDE + ".m:hover ul,.m:focus-within ul{display:block}", MENU, "", False),
+        (HIDE + ".m:hover ul{display:block}", MENU.replace("<span", '<span role="button" aria-expanded="false"'), "", False),
+        (".b:hover{opacity:.85}", '<button class="b">Buy</button>', "", False),
+        (".b:hover{opacity:.85}", '<button class="b">Buy</button>', ".b", False),
+        (".b:hover{display:inline-block}.b:hover::after{opacity:1}", '<button class="b">Buy</button>', "", False),
+        (".b i{opacity:0}.b:hover i{opacity:1}", '<button class="b">Buy <i></i></button>', "", False),
+    ],
+)
+async def test_content_that_only_a_mouse_can_open(css, body, hover, found):
+    app, extension = await _hover_and_zoom_findings(css, body, hover=hover)
+    assert app == extension == ["hover_only_content"] * found
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("viewport", "found"),
+    [("width=device-width, user-scalable=no", True), ("maximum-scale=1.5", True), ("maximum-scale=1.0", True), ("maximum-scale=5", False), ("maximum-scale=10, user-scalable=yes", False)],
+)
+async def test_zoom_lock(viewport, found):
+    app, extension = await _hover_and_zoom_findings("", "", viewport=viewport)
+    assert app == extension == ["reflow_or_zoom_lock"] * found
+
+
 def test_extension_uses_the_same_rules():
     from app.color_rules import COLOR_RULES_JS
     from app.control_rules import CONTROL_RULES_JS
+    from app.page_rules import PAGE_RULES_JS
 
     extension = (ROOT / "extension" / "content" / "patcher.js").read_text(encoding="utf-8")
     assert CONTROL_RULES_JS in extension
     assert COLOR_RULES_JS in extension
+    assert PAGE_RULES_JS in extension

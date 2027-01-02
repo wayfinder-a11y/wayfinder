@@ -58,7 +58,7 @@ Return JSON matching the schema with:
 - `summary`: 1 crisp sentence explaining what was fixed.
 - `css_patch`: safe CSS restoring `:focus-visible` outlines (`3px solid #2563eb`), raising ALL low-contrast text (hints, footers, badges, muted labels) to ≥4.5:1 (`#1e293b` on light / `#f1f5f9` on dark), expanding tiny interactive controls to ≥32×32px (including calendar grids), pausing infinite animations under `@media (prefers-reduced-motion: reduce)`, enforcing `max-width: 100%` reflow safety, and making hover dropdowns open on `:focus-within` / `.wf-ext-open`.
 - `dom_fixes`: list of declarative operations using only allowed `action` values:
-  - `set_attr` (uses `selector`, `attr`, `value` — e.g. `controls=""`, `role="heading"`, `aria-level="2"`, `alt="..."`, `aria-label="..."` on color-only legend dots)
+  - `set_attr` (uses `selector`, `attr`, `value` — e.g. `controls=""`, `role="heading"`, `aria-level="2"`, `alt="..."`, `aria-label="..."` on color-only legend dots; for a zoom lock: `selector="meta[name='viewport']"`, `attr="content"`, `value="width=device-width, initial-scale=1"`)
   - `remove_positive_tabindex` (uses `selector`)
   - `make_button_keyboard` (uses `selector`, optional `label` for `aria-label`)
   - `make_toggle_switch` (uses `selector`, optional `label`)
