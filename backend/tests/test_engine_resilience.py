@@ -171,3 +171,17 @@ def test_page_that_does_not_open_gives_a_plain_message():
     assert "too long" in describe_load_error(TimeoutError())
     own = PageLoadError("Could not resolve target hostname (ERR_NAME_NOT_RESOLVED).")
     assert describe_load_error(own) == describe_run_error(own) == str(own)
+
+
+def test_server_answers_hide_the_cause_and_the_content_of_a_request():
+    from app.models import PreviewRequestPayload
+    from app.run_helpers import describe_bad_request, service_error
+
+    failed = service_error("The pull request", RuntimeError("401 for token ghp_secret123"))
+    assert failed.status_code == 500 and "ghp_secret123" not in failed.detail and "The pull request" in failed.detail
+    assert service_error("The voice", RuntimeError("429 RESOURCE_EXHAUSTED {'error': 1}")).status_code == 503
+
+    with pytest.raises(ValueError) as caught:
+        PreviewRequestPayload.model_validate({"target_url": "https://x.test", "persona": "hunter2"})
+    message = describe_bad_request(caught.value)
+    assert "persona" in message and "hunter2" not in message

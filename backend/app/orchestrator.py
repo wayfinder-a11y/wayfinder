@@ -284,9 +284,9 @@ class WayfinderSessionController:
                     "is_anonymous": user.is_anonymous,
                 }
             )
-        except Exception as exc:
+        except Exception:
             await self._sink.send_json(
-                {"type": "error", "code": "auth_failed", "message": f"Session auth failed: {exc}"}
+                {"type": "error", "code": "auth_failed", "message": "The sign-in did not work. Sign in again."}
             )
 
     async def load_saved_site(self, site_id: str) -> None:
@@ -309,9 +309,9 @@ class WayfinderSessionController:
                 aad = f"{self._user_uid}:site:{site_id}"
                 raw_auth = await self._vault_crypto.decrypt_dict(site["encrypted_auth"], aad=aad)
                 decrypted_auth = AuthConfig.model_validate(raw_auth)
-            except Exception as exc:
+            except Exception:
                 await self._sink.send_json(
-                    {"type": "error", "code": "decrypt_failed", "message": f"Could not decrypt site credentials: {exc}"}
+                    {"type": "error", "code": "decrypt_failed", "message": "The saved sign-in data of this site cannot be read. Save it again in the Cabinet."}
                 )
                 return
 

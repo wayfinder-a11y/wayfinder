@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import secrets
 import time
 import uuid
@@ -14,6 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
 
 from app.auth_firebase import FirebaseUser, get_current_user, get_optional_user
 from app.auth_secrets import SecretVault
@@ -54,6 +56,7 @@ from app.orchestrator import WayfinderSessionController
 from app.personas import PERSONA_SPECS
 from app.presets import DEMO_PRESETS, get_preset_by_id
 from app.route_meta import render_route_meta
+from app.run_helpers import describe_bad_request, service_error
 from app.vault_crypto import EnvelopeCrypto
 from app.vcs import get_vcs_provider
 from app.vcs.oauth import (
@@ -64,6 +67,8 @@ from app.vcs.oauth import (
     verify_github_user_owns_installation,
     verify_oauth_state,
 )
+
+logger = logging.getLogger(__name__)
 
 _EPHEMERAL_OAUTH_SECRET = secrets.token_urlsafe(32)
 
@@ -672,10 +677,12 @@ async def generate_pr_diff(
         _doc, vcs_provider = await _load_vcs_provider(user.uid, req.vcs_connection_id)
     try:
         return await build_source_diff(req, agent_engine, vcs_provider=vcs_provider, driver=browser_driver)
+    except (json.JSONDecodeError, ValidationError) as exc:
+        raise service_error("The source change", exc) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to generate source diff: {exc}") from exc
+        raise service_error("The source change", exc) from exc
 
 
 @app.post("/api/pr/create", response_model=CreatePRResponse)
@@ -690,10 +697,12 @@ async def create_pr(
         _doc, vcs_provider = await _load_vcs_provider(user.uid, req.vcs_connection_id)
     try:
         return await create_github_pull_request(req, vcs_provider=vcs_provider)
+    except (json.JSONDecodeError, ValidationError) as exc:
+        raise service_error("The pull request", exc) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"PR/MR creation failed: {exc}") from exc
+        raise service_error("The pull request", exc) from exc
 
 
 @app.post("/api/heal/tab", response_model=TabHealResponse)
@@ -704,7 +713,7 @@ async def heal_live_tab(req: TabHealRequest) -> TabHealResponse:
     try:
         return await agent_engine.synthesize_declarative_tab_patch(req)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Tab heal failed: {exc}") from exc
+        raise service_error("The repair of this tab", exc) from exc
 
 
 @app.post("/api/assist/describe", response_model=AssistDescribeResponse)
@@ -715,7 +724,7 @@ async def assist_describe(req: AssistDescribeRequest) -> AssistDescribeResponse:
     try:
         return await agent_engine.assist_describe_elements(req)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Assist describe failed: {exc}") from exc
+        raise service_error("The description", exc) from exc
 
 
 @app.post("/api/assist/simplify", response_model=AssistSimplifyResponse)
@@ -726,7 +735,7 @@ async def assist_simplify(req: AssistSimplifyRequest) -> AssistSimplifyResponse:
     try:
         return await agent_engine.assist_simplify_content(req)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Assist simplify failed: {exc}") from exc
+        raise service_error("The simple text", exc) from exc
 
 
 @app.post("/api/assist/tts", response_model=AssistTTSResponse)
@@ -741,7 +750,7 @@ async def assist_tts(req: AssistTTSRequest) -> AssistTTSResponse:
         audio_b64 = await agent_engine.synthesize_speech(persona=req.persona, text=clean, mood="neutral")
         return AssistTTSResponse(audio_b64=audio_b64, mime_type="audio/wav")
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Assist TTS failed: {exc}") from exc
+        raise service_error("The voice", exc) from exc
 
 
 # --- Built-in Inaccessible Demo Web Apps ---
@@ -809,20 +818,20 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
                     parsed_auth = AuthConfig.model_validate(raw_auth) if raw_auth is not None else None
                     await controller.set_auth(parsed_auth)
                 except Exception as exc:
-                    await sink.send_json({"type": "error", "code": "bad_auth", "message": f"Invalid auth config: {exc}"})
+                    await sink.send_json({"type": "error", "code": "bad_auth", "message": describe_bad_request(exc)})
                 continue
             elif msg_type == "preview_url":
                 try:
                     preview_payload = PreviewRequestPayload.model_validate(msg.get("payload", {}))
                 except Exception as exc:
-                    await sink.send_json({"type": "error", "code": "bad_request", "message": f"Invalid preview request: {exc}"})
+                    await sink.send_json({"type": "error", "code": "bad_request", "message": describe_bad_request(exc)})
                     continue
                 await controller.preview_url(preview_payload)
             elif msg_type == "quick_scan":
                 try:
                     scan_payload = PreviewRequestPayload.model_validate(msg.get("payload", {}))
                 except Exception as exc:
-                    await sink.send_json({"type": "error", "code": "bad_request", "message": f"Invalid quick scan request: {exc}"})
+                    await sink.send_json({"type": "error", "code": "bad_request", "message": describe_bad_request(exc)})
                     continue
                 await controller.quick_scan(scan_payload)
             elif msg_type == "update_lens":
@@ -836,20 +845,24 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
                 try:
                     payload = StartRunPayload.model_validate(msg.get("payload", {}))
                 except Exception as exc:
-                    await sink.send_json({"type": "error", "code": "bad_request", "message": f"Invalid run request: {exc}"})
+                    await sink.send_json({"type": "error", "code": "bad_request", "message": describe_bad_request(exc)})
                     continue
                 await controller.start_run(payload)
             elif msg_type == "stop_run":
                 await controller.stop_run()
             elif msg_type == "a2ui.userAction":
-                action = A2UIUserAction.model_validate(msg)
+                try:
+                    action = A2UIUserAction.model_validate(msg)
+                except ValidationError as exc:
+                    await sink.send_json({"type": "error", "code": "bad_request", "message": describe_bad_request(exc)})
+                    continue
                 await controller.handle_a2ui_action(action)
             elif msg_type == "browser_input":
                 await controller.handle_browser_input(msg.get("payload", {}))
     except WebSocketDisconnect:
         pass
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Session ended by an error: %s", type(exc).__name__)
     finally:
         hb_task.cancel()
         await controller.close()

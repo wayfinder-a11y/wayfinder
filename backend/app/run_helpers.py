@@ -2,11 +2,17 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections import Counter
 
+from fastapi import HTTPException
+from pydantic import ValidationError
+
 from app.drivers.target_url import PageLoadError
 from app.models import AgentAction, DOMProbeFacts, DOMProbeIssue
+
+logger = logging.getLogger(__name__)
 
 
 def infer_goal(probe: DOMProbeFacts) -> str:
@@ -66,6 +72,21 @@ def describe_load_error(exc: Exception) -> str:
     code = re.search(r"net::(ERR_[A-Z_]+)", str(exc))
     cause = "The page took too long to open" if isinstance(exc, TimeoutError) else "The page did not open"
     return f"{cause}{f' ({code[1]})' if code else ''}. Check the address, or try one of the demo pages."
+
+
+def describe_bad_request(exc: Exception) -> str:
+    """Name the wrong fields, and nothing of their content: a field can hold a password."""
+    fields = sorted({".".join(str(part) for part in e["loc"]) for e in exc.errors()}) if isinstance(exc, ValidationError) else []
+    return f"The request is not valid{': check ' + ', '.join(fields[:5]) if fields else ''}."
+
+
+def service_error(what: str, exc: Exception) -> HTTPException:
+    """HTTP answer with a plain message. Only the type of the cause goes to the log, because its text can hold a token."""
+    text = str(exc).lower()
+    busy = isinstance(exc, TimeoutError) or any(code in text for code in ("429", "503", "resource_exhausted", "overloaded", "unavailable"))
+    logger.warning("%s failed: %s", what, type(exc).__name__)
+    cause = "The service is busy right now." if busy else "An error occurred on the server."
+    return HTTPException(status_code=503 if busy else 500, detail=f"{what} is not ready. {cause} Try again in a minute.")
 
 
 def describe_run_error(exc: Exception) -> str:
