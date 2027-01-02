@@ -216,7 +216,7 @@ DOM_PROBE_SCRIPT = r"""
     if (!el.getAttribute("data-wf-id")) {
       el.setAttribute("data-wf-id", `wf-${counter++}`);
     }
-    if (!isVisible(el)) continue;
+    if (!isVisible(el) || isInert(el)) continue;
 
     const tag = el.tagName.toLowerCase();
     const st = getComputedStyle(el);
@@ -429,7 +429,7 @@ DOM_PROBE_SCRIPT = r"""
     }
   }
   for (const el of Array.from(document.querySelectorAll("body *")).slice(0, 280)) {
-    if (!isVisible(el)) continue;
+    if (!isVisible(el) || isLoadingSign(el)) continue;
     const st = getComputedStyle(el);
     if (
       st.animationName &&

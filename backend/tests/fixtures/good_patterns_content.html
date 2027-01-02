@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- Correct content patterns only. The probe and the extension must report nothing here. -->
+<html lang="en"><head><meta charset="utf-8"><title>Good content patterns</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body{font:16px/1.5 sans-serif;color:#222;background:#fff;max-width:900px;margin:0 auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.scroll{overflow-x:auto;max-width:600px} .wide{width:1100px;border-collapse:collapse} td,th{padding:8px;border:1px solid #777;text-align:left}
+.chip{display:inline-block;padding:4px 10px;border-radius:12px;color:#fff} .ok{background:#166534} .bad{background:#b91c1c}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%}
+.seats{display:flex;gap:8px;padding:0;list-style:none} .seats button{width:48px;height:40px;border:2px solid #166534;background:#fff;color:#111} .seats button[aria-disabled=true]{border:2px dashed #b91c1c;text-decoration:line-through}
+.actions button,.tags a{display:inline-block;min-height:32px;padding:6px 14px;margin:4px;border:0;color:#fff} .tags a{color:#111;border:1px solid #777}
+.switch{width:52px;height:28px;border-radius:14px;border:2px solid #222;background:#fff;padding:0} .switch::before{content:"";display:block;width:20px;height:20px;border-radius:50%;background:#222} .switch[aria-checked=true]::before{margin-left:24px}
+.once{animation:in .3s 1} @keyframes in{from{opacity:0}to{opacity:1}} .spin{animation:turn 1s linear infinite;width:24px;height:24px} @keyframes turn{to{transform:rotate(1turn)}} @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.tip{display:none} .tipbox:hover .tip,.tipbox:focus-within .tip{display:block}
+.clamp{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hero{background:#123 url(data:image/gif;base64,R0lGODlhAQABAAAAACw=);color:#fff;padding:20px}
+pre{overflow:auto;background:#f4f4f4;padding:10px}
+input,select,textarea{min-height:32px;border:1px solid #666}
+</style></head><body>
+<header><h1>Good content patterns</h1><nav aria-label="Breadcrumb"><ol><li><a href="#h">Home</a></li><li><a href="#s" aria-current="page">Stats</a></li></ol></nav></header>
+<main>
+<section aria-labelledby="h1"><h2 id="h1">Table</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Results table"><table class="wide"><caption>Results</caption><thead><tr><th scope="col"><button>Name</button></th><th scope="col">State</th></tr></thead><tbody><tr><th scope="row">A</th><td><span class="chip ok">Passed</span></td></tr><tr><th scope="row">B</th><td><span class="chip bad">Failed</span></td></tr></tbody></table></div>
+<p><span class="dot" style="background:#166534" aria-hidden="true"></span> Online &nbsp; <span class="dot" style="background:#b91c1c" aria-hidden="true"></span> Offline</p></section>
+<section aria-labelledby="h2"><h2 id="h2">Seats</h2>
+<ul class="seats"><li><button aria-label="Seat 1, free">1</button></li><li><button aria-disabled="true" aria-label="Seat 2, taken">2</button></li><li><button aria-label="Seat 3, free">3</button></li><li><button aria-disabled="true" aria-label="Seat 4, taken">4</button></li></ul>
+<div class="actions"><button style="background:#166534">Save</button><button style="background:#b91c1c">Delete</button><button style="background:#1d4ed8">Copy</button><button style="background:#166534">Publish</button></div>
+<p class="tags"><a href="#1" style="background:#bbf7d0">Garden</a><a href="#2" style="background:#fecaca">Kitchen</a><a href="#3" style="background:#bfdbfe">Bath</a><a href="#4" style="background:#bbf7d0">Hall</a></p></section>
+<section aria-labelledby="h3"><h2 id="h3">Controls</h2>
+<p><span id="sl">Dark mode</span> <button class="switch" role="switch" aria-checked="true" aria-labelledby="sl"></button></p>
+<p><label for="vol">Volume</label> <input id="vol" type="range"> <label for="co">Country</label> <select id="co"><option>Ukraine</option></select> <label for="ta">Note</label> <textarea id="ta"></textarea></p>
+<p><label for="er">Email</label> <input id="er" aria-invalid="true" aria-describedby="em" style="border:2px solid #b91c1c"> <span id="em" role="alert">Enter an email with an @ sign.</span></p>
+<div class="tipbox"><button aria-describedby="tp" style="min-height:32px">Help</button><div class="tip" role="tooltip" id="tp">We answer in one day.</div></div>
+<nav aria-label="Pages"><a href="#p1" aria-current="page" style="padding:8px">1</a> <a href="#p2" style="padding:8px">2</a> <a href="#p3" style="padding:8px">3</a></nav>
+<dialog id="dlg" aria-labelledby="dt"><h2 id="dt">Closed dialog</h2><input><div onclick="1" style="cursor:pointer">x</div></dialog>
+<div hidden><div onclick="1">Hidden control</div><input></div><div inert><button></button></div></section>
+<section aria-labelledby="h4"><h2 id="h4">Media and motion</h2>
+<video controls width="200" height="100" aria-label="Tour"><track kind="captions" src="data:text/vtt,WEBVTT%0A%0A00:00.000 --> 00:02.000%0AThe tour starts." srclang="en" label="English" default></video>
+<figure><img alt="Bar chart: sales rose from 10 to 20" width="80" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><figcaption>Sales</figcaption></figure>
+<svg role="img" aria-label="Logo" width="40" height="40"><rect width="40" height="40" fill="#166534"/></svg>
+<div class="once">Shown once</div><div role="status"><div class="spin" aria-hidden="true">◌</div><span class="sr">Loading</span></div>
+<iframe title="Map" width="200" height="80" srcdoc="<p>Map</p>"></iframe></section>
+<section aria-labelledby="h5"><h2 id="h5">Text</h2><h3>Long text</h3><p class="clamp" title="A long name">A long name that does not fit in this small box at all</p>
+<div class="hero"><p>White text on a picture with a dark color behind it.</p></div><pre tabindex="0" aria-label="Code">const a = 1;</pre>
+<p>A footnote<sup><a href="#f1" aria-label="Footnote 1">1</a></sup> in a sentence, <code>code</code>, and <kbd>Esc</kbd>.</p>
+<blockquote>Words of a person.</blockquote></section></main>
+<footer><p>© 2027 Example. <a href="#t">Terms</a></p></footer></body></html>

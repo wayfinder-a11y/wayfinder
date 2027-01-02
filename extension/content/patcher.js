@@ -220,6 +220,17 @@
     );
   }
 
+  // True when nobody can use the element: it is in an inert part. While a dialog is open, the page behind it still counts.
+  function isInert(el) {
+    return el.closest("[inert]") !== null && !document.querySelector('dialog[open], [aria-modal="true"]');
+  }
+
+  // A small loading sign in a status region: its motion tells the user that the page works (WCAG 2.2.2 permits it)
+  function isLoadingSign(el) {
+    const r = el.getBoundingClientRect();
+    return r.width <= 64 && r.height <= 64 && el.closest('[role="status"], [role="progressbar"], [aria-busy="true"]') !== null;
+  }
+
   // Undersized target (WCAG 2.5.8): "" when it passes, "crowded" when it fails, and "small" when it passes only
   // because of the free space around it. A small target is still hard to hit with a tremor.
   function targetSizeProblem(el, targets) {
@@ -307,28 +318,57 @@
     return [...boxes].filter(([, key]) => new Set(key.map((m) => m.color)).size >= 2);
   }
 
+  // What a person can see on an item without its color: symbols, lines, the border style, and pictures
+  function visibleSigns(item, st) {
+    const symbols = (item.innerText || "").replace(/[\p{L}\p{N}\s]/gu, "");
+    const lines = [st, ...Array.from(item.children, (child) => getComputedStyle(child))].map((s) => s.textDecorationLine).filter((line) => line !== "none");
+    return [symbols, pseudoText(item), lines.join(" "), st.borderTopStyle, item.querySelectorAll("svg, img").length].join("|");
+  }
+
+  // "R1" and "R2" are items of one kind. "Save" and "Delete" are not: their words tell them apart.
+  function sameKindOfText(items) {
+    return new Set(items.map((item) => (item.innerText || "").replace(/[^\p{L}]/gu, "").toLowerCase())).size === 1;
+  }
+
+  // Sets of red and green items that a person can select, where only the color shows the state. Gives the first red item.
+  function redGreenSets() {
+    const found = [];
+    for (const group of Array.from(document.querySelectorAll("body *")).slice(0, 4000)) {
+      if (group.childElementCount < 4 || group.childElementCount > 400) continue;
+      const items = Array.from(group.children).filter((item) => getComputedStyle(item).cursor === "pointer" || /^(a|button)$/i.test(item.tagName));
+      if (items.length < 4 || !sameKindOfText(items)) continue;
+      const red = [];
+      const green = [];
+      for (const item of items) {
+        const st = getComputedStyle(item);
+        const hue = strongHue([st.backgroundColor, st.borderTopColor, st.color], 60);
+        if (hue === null) continue;
+        if (hue <= 25 || hue >= 335) red.push({ item, signs: visibleSigns(item, st) });
+        else if (hue >= 90 && hue <= 165) green.push({ item, signs: visibleSigns(item, st) });
+      }
+      const same = red.find((r) => green.some((g) => g.signs === r.signs));
+      if (same) found.push(same.item);
+    }
+    return found;
+  }
+
   // True when items beside each other use the colors of the key, and nothing visible but the color tells them apart
   function keyExplainsColorOnlyItems(box, key) {
     const near = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b)) < 25;
     const groups = Array.from(document.querySelectorAll("body *"))
       .slice(0, 4000)
       .filter((el) => el.childElementCount >= 4 && el.childElementCount <= 400 && !el.contains(box) && !box.contains(el));
+    // A key explains items of one kind ("R1", "R2"), or items with other words when they are in the same part of the page
+    const part = /^(body|main)$/i.test(box.parentElement.tagName) ? box : box.parentElement;
     return groups.slice(0, 200).some((group) => {
+      if (!part.contains(group) && !sameKindOfText([...group.children])) return false;
       const looks = new Map(); // words of the key -> visible signs of its items
       for (const item of group.children) {
         const st = getComputedStyle(item);
         const hue = strongHue([st.backgroundColor, st.borderTopColor, st.color], 24);
         const entry = hue === null ? null : key.find((m) => near(m.hue, hue));
         if (!entry) continue;
-        const text = (item.innerText || "").toLowerCase();
-        const signs = [
-          text.includes(entry.words),
-          text.replace(/[\p{L}\p{N}\s]/gu, ""),
-          pseudoText(item),
-          st.textDecorationLine,
-          st.borderTopStyle,
-          item.querySelectorAll("svg, img").length,
-        ].join("|");
+        const signs = `${(item.innerText || "").toLowerCase().includes(entry.words)}|${visibleSigns(item, st)}`;
         if (!looks.has(entry.words)) looks.set(entry.words, new Set());
         looks.get(entry.words).add(signs);
       }
@@ -346,6 +386,8 @@
     for (const [box, key] of colorKeys(marks)) {
       if (keyExplainsColorOnlyItems(box, key)) key.forEach((m) => found.add(m.el));
     }
+    // The marks of a key stand for its items, so look for sets without a key only when no key was reported
+    if (!found.size) redGreenSets().forEach((item) => found.add(item));
     return [...found];
   }
 
@@ -400,7 +442,7 @@
       const st = getComputedStyle(el);
       if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) continue;
       const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
+      if (r.width === 0 || r.height === 0 || isInert(el)) continue;
 
       if (!el.id && !el.getAttribute("data-wf-ext-id")) {
         el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
@@ -525,7 +567,7 @@
       const st = getComputedStyle(el);
       if (st.animationName && st.animationName !== "none" && st.animationIterationCount === "infinite") {
         const r = el.getBoundingClientRect();
-        if (r.width <= 0 || r.height <= 0) continue;
+        if (r.width <= 0 || r.height <= 0 || isLoadingSign(el)) continue;
         if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
         issues.push({ selector: selectorFor(el), kind: "uncontrolled_motion", detail: `Infinite CSS animation "${st.animationName}" (WCAG 2.2.2 / 2.3.3)` });
       }

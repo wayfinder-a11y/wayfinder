@@ -48,6 +48,17 @@ CONTROL_RULES_JS = r"""
     );
   }
 
+  // True when nobody can use the element: it is in an inert part. While a dialog is open, the page behind it still counts.
+  function isInert(el) {
+    return el.closest("[inert]") !== null && !document.querySelector('dialog[open], [aria-modal="true"]');
+  }
+
+  // A small loading sign in a status region: its motion tells the user that the page works (WCAG 2.2.2 permits it)
+  function isLoadingSign(el) {
+    const r = el.getBoundingClientRect();
+    return r.width <= 64 && r.height <= 64 && el.closest('[role="status"], [role="progressbar"], [aria-busy="true"]') !== null;
+  }
+
   // Undersized target (WCAG 2.5.8): "" when it passes, "crowded" when it fails, and "small" when it passes only
   // because of the free space around it. A small target is still hard to hit with a tremor.
   function targetSizeProblem(el, targets) {

@@ -94,12 +94,13 @@ async def test_selectors_find_the_same_element_after_a_reload():
 
 
 @pytest.mark.asyncio
-async def test_correct_patterns_give_no_findings():
-    """Labels, summaries, cards, Tab stops of widgets, and named icons once gave 21 false findings on this page."""
-    html = (ROOT / "backend" / "tests" / "fixtures" / "good_patterns.html").read_text(encoding="utf-8")
+@pytest.mark.parametrize("name", ["good_patterns.html", "good_patterns_content.html"])
+async def test_correct_patterns_give_no_findings(name):
+    """Controls (labels, cards, widgets with one Tab stop) and content (tables, color keys, media, motion) that are correct."""
+    html = (ROOT / "backend" / "tests" / "fixtures" / name).read_text(encoding="utf-8")
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
-        page = await browser.new_page(viewport={"width": 1280, "height": 800})
+        page = await browser.new_page(viewport={"width": 1280, "height": 3000})
         await page.set_content(html)
         app = await page.evaluate(DOM_PROBE_SCRIPT)
         await page.evaluate("() => { window.chrome = { runtime: { onMessage: { addListener: (fn) => { window.__wfHandler = fn; } } } }; }")
@@ -130,6 +131,33 @@ async def test_wrong_use_of_the_same_patterns_is_still_found():
     assert ("#field", "unlabeled_control") in found
     assert "below 24×24px minimum" in found["#near1", "tiny_target"] and "below 24×24px minimum" in found["#near2", "tiny_target"]
     assert "hard to hit with a tremor" in found["#alone", "tiny_target"]
+
+
+ROOMS = """<!doctype html><html lang="en"><head><title>t</title><style>.rm{width:76px;height:40px;color:#fff;cursor:pointer;background:#2e7d32} .taken{background:#b23b2e}</style></head>
+<body><main><h1>t</h1><div>%s</div></main></body></html>"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("taken", "free", "expected"),
+    [
+        ("R{}", "R{}", 1),
+        ("R{} ✕", "R{}", 0),
+        ("R{} taken", "R{} free", 0),
+        ("<s>R{}</s>", "R{}", 0),
+    ],
+)
+async def test_red_and_green_items_without_a_key(taken, free, expected):
+    items = "".join(
+        f'<div class="rm {"taken" if n % 3 == 0 else ""}" role="button" tabindex="0">{(taken if n % 3 == 0 else free).format(n)}</div>' for n in range(1, 7)
+    )
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await browser.new_page(viewport={"width": 1280, "height": 800})
+        await page.set_content(ROOMS % items)
+        issues = (await page.evaluate(DOM_PROBE_SCRIPT))["issues"]
+        await browser.close()
+    assert [i["text"] for i in issues if i["kind"] == "color_only_indicator"] == ["R3"] * expected
 
 
 def test_extension_uses_the_same_rules():
