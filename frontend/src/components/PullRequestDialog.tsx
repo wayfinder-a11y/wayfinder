@@ -271,7 +271,7 @@ export function PullRequestDialog({
       }}
     >
       <div className="dialog-head">
-        <h2 id="pr-dialog-title">Source Code Patch &amp; GitHub Pull Request</h2>
+        <h2 id="pr-dialog-title">Change the source code</h2>
         <button type="button" className="icon-btn" aria-label="Close dialog" onClick={onClose}>
           <X size={16} aria-hidden="true" />
         </button>
@@ -467,12 +467,12 @@ export function PullRequestDialog({
             onClick={handleGenerateSourceDiff}
           >
             {loadingDiff ? <Loader2 size={15} aria-hidden="true" /> : <GitPullRequest size={15} aria-hidden="true" />}
-            <span>{loadingDiff ? "Gemini 4 Neon generating diff…" : "Generate Source Code Diff"}</span>
+            <span>{loadingDiff ? "Gemini 4 Neon writes the change…" : "Write the source change"}</span>
           </button>
 
           <button type="button" className="btn-secondary" onClick={() => copyText("diff", displayedDiff)}>
             {copied === "diff" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-            <span>{copied === "diff" ? "Copied!" : "Copy Patch"}</span>
+            <span>{copied === "diff" ? "Copied" : "Copy the change"}</span>
           </button>
 
           {diffResult && (

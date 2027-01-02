@@ -457,10 +457,6 @@ code,
 
 .icon-btn.voice-select { cursor: pointer; font-family: inherit; }
 
-@media (max-width: 360px) {
-  .icon-btn.voice-select { width: 97px; padding: 0; font-size: 12px; }
-}
-
 .icon-btn.compact-btn {
   min-height: 34px;
   padding: 0 9px;
@@ -957,6 +953,9 @@ code,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* A phone page is narrow. The line below the page has the same words */
+.bezel-bar.phone .bezel-sr { display: none; }
 
 .bezel-sr {
   display: inline-flex;
@@ -1929,6 +1928,7 @@ dialog.auth-dialog {
   }
   .primary-nav,
   .header-theme-btn,
+  .icon-btn.voice-select, /* in the menu */
   .mobile-hide {
     display: none !important;
   }

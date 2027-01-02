@@ -278,7 +278,7 @@ export function BrowserTheater({
   const isPortraitMobile = Boolean(frameSize.width && frameSize.height && frameSize.width < frameSize.height);
 
   return (
-    <section className="theater-column" aria-label="Live browser theater and Empathy Lab">
+    <section className="theater-column" aria-label="Live page">
       <LensFilters severity={severity} />
 
       <TheaterToolbar
@@ -535,8 +535,8 @@ export function BrowserTheater({
         ) : (
           <div className="empty-stage">
             <Sparkles size={32} aria-hidden="true" />
-            <h2>Connecting to Live Chromium Empathy Lab…</h2>
-            <p>Preparing your instant interactive browser stream.</p>
+            <h2>Starting a live browser…</h2>
+            <p>This takes a few seconds.</p>
           </div>
         )}
       </div>

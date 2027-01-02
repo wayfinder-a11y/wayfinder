@@ -318,10 +318,10 @@ export function buildHtmlReport(payload: ReportPayload): string {
   const screenshotsHtml =
     beforeWipeSrc && afterWipeSrc
       ? `<section class="card">
-          <h2>Before / After Live Surgery Visual Proof</h2>
+          <h2>The page before and after the repair</h2>
           <div class="shots">
-            <figure><figcaption class="err">Before Live Patch</figcaption><img src="${beforeWipeSrc}" alt="Screenshot before Wayfinder live accessibility patch" /></figure>
-            <figure><figcaption class="ok-txt">After Live Patch</figcaption><img src="${afterWipeSrc}" alt="Screenshot after Wayfinder live accessibility patch" /></figure>
+            <figure><figcaption class="err">Before the repair</figcaption><img src="${beforeWipeSrc}" alt="The page before the repair" /></figure>
+            <figure><figcaption class="ok-txt">After the repair</figcaption><img src="${afterWipeSrc}" alt="The page after the repair" /></figure>
           </div>
         </section>`
       : "";

@@ -127,7 +127,7 @@ export default function App() {
   const severity = chosenSeverity ?? (persona === "color_blind" ? 1 : 0.8);
   const [colorMode, setColorMode] = useState<ColorVisionMode>("deuteranopia");
   const [visionField, setVisionField] = useState<VisionField>("tunnel");
-  const [device, setDevice] = useState<DeviceProfile>("desktop");
+  const [device, setDevice] = useState<DeviceProfile>(() => (window.matchMedia("(max-width: 767px)").matches ? "mobile" : "desktop"));
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
   const [authConfig, setAuthConfig] = useState<AuthConfig>({
     headers: {},
@@ -482,8 +482,8 @@ export default function App() {
             >
               <AlertTriangle size={16} aria-hidden="true" />
               <span>
-                <strong>GEMINI_API_KEY not configured on server.</strong> Interactive Empathy Lab works live — add your
-                key to run AI audits.
+                <strong>This server has no Gemini key.</strong> All lenses and Quick Scan work. An audit with Gemini needs a
+                key.
               </span>
             </section>
           )}

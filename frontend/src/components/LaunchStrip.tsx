@@ -158,7 +158,6 @@ export function LaunchStrip({
         return "Custom URL";
       }
     })();
-  const severityPct = Math.round(severity * 100);
   // During an audit and with its result, one row is enough. The page gets the rest of the height
   const [changing, setChanging] = useState(false);
   const urlRef = useRef<HTMLInputElement | null>(null);
@@ -172,7 +171,7 @@ export function LaunchStrip({
 
   if (isMobile) {
     return (
-      <section className="launch-strip mobile-launch-strip" aria-label="Audit and Empathy Lab configuration">
+      <section className="launch-strip mobile-launch-strip" aria-label="Page, task, and lens">
         <div className="mobile-studio-bar">
           <button
             type="button"
@@ -182,7 +181,7 @@ export function LaunchStrip({
             onClick={() => setSiteSheetOpen(true)}
           >
             <Globe size={14} aria-hidden="true" />
-            <span className="mobile-trigger-text">{activeSiteLabel}</span>
+            <span className="mobile-trigger-text">{activeSiteLabel.replace(/^Metro | Media$/, "")}</span>
             <ChevronDown size={13} aria-hidden="true" />
           </button>
 
@@ -195,7 +194,7 @@ export function LaunchStrip({
           >
             <DisabilityIcon id={persona} />
             <span className="mobile-trigger-text">
-              {activePersonaObj?.short_label || "Lens"} · {severityPct}%
+              {activePersonaObj?.short_label || "Lens"}
             </span>
             <ChevronDown size={13} aria-hidden="true" />
           </button>
@@ -230,7 +229,7 @@ export function LaunchStrip({
           }}
         >
           <div className="dialog-head">
-            <h2 id={siteTitleId}>Target Site &amp; Goal</h2>
+            <h2 id={siteTitleId}>Page and task</h2>
             <button
               type="button"
               className="icon-btn"
@@ -242,8 +241,8 @@ export function LaunchStrip({
           </div>
           <div className="dialog-body">
             <div className="mobile-sheet-section">
-              <span className="mobile-sheet-label">Instant Demo Sites</span>
-              <div className="mobile-preset-grid" role="group" aria-label="Instant demo websites">
+              <span className="mobile-sheet-label">Demo pages</span>
+              <div className="mobile-preset-grid" role="group" aria-label="Demo pages">
                 {presets.map((preset) => (
                   <button
                     key={preset.id}
@@ -263,7 +262,7 @@ export function LaunchStrip({
             </div>
 
             <div className="form-field">
-              <label htmlFor={mobileUrlId}>Custom Website URL</label>
+              <label htmlFor={mobileUrlId}>Your page</label>
               <form
                 className="url-input-wrap"
                 style={{ width: "100%" }}
@@ -290,14 +289,14 @@ export function LaunchStrip({
             </div>
 
             <div className="form-field">
-              <label htmlFor={mobileGoalId}>User Journey Goal</label>
+              <label htmlFor={mobileGoalId}>Task</label>
               <input
                 id={mobileGoalId}
                 type="text"
                 className="studio-input goal-input"
                 value={goal}
                 onChange={(e) => onChangeGoal(e.target.value)}
-                placeholder="Describe what the user should accomplish…"
+                placeholder="What must the simulated user do?"
               />
               {goalSuggestion && onApplyGoalSuggestion && (
                 <button
@@ -312,8 +311,8 @@ export function LaunchStrip({
 
             {onChangeDevice && (
               <div className="mobile-sheet-section">
-                <span className="mobile-sheet-label">Target Device Viewport</span>
-                <div className="segmented-toggle" role="group" aria-label="Target device viewport" style={{ width: "100%" }}>
+                <span className="mobile-sheet-label">Size of the page</span>
+                <div className="segmented-toggle" role="group" aria-label="Size of the page" style={{ width: "100%" }}>
                   <button
                     type="button"
                     style={{ flex: 1, justifyContent: "center" }}
@@ -330,7 +329,7 @@ export function LaunchStrip({
                     onClick={() => onChangeDevice("mobile")}
                   >
                     <Smartphone size={14} aria-hidden="true" />
-                    <span>Mobile 390px</span>
+                    <span>Phone</span>
                   </button>
                 </div>
               </div>
@@ -360,7 +359,7 @@ export function LaunchStrip({
                 siteDialogRef.current?.close();
               }}
             >
-              Load Preview &amp; Done
+              Open this page
             </button>
           </div>
         </dialog>
@@ -377,7 +376,7 @@ export function LaunchStrip({
           }}
         >
           <div className="dialog-head">
-            <h2 id={lensTitleId}>Disability Lens &amp; Controls</h2>
+            <h2 id={lensTitleId}>Lens</h2>
             <button
               type="button"
               className="icon-btn"
@@ -394,7 +393,7 @@ export function LaunchStrip({
 
             {persona === "color_blind" && onChangeColorMode && (
               <div className="mobile-sheet-section">
-                <span className="mobile-sheet-label">Color Deficiency Type</span>
+                <span className="mobile-sheet-label">Kind of color blindness</span>
                 <div className="segmented-toggle" role="group" aria-label="Color vision deficiency mode" style={{ width: "100%" }}>
                   {(
                     [
@@ -479,7 +478,7 @@ export function LaunchStrip({
   }
 
   return (
-    <section className="launch-strip" aria-label="Audit and Empathy Lab configuration">
+    <section className="launch-strip" aria-label="Page, task, and lens">
       {/* Row 1: Unified single-line Command Bar on desktop/laptop */}
       <div className="command-bar">
         {/* The audit uses one site and one lens from start to end */}
@@ -492,7 +491,7 @@ export function LaunchStrip({
           </p>
         ) : (
         <div className="run-setup">
-        <div className="preset-scroller" role="group" aria-label="Instant demo websites">
+        <div className="preset-scroller" role="group" aria-label="Demo pages">
           {presets.map((preset) => (
             <button
               key={preset.id}
@@ -543,7 +542,7 @@ export function LaunchStrip({
             className="studio-input goal-input"
             value={goal}
             onChange={(e) => onChangeGoal(e.target.value)}
-            placeholder="Describe what the user should accomplish…"
+            placeholder="What must the simulated user do?"
           />
           {goalSuggestion && onApplyGoalSuggestion && (
             <button
@@ -559,7 +558,7 @@ export function LaunchStrip({
         </div>
 
         {onChangeDevice && (
-          <div className="segmented-toggle device-toggle" role="group" aria-label="Target device viewport">
+          <div className="segmented-toggle device-toggle" role="group" aria-label="Size of the page">
             <button
               type="button"
               aria-pressed={device === "desktop"}

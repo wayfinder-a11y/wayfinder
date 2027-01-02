@@ -180,7 +180,7 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     """)
     await page.goto(f"{BASE}/studio", wait_until="networkidle")
     dialog = page.locator("dialog.pr-dialog")
-    open_button = page.get_by_role("button", name="Source Diff")
+    open_button = page.get_by_role("button", name="See the source change").first
     generate = dialog.locator(".card-actions .primary-cta")
     result = dialog.get_by_text("UNIFIED GIT DIFF · ")
 
@@ -247,12 +247,12 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     assert await page.locator(".stage-frame-box button").count() == 0, "A drag handle is a Tab stop without a function"
     violations = blocked + await run_axe(page)
     await stage.get_by_role("button", name="Close the result").click()
-    await page.get_by_role("button", name="Back to Live").click()
+    await page.get_by_role("button", name="Back to the live page").click()
 
     await open_button.click()
     await generate.focus()
     await page.keyboard.press("Enter")
-    await dialog.get_by_text("generating diff").wait_for(timeout=2000)
+    await dialog.get_by_text("writes the change…").wait_for(timeout=2000)
     assert await generate.evaluate("el => el === document.activeElement"), "The busy button loses the keyboard focus"
     await result.wait_for(timeout=4000)
     violations += await run_axe(page)
@@ -278,7 +278,7 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     sockets[-1].send(json.dumps({"type": "phase_changed", "phase": "complete"}))
     sockets[-1].send(summary_msg)
     await page.get_by_role("button", name="Run again").wait_for(timeout=2000)
-    await page.get_by_role("button", name="Change").click()
+    await page.get_by_role("button", name="Change", exact=True).click()
     assert await address.evaluate("el => el === document.activeElement"), "The button Change loses the keyboard focus"
     await address.press("Enter")
     sockets[-1].send(json.dumps({"type": "preview_ready", "title": "Page", "target_url": first}))
@@ -439,6 +439,7 @@ async def main() -> int:
 
                     # 0. Showcase WCAG 2.2 footer popup (keyboard Esc + light-dismiss + axe)
                     await page.goto(f"{BASE}/", wait_until="networkidle")
+                    await page.evaluate("document.fonts.ready.then(() => null)")  # another font moves the menu
                     hdr_showcase = await page.evaluate("""() => {
                         const header = document.querySelector('header.studio-header');
                         const brand = document.querySelector('.brand-link');
@@ -496,6 +497,7 @@ async def main() -> int:
                         "() => { const img = document.querySelector('img[src^=\"data:image/jpeg\"]'); return img && img.complete && img.naturalWidth > 0; }",
                         timeout=10000,
                     )
+                    await page.evaluate("document.fonts.ready.then(() => null)")  # another font moves the menu
                     hdr_studio = await page.evaluate("""() => {
                         const header = document.querySelector('header.studio-header');
                         const brand = document.querySelector('.brand-link');

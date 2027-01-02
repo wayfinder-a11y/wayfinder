@@ -169,7 +169,7 @@ export function AuthSecretsDialog({
       <div className="dialog-head">
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Lock size={16} aria-hidden="true" style={{ color: "var(--accent-emerald)" }} />
-          <h2 id={titleId}>Session Auth &amp; Secret Vault</h2>
+          <h2 id={titleId}>Page login</h2>
         </div>
         <button
           type="button"

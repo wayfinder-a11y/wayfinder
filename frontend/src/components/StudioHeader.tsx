@@ -201,7 +201,7 @@ export function StudioHeader({
         }}
       >
         <div className="dialog-head">
-          <h2 id={menuTitleId}>Wayfinder Menu</h2>
+          <h2 id={menuTitleId}>Menu</h2>
           <button
             type="button"
             className="icon-btn"
@@ -225,6 +225,16 @@ export function StudioHeader({
               </a>
             ))}
           </nav>
+          {isStudio && onVoiceChange && (
+            <label className="form-field">
+              Voice of the simulated user
+              <select className="studio-input" value={voice} onChange={(e) => onVoiceChange(e.target.value as VoiceMode)}>
+                <option value="device">Device voice</option>
+                <option value="gemini">Gemini voice</option>
+                <option value="off">Voice off (for a screen reader)</option>
+              </select>
+            </label>
+          )}
           <button
             type="button"
             className="btn-secondary mobile-sheet-action"

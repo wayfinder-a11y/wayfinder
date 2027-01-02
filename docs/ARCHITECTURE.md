@@ -39,7 +39,7 @@ One page about the modules, the API, and the data. See also [all features](FEATU
 
 - **Public / Studio:** `GET /api/health`, `GET /api/presets`, `GET /api/firebase-config`, `GET /demo/{slug}`, `GET /downloads/wayfinder-extension.zip`
 - **Extension Assist AI:** `POST /api/heal/tab`, `POST /api/assist/describe`, `POST /api/assist/simplify`
-- **Source Diff & PR:** `POST /api/pr/diff`, `POST /api/pr/create` (supports demo, paste, direct GitHub PAT, or `vcs_connection_id`)
+- **Source change and pull request:** `POST /api/pr/diff`, `POST /api/pr/create` (supports demo, paste, direct GitHub PAT, or `vcs_connection_id`)
 - **Private Cabinet (Firebase Bearer required):**
   - `GET /api/cabinet/me`
   - `GET/POST /api/cabinet/sites`, `PATCH/DELETE /api/cabinet/sites/{site_id}`, `PUT/DELETE /api/cabinet/sites/{site_id}/auth`, `GET /api/cabinet/sites/{site_id}/runs`

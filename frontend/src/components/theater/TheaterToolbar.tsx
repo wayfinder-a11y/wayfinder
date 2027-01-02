@@ -184,7 +184,7 @@ export function TheaterToolbar({
             onClick={onToggleWipe}
           >
             <Columns2 size={13} aria-hidden="true" />
-            <span>{wipeOpen ? "Back to Live" : "Compare Before / After"}</span>
+            <span>{wipeOpen ? "Back to the live page" : "Compare pictures"}</span>
           </button>
         )}
 

@@ -67,7 +67,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   studioModeRef.current = studioMode;
 
   const [phase, setPhase] = useState<PhaseId>("idle");
-  const [phaseMessage, setPhaseMessage] = useState("Loading live Empathy Lab preview…");
+  const [phaseMessage, setPhaseMessage] = useState("Opening the page…");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [waitsForBrowser, setWaitsForBrowser] = useState(false);

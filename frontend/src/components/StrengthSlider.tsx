@@ -3,7 +3,7 @@ import { useId } from "react";
 /** How strong the limits of the lens are. */
 export function StrengthSlider({ value, onChange }: { value: number; onChange: (value: number) => void }) {
   const id = useId();
-  const word = value < 0.45 ? "Mild" : value < 0.8 ? "Moderate" : "Severe";
+  const word = value < 0.45 ? "light" : value < 0.8 ? "medium" : "strong";
   const percent = Math.round(value * 100);
   return (
     <div className="severity-control">

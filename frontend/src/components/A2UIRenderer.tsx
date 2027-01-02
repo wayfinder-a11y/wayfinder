@@ -130,7 +130,7 @@ export function A2UIRenderer({
             tabIndex={mobileTab === "feed" ? 0 : -1}
             onClick={() => setMobileTab("feed")}
           >
-            Live Feed
+            Steps
           </button>
           <button
             type="button"
@@ -139,7 +139,7 @@ export function A2UIRenderer({
             tabIndex={mobileTab === "barriers" ? 0 : -1}
             onClick={() => setMobileTab("barriers")}
           >
-            Barriers ({barrierCount})
+            Findings ({barrierCount})
           </button>
           <button
             type="button"
@@ -148,7 +148,7 @@ export function A2UIRenderer({
             tabIndex={mobileTab === "heal" ? 0 : -1}
             onClick={() => setMobileTab("heal")}
           >
-            Heal &amp; PR
+            Repair
           </button>
         </div>
       )}
@@ -185,7 +185,7 @@ export function A2UIRenderer({
               </div>}
 
               <div className="challenge-box">
-                <span className="challenge-label">TRY THIS RIGHT NOW</span>
+                <span className="challenge-label">TRY THIS</span>
                 <p>{selectedPersona.try_it_prompt}</p>
               </div>
 
@@ -218,8 +218,8 @@ export function A2UIRenderer({
             </article>
           ) : (
             <div className="a2ui-card">
-              <h3 className="card-title">Ready to stream A2UI diagnostics</h3>
-              <p className="card-body">Select a disability lens above to experience the site firsthand.</p>
+              <h3 className="card-title">Select a lens to start</h3>
+              <p className="card-body">Then use the page yourself, or let Gemini try.</p>
             </div>
           )
         ) : (
@@ -245,7 +245,11 @@ export function A2UIRenderer({
             }
 
             if (item.component === "FindingGroupCard") {
-              return <FindingGroupCard key={item.id} card={item} scanShown={scanShown} onShow={(kind) => onAction("show_scan_findings", { kind })} />;
+              return <FindingGroupCard key={item.id} card={item} scanShown={scanShown} onShow={(kind) => {
+                onAction("show_scan_findings", { kind });
+                // On a phone the page is above the cards
+                if (kind && window.innerWidth < 768) document.querySelector(".stage-holder")?.scrollIntoView({ block: "start" });
+              }} />;
             }
 
             if (item.component === "VerificationProofCard") {
@@ -336,19 +340,19 @@ export function A2UIRenderer({
                       {onExportHtml && (
                         <button type="button" className="btn-secondary" onClick={onExportHtml}>
                           <Download size={13} aria-hidden="true" />
-                          <span>Export HTML Report</span>
+                          <span>Save the report (HTML)</span>
                         </button>
                       )}
                       {onExportJson && (
                         <button type="button" className="btn-secondary" onClick={onExportJson}>
                           <Download size={13} aria-hidden="true" />
-                          <span>Export JSON</span>
+                          <span>Save the data (JSON)</span>
                         </button>
                       )}
                       {onCopyMarkdown && (
                         <button type="button" className="btn-secondary" onClick={handleCopyMd}>
                           {mdCopied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-                          <span>{mdCopied ? "Markdown Copied!" : "Copy Markdown"}</span>
+                          <span>{mdCopied ? "Copied" : "Copy as Markdown"}</span>
                         </button>
                       )}
                     </div>
@@ -363,10 +367,10 @@ export function A2UIRenderer({
                   <div className="card-top-row">
                     <span className="status-chip success">
                       <Code2 size={13} aria-hidden="true" />
-                      GEMINI PATCH
+                      REPAIR BY GEMINI
                     </span>
                     <span className={`status-chip ${p.selfCheckPassed ? "success" : "amber"}`}>
-                      {p.selfCheckPassed ? "✓ 0 JS Errors" : "Check Warning"}
+                      {p.selfCheckPassed ? "✓ No script errors" : "Check this repair"}
                     </span>
                   </div>
                   <h3 className="card-title">{p.summary}</h3>
@@ -385,12 +389,12 @@ export function A2UIRenderer({
                       onClick={() => onAction("toggle_patch", { enabled: !p.patchEnabled })}
                     >
                       <Power size={14} aria-hidden="true" />
-                      <span>{p.patchEnabled ? "Live Patch: ON" : "Live Patch: OFF"}</span>
+                      <span>{p.patchEnabled ? "Repair: on" : "Repair: off"}</span>
                     </button>
 
                     <button type="button" className="btn-secondary" onClick={onOpenPRDialog}>
                       <GitPullRequest size={14} aria-hidden="true" />
-                      <span>Source Diff &amp; GitHub PR</span>
+                      <span>See the source change</span>
                     </button>
                   </div>
                 </article>
@@ -423,7 +427,7 @@ export function A2UIRenderer({
                       }
                     >
                       <Crosshair size={13} aria-hidden="true" />
-                      <span>Highlight on Stage</span>
+                      <span>Show on the page</span>
                     </button>
                     <span className="status-chip success">{p.fixLabel}</span>
                   </div>
@@ -437,18 +441,17 @@ export function A2UIRenderer({
                   <div className="card-top-row">
                     <span className="status-chip cobalt">
                       <GitPullRequest size={13} aria-hidden="true" />
-                      NEXT STEP · CODE PR
+                      NEXT STEP
                     </span>
                   </div>
                   <h3 className="card-title">{p.prTitle}</h3>
                   <p className="card-body">
-                    Turn this verified live DOM fix into a clean unified <code>git diff</code> or open a Pull Request
-                    directly on GitHub.
+                    Gemini 4 Neon writes the same repair into your source file. Take it as a diff or as a pull request.
                   </p>
                   <div className="card-actions">
                     <button type="button" className="btn-emerald" onClick={onOpenPRDialog}>
                       <GitPullRequest size={14} aria-hidden="true" />
-                      <span>Generate Source PR</span>
+                      <span>See the source change</span>
                     </button>
                     {p.prUrl && (
                       <a
@@ -526,7 +529,7 @@ export function A2UIRenderer({
                           onClick={() => onSelectStep(isScrubbed ? null : p.stepId)}
                         >
                           <Eye size={13} aria-hidden="true" />
-                          <span>{isScrubbed ? "Viewing Step" : "Inspect Frame"}</span>
+                          <span>{isScrubbed ? "You see this step" : "Show this step"}</span>
                         </button>
                       )}
                       {canSpeak && (
@@ -536,7 +539,7 @@ export function A2UIRenderer({
                           onClick={() => onReplayAudio(p.stepId)}
                         >
                           <Volume2 size={13} aria-hidden="true" />
-                          <span>Replay Voice</span>
+                          <span>Say it again</span>
                         </button>
                       )}
                     </div>

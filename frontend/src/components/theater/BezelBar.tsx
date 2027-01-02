@@ -38,11 +38,11 @@ export function BezelBar({
   const severityPct = Math.round(severity * 100);
 
   return (
-    <div className="bezel-bar">
+    <div className={`bezel-bar ${mobileSize ? "phone" : ""}`} title={mobileSize ? `Size of the page: ${mobileSize}` : undefined}>
       <div className="bezel-left">
         {!finished && !recorded && <span className="live-rec-dot" aria-hidden="true" />}
         <span className="mono bezel-status">
-          {scrubLabel !== null ? "TIMELINE FRAME" : mobileSize ? `MOBILE ${mobileSize}` : studioMode === "feel" ? "LIVE PAGE" : recorded ? "RECORDED AUDIT" : finished ? "RESULT" : "LIVE AUDIT"}
+          {scrubLabel !== null ? "TIMELINE FRAME" : mobileSize ? "PHONE PAGE" : studioMode === "feel" ? "LIVE PAGE" : recorded ? "RECORDED AUDIT" : finished ? "RESULT" : "LIVE AUDIT"}
         </span>
         <span className="bezel-sep" aria-hidden="true">·</span>
         <span className="bezel-lens">
@@ -52,7 +52,7 @@ export function BezelBar({
 
       {scrubLabel !== null && onExitScrub ? (
         <button type="button" className="scrub-back-btn" onClick={onExitScrub}>
-          Back to Live
+          Back to the live page
         </button>
       ) : announcement && (persona === "screen_reader" || persona === "switch_access" || persona === "voice_control") ? (
         <div className="bezel-sr" aria-hidden="true" title={announcement}>
