@@ -11,6 +11,7 @@ import uuid
 from typing import Any
 
 from app.a2ui import FINDING_NAMES, WHOLE_PAGE, compile_inspector_surface, compile_quick_scan_surface, confirmed_fixes
+from app.auth_firebase import FirebaseUser, LoginRequired, check_login, has_access, verify_firebase_token
 from app.auth_secrets import SecretVault, origin_string
 from app.config import settings
 from app.drivers.target_url import validate_and_resolve_url
@@ -69,6 +70,11 @@ REPAIRED_SHOW_S = 2.0  # the repaired page, without marks
 PREVIEW_LIMIT_S = 45.0
 
 
+def _is_demo(target_url: str) -> bool:
+    """Strict: "https://example.com/demo/checkout" is not our page."""
+    return target_url.strip().startswith("/demo/")
+
+
 class WayfinderSessionController:
     """Orchestrates live Experience → Live Surgery Heal → Verify runs over a bi-directional WebSocket."""
 
@@ -82,7 +88,7 @@ class WayfinderSessionController:
         semaphore: asyncio.Semaphore,
         cabinet_store: Any = None,
         vault_crypto: Any = None,
-        charge_run: Callable[[], Awaitable[None]] | None = None,
+        charge_run: Callable[[FirebaseUser | None], Awaitable[None]] | None = None,
         visit: Visit | None = None,
     ) -> None:
         self.session_id = session_id
@@ -94,6 +100,7 @@ class WayfinderSessionController:
         self._vault_crypto = vault_crypto
         self._charge_run = charge_run
         self._visit = visit
+        self._user: FirebaseUser | None = None
         self._user_uid: str | None = None
         self._active_site_id: str | None = None
 
@@ -166,7 +173,9 @@ class WayfinderSessionController:
         if self._visit:
             self._visit.return_browser()
 
-    def _count_page(self) -> None:
+    def _count_page(self, target_url: str) -> None:
+        if not _is_demo(target_url):
+            check_login(self._user)
         if self._visit:
             self._visit.open_page()
 
@@ -298,16 +307,15 @@ class WayfinderSessionController:
 
     async def authenticate(self, id_token: str) -> None:
         """Bind a verified Firebase UID to this WebSocket session for Cabinet access."""
-        from app.auth_firebase import verify_firebase_token
-
         try:
             user = verify_firebase_token(id_token)
-            self._user_uid = user.uid
+            self._user, self._user_uid = user, user.uid
             await self._sink.send_json(
                 {
                     "type": "ws_authenticated",
                     "uid": user.uid,
                     "is_anonymous": user.is_anonymous,
+                    "provider": user.provider,
                 }
             )
         except Exception:
@@ -422,7 +430,7 @@ class WayfinderSessionController:
         self._focus_trail = []
         self._take_control = True
         try:
-            self._count_page()
+            self._count_page(payload.target_url)
             await asyncio.to_thread(validate_and_resolve_url, payload.target_url)
             browser = await self._ensure_browser(device=payload.device, target_url=payload.target_url)
             async with asyncio.timeout(PREVIEW_LIMIT_S):
@@ -436,6 +444,9 @@ class WayfinderSessionController:
                     vh,
                 )
                 probe = self._safe_redact_probe(await browser.probe_dom())
+        except LoginRequired as exc:
+            await self._sink.send_json({"type": "error", "code": "login_required", "message": str(exc)})
+            return
         except Exception as exc:
             logger.warning("Preview failed: %s: %s", type(exc).__name__, self._safe_redact(str(exc)))
             await self._sink.send_json({"type": "error", "code": "preview_failed", "message": describe_load_error(exc)})
@@ -509,7 +520,7 @@ class WayfinderSessionController:
             browser = await self._ensure_browser(device=payload.device, target_url=payload.target_url)
             current_url = getattr(browser, "_current_url", "")
             if current_url != resolved_url:
-                self._count_page()
+                self._count_page(payload.target_url)
                 await browser.navigate(payload.target_url)
             probe = self._safe_redact_probe(await browser.probe_dom())
             if probe.is_bot_challenge:
@@ -589,6 +600,8 @@ class WayfinderSessionController:
                 }
             )
             self._touch_activity()
+        except LoginRequired as exc:
+            await self._sink.send_json({"type": "error", "code": "login_required", "message": str(exc)})
         except ValueError as exc:
             await self._sink.send_json({"type": "error", "code": "scan_failed", "message": str(exc)})
         except Exception as exc:
@@ -705,7 +718,14 @@ class WayfinderSessionController:
         """A visitor must always get a result or a message, also when a part of the run never returns."""
         if self._charge_run and self._engine.is_configured:
             try:
-                await self._charge_run()
+                if not has_access(self._user):
+                    if not _is_demo(payload.target_url) or not self._visit:
+                        raise LoginRequired
+                    self._visit.guest_audit()
+                await self._charge_run(self._user)
+            except LoginRequired as exc:
+                await self._sink.send_json({"type": "error", "code": "login_required", "message": str(exc)})
+                return
             except PaidLimitReached as limit:
                 await self._sink.send_json({"type": "error", "code": limit.code, "message": limit.message})
                 return
@@ -745,7 +765,7 @@ class WayfinderSessionController:
                 }
             )
 
-            self._count_page()
+            self._count_page(payload.target_url)
             browser = await self._ensure_browser(device=payload.device, target_url=payload.target_url)
             await self._set_phase(PhaseId.EXPERIENCE, "Opening the page in a clean browser…")
             await self._emit_progress(stage="experience", substep="Loading target page…", percent=5, started_at=t_start)
@@ -1683,5 +1703,5 @@ class WayfinderSessionController:
         await self._release_browser()
         self._auth_config = None
         self._vault = None
-        self._user_uid = None
+        self._user = self._user_uid = None
         self._active_site_id = None

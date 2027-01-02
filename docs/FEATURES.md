@@ -21,7 +21,7 @@ The [README](../README.md) explains the main story. This page lists the rest.
 
 ## Cabinet (`/cabinet`), optional
 
-All other pages work without an account. With an account, or as a guest, you can:
+On wayfinder.cloud.run, your own pages, source changes, and more than one live audit each day need a Google login. Each account has an AI budget for each day. The demo pages, their lenses, Quick Scan on them, and the recorded audit need no login. On your own server, no login is necessary. With an account, or as a guest, you can:
 
 - save pages with their login data, encrypted with Cloud KMS (AES-256-GCM),
 - see the results of earlier audits,

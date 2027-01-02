@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import http.server
 import socketserver
 import sys
@@ -8,6 +9,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import async_playwright
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -15,6 +17,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 import app.drivers.playwright_cdp as pcdp
+from app.drivers.egress_proxy import BLOCKED_HEADER
 from app.drivers.page_scripts import DOM_PROBE_SCRIPT
 from app.drivers.playwright_cdp import PlaywrightCDPSession
 
@@ -185,7 +188,9 @@ async def test_public_address_that_leads_to_an_internal_server_is_refused(local_
 
         # Chromium itself finds no server for an internal address, so frames and images cannot reach it either
         for address in ("http://10.0.0.1/", "http://169.254.169.254/", "http://127.0.0.2/", "http://metadata.google.internal/"):
-            with pytest.raises(Exception, match="ERR_NAME_NOT_RESOLVED|ERR_BLOCKED_BY_ADMINISTRATOR"):
-                await session._page.goto(address, timeout=3000)
+            answer = None
+            with contextlib.suppress(PlaywrightError):  # a browser policy of the host can refuse it before our proxy
+                answer = await session._page.goto(address, timeout=3000)
+            assert answer is None or answer.headers.get(BLOCKED_HEADER) == "internal", address
     finally:
         await driver.stop()

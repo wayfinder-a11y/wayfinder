@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from app.auth_firebase import FirebaseUser, get_current_user, get_optional_user
+from app.auth_firebase import FirebaseUser, LoginRequired, check_login, get_current_user, get_optional_user
 from app.auth_secrets import SecretVault
 from app.cabinet_store import CabinetStore, FirestoreCabinetStore
 from app.config import DEMOS_DIR, STATIC_DIR, settings
@@ -84,18 +84,29 @@ usage_guard = service_guard()
 visitor_limits = VisitorLimits()
 
 
+async def signed_in(user: FirebaseUser | None = Depends(get_optional_user)) -> None:
+    try:
+        check_login(user)
+    except LoginRequired as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
 def paid(work: PaidWork) -> Any:
     """A route that costs money counts it first. Without a key the route does no paid work."""
 
-    async def check(request: Request) -> None:
+    async def check(request: Request, user: FirebaseUser | None = Depends(get_optional_user)) -> None:
         if not agent_engine.is_configured:
             return
         try:
-            await usage_guard.charge(work, usage_guard.visitor_key(request.headers))
+            await usage_guard.charge(work, usage_guard.visitor_key(request.headers), account_of(user))
         except PaidLimitReached as limit:
             raise HTTPException(status_code=429, detail=limit.message) from limit
 
     return Depends(check)
+
+
+def account_of(user: FirebaseUser | None) -> str:
+    return user.uid if user is not None and user.provider == "google.com" else ""
 
 
 async def count_pull_request(request: Request) -> None:
@@ -705,7 +716,7 @@ async def delete_vcs_connection(conn_id: str, user: FirebaseUser = Depends(get_c
     return {"deleted": True}
 
 
-@app.post("/api/pr/diff", response_model=SourceDiffResponse, dependencies=[paid("source_change")])
+@app.post("/api/pr/diff", response_model=SourceDiffResponse, dependencies=[Depends(signed_in), paid("source_change")])
 async def generate_pr_diff(
     req: SourceDiffRequest,
     user: FirebaseUser | None = Depends(get_optional_user),
@@ -727,7 +738,7 @@ async def generate_pr_diff(
         raise service_error("The source change", exc) from exc
 
 
-@app.post("/api/pr/create", response_model=CreatePRResponse, dependencies=[Depends(count_pull_request)])
+@app.post("/api/pr/create", response_model=CreatePRResponse, dependencies=[Depends(signed_in), Depends(count_pull_request)])
 async def create_pr(
     req: CreatePRRequest,
     user: FirebaseUser | None = Depends(get_optional_user),
@@ -811,7 +822,7 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
         semaphore=session_semaphore,
         cabinet_store=cabinet_store,
         vault_crypto=vault_crypto,
-        charge_run=lambda: usage_guard.charge("run", visitor),
+        charge_run=lambda user: usage_guard.charge("run", visitor, account_of(user)),
         visit=Visit(visitor_limits, visitor),
     )
 
@@ -828,6 +839,7 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
                 "session_id": session_id,
                 "gemini_configured": agent_engine.is_configured,
                 "chromium_ready": browser_driver.is_ready,
+                "login_required": settings.needs_login,
             }
         )
         while True:

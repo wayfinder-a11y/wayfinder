@@ -6,11 +6,14 @@ import time
 from collections import Counter, OrderedDict, deque
 from typing import Any, Literal
 
+from app.auth_firebase import GUEST_LIMIT_TEXT, LoginRequired
+from app.config import settings
 from app.drivers.target_url import PageLoadError
 from app.usage_guard import MAX_VISITORS, VISITOR_WINDOW_S
 
-FreeWork = Literal["page", "pull_request"]
+FreeWork = Literal["page", "pull_request", "guest_audit"]
 PER_HOUR: dict[FreeWork, int] = {"page": 120, "pull_request": 10}
+DAY_S = 86_400.0
 LIVE_BROWSERS = 2
 SOCKETS = 4
 MAX_BODY_BYTES = 8 * 1024 * 1024  # the extension sends one screenshot
@@ -31,15 +34,19 @@ class VisitorLimits:
         if not visitor:
             return
         now = time.monotonic()
+        guest = work == "guest_audit"
+        limit, window = (settings.guest_audits_per_day, DAY_S) if guest else (PER_HOUR[work], VISITOR_WINDOW_S)
         used = self._done.setdefault((work, visitor), deque())
         self._done.move_to_end((work, visitor))
         while len(self._done) > MAX_VISITORS:
             self._done.popitem(last=False)
-        while used and now - used[0] >= VISITOR_WINDOW_S:
+        while used and now - used[0] >= window:
             used.popleft()
-        if len(used) >= PER_HOUR[work]:
+        if len(used) >= limit:
+            if guest:
+                raise LoginRequired(GUEST_LIMIT_TEXT)
             what = "pages" if work == "page" else "pull requests"
-            raise TooMuchWork(f"You reached the limit of {PER_HOUR[work]} {what} in one hour. Try again later.")
+            raise TooMuchWork(f"You reached the limit of {limit} {what} in one hour. Try again later.")
         used.append(now)
 
     def enter(self, place: Literal["browser", "socket"], visitor: str) -> bool:
@@ -64,6 +71,9 @@ class Visit:
 
     def open_page(self) -> None:
         self._limits.count("page", self._visitor)
+
+    def guest_audit(self) -> None:
+        self._limits.count("guest_audit", self._visitor)
 
     def take_browser(self) -> None:
         if self._has_browser:

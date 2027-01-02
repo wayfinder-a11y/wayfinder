@@ -4,7 +4,7 @@
 
 Wayfinder shows where a web page stops people with disabilities, repairs it live with Gemini, and tries the same task again to see if it works.
 
-[Try it](https://wayfinder.cloud.run/studio?persona=voice_control&preset=saas-billing) (no account, no key) · [How it works](https://wayfinder.cloud.run/how-it-works) · [Architecture](docs/ARCHITECTURE.md)
+[Try it](https://wayfinder.cloud.run/studio?persona=voice_control&preset=saas-billing) (the demo pages need no account) · [How it works](https://wayfinder.cloud.run/how-it-works) · [Architecture](docs/ARCHITECTURE.md)
 
 | Before | After the repair by Gemini |
 |---|---|
@@ -15,10 +15,10 @@ Wayfinder shows where a web page stops people with disabilities, repairs it live
 1. Open the [Voice Control lens on a demo page](https://wayfinder.cloud.run/studio?persona=voice_control&preset=saas-billing). You can use the page only with voice commands. Without a microphone, type them.
 2. Give the command `Click Accept`. The cookie notice closes.
 3. Give the command `Click Workspace`. Nothing happens, because in the code this menu is only a box.
-4. Press **Run the audit**. Gemini gets the same limits and a task. It gets stuck, repairs the page, and tries again. This takes about 70 seconds. If the free AI budget of the day is used up, the home page plays a recorded audit.
+4. Press **Run the audit**. One audit each day needs no login. For more audits, sign in with Google. Gemini gets the same limits and a task. It gets stuck, repairs the page, and tries again. This takes about 70 seconds. If the free AI budget of the day is used up, the home page plays a recorded audit.
 5. Press **Repaired page** and give the command `Click Workspace` again. The menu opens. Press **Broken page** and give the command again: nothing happens.
 
-Then try a public page that you know.
+Then sign in and try a public page that you know.
 
 ## What happens in one run
 

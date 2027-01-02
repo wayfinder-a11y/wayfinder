@@ -34,7 +34,7 @@ const INITIAL_MODELS: ModelActivityState = {
 const BROWSER_VOICE = "browser-voice:";
 
 /** The server refused an audit because of its budget for AI work. */
-export const LIMIT_CODES = ["daily_limit", "visitor_limit"];
+export const LIMIT_CODES = ["daily_limit", "visitor_limit", "login_required"];
 
 export type VoiceMode = "off" | "device" | "gemini";
 
@@ -62,6 +62,9 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
 
   const [connected, setConnected] = useState(false);
   const [geminiConfigured, setGeminiConfigured] = useState(true);
+  const [loginRequired, setLoginRequired] = useState(false);
+  // The account that the server knows on this connection
+  const [serverUid, setServerUid] = useState<string | null>(null);
   const [studioMode, setStudioMode] = useState<StudioMode>("feel");
   const studioModeRef = useRef<StudioMode>("feel");
   studioModeRef.current = studioMode;
@@ -276,6 +279,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       ws.onclose = () => {
         if (disposed) return;
         setConnected(false);
+        setServerUid(null);
         setIsScanning(false);
         const delay = Math.min(8000, 600 * Math.pow(1.8, reconnectAttemptRef.current));
         reconnectAttemptRef.current += 1;
@@ -297,6 +301,11 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
         switch (msg.type) {
           case "connected":
             setGeminiConfigured(Boolean(msg.gemini_configured));
+            setLoginRequired(Boolean(msg.login_required));
+            break;
+          case "ws_authenticated":
+            setServerUid(String(msg.uid));
+            if (msg.provider === "google.com") setErrorCode((code) => (code === "login_required" ? "signed_in" : code));
             break;
           case "auth_updated":
             setAuthConfigured(Boolean(msg.configured));
@@ -725,6 +734,8 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   return {
     connected,
     geminiConfigured,
+    loginRequired,
+    serverUid,
     studioMode,
     phase,
     phaseMessage,

@@ -57,7 +57,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
   const friendlyError = (err: unknown): string => {
     const raw = err instanceof Error ? err.message : String(err);
     if (raw.includes("operation-not-allowed") || raw.includes("configuration-not-found")) {
-      return "This sign-in provider isn't enabled yet in Firebase Console. Try Email/Password or Instant Guest Cabinet!";
+      return "This sign-in provider isn't enabled yet in Firebase Console. Use another way to sign in.";
     }
     if (raw.includes("invalid-credential") || raw.includes("wrong-password") || raw.includes("user-not-found")) {
       return "Email or password did not match. Double-check or switch to Create Account.";
@@ -67,6 +67,12 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
     }
     if (raw.includes("weak-password")) {
       return "Please use a password with at least 6 characters.";
+    }
+    if (raw.includes("popup-blocked")) {
+      return "The browser blocked the Google window. Allow pop-ups for this site, and try again.";
+    }
+    if (raw.includes("popup-closed-by-user") || raw.includes("cancelled-popup-request")) {
+      return "The Google window closed before the sign-in was complete. Try again.";
     }
     return raw.replace("Firebase: ", "");
   };
@@ -109,7 +115,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
       <div className="dialog-head">
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Lock size={16} aria-hidden="true" style={{ color: "var(--accent-cobalt)" }} />
-          <h2 id={titleId}>{mode === "signin" ? "Sign In to Private Cabinet" : "Create Private Cabinet"}</h2>
+          <h2 id={titleId}>{mode === "signin" ? "Sign in" : "Create an account"}</h2>
         </div>
         <button
           type="button"
@@ -123,8 +129,8 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
 
       <div className="dialog-body">
         <p className="card-body">
-          All public tools work with zero login. Sign in only to save websites, store{" "}
-          <strong>Cloud KMS–encrypted auth details</strong>, and connect GitHub, GitLab, or Bitbucket repos.
+          With a <strong>Google account</strong>, you can use live audits with Gemini, and open your own pages. With any account,
+          you can save sites in the Cabinet.
         </p>
 
         {!authEnabled && (
@@ -141,25 +147,26 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
 
         <button
           type="button"
-          className="btn-emerald"
-          style={{ width: "100%", justifyContent: "center", minHeight: 42 }}
+          className="primary-cta"
+          style={{ marginLeft: 0, width: "100%", justifyContent: "center", minHeight: 40 }}
           disabled={!authEnabled}
           aria-disabled={busy || undefined}
-          onClick={() => void runAction(signInAsGuest)}
+          onClick={() => void runAction(signInWithGoogle)}
         >
-          {busy ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}
-          <span>Try Instant Guest Cabinet (1 Click)</span>
+          {busy && <Loader2 size={15} className="spin" aria-hidden="true" />}
+          <span>Continue with Google</span>
         </button>
 
         <button
           type="button"
           className="btn-secondary"
-          style={{ width: "100%", justifyContent: "center", minHeight: 40 }}
+          style={{ width: "100%", justifyContent: "center", minHeight: 42 }}
           disabled={!authEnabled}
           aria-disabled={busy || undefined}
-          onClick={() => void runAction(signInWithGoogle)}
+          onClick={() => void runAction(signInAsGuest)}
         >
-          <span>Continue with Google</span>
+          <Sparkles size={15} aria-hidden="true" />
+          <span>Use the Cabinet as a guest</span>
         </button>
 
         <div className="auth-divider"><span>or with email</span></div>

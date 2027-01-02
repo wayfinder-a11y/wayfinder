@@ -84,7 +84,7 @@ async def test_a_refused_run_opens_no_browser_and_says_why():
     class Engine:
         is_configured = True
 
-    async def refuse():
+    async def refuse(_user):
         raise PaidLimitReached("daily_limit", "used up")
 
     ctrl = WayfinderSessionController(

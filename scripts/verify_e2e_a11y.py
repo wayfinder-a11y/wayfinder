@@ -108,7 +108,7 @@ async def check_cabinet(page: Page, axe_source: str) -> list[dict]:
     await page.route("**identitytoolkit**", on_identity)
     await page.route("**/api/cabinet/**", on_cabinet)
     await page.goto(f"{BASE}/cabinet", wait_until="networkidle")
-    await page.get_by_role("button", name="Try Instant Guest Cabinet").click()
+    await page.get_by_role("button", name="Use the Cabinet as a guest").click()
     await page.get_by_role("button", name="Edit Staging shop").wait_for(timeout=8000)
     await page.add_script_tag(content=axe_source)
     violations = await run_axe(page)

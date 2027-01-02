@@ -23,6 +23,27 @@ class FirebaseUser(BaseModel):
     provider: str = "unknown"
 
 
+LOGIN_TEXT = "Sign in with Google to do this. The demo pages, the lenses, and the recorded audit need no login."
+GUEST_LIMIT_TEXT = "You used the live audit without a login for today. Sign in with Google for more audits, or watch the recorded audit."
+
+
+class LoginRequired(ValueError):
+    """The message is plain and can go to the visitor."""
+
+    def __init__(self, text: str = LOGIN_TEXT) -> None:
+        super().__init__(text)
+
+
+def has_access(user: FirebaseUser | None) -> bool:
+    """A guest account or an email account costs nothing to make, so only a Google account opens the paid work."""
+    return not settings.needs_login or (user is not None and user.provider == "google.com")
+
+
+def check_login(user: FirebaseUser | None) -> None:
+    if not has_access(user):
+        raise LoginRequired
+
+
 def _ensure_firebase_app() -> Any:
     global _firebase_app, _firebase_init_error
     if _firebase_app is not None:

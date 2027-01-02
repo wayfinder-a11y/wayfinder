@@ -58,8 +58,18 @@ class Settings(BaseSettings):
     # Estimates in US cents. 0 = no limit
     daily_ai_budget_cents: int = 900  # for the service, for each day (UTC)
     visitor_ai_budget_cents: int = 180  # for each visitor, for each hour (about 12 audits)
+    # The public service needs a Google login for live audits and for pages of visitors. None: only on Cloud Run
+    google_login_required: bool | None = None
+    guest_audits_per_day: int = 1  # without a login, on a demo page, for each visitor
+    account_ai_budget_cents: int = 150  # for each account, for each day (about 10 audits)
+    open_ai_budget_cents: int = 300  # for each day: all work without a login (guest audits, the extension), a part of the budget above
+    open_visitor_ai_budget_cents: int = 40  # for each visitor without a login, for each hour
     tts_timeout_seconds: float = 8.0
     idle_session_timeout_seconds: float = 120.0
+
+    @property
+    def needs_login(self) -> bool:
+        return bool(os.environ.get("K_SERVICE")) if self.google_login_required is None else self.google_login_required
 
     @property
     def local_demo_base(self) -> str:

@@ -36,6 +36,12 @@ VISITOR_LIMIT_TEXT = (
 )
 
 
+ACCOUNT_LIMIT_TEXT = (
+    "You used the AI work of your account for today. It starts again at 00:00 UTC. "
+    "Quick Scan and the lenses still work, because they need no AI."
+)
+
+
 class PaidLimitReached(Exception):
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -49,7 +55,7 @@ class SpendStore(Protocol):
 
 
 class FirestoreSpendStore:
-    """One document for each day, shared by all instances. It holds a number only, and no data about visitors."""
+    """One number for each day, shared by all instances. An account has its own number for each day, under a hash and not a name."""
 
     def __init__(self) -> None:
         self._client: Any = None
@@ -72,12 +78,17 @@ class FirestoreSpendStore:
 
 
 class UsageGuard:
-    def __init__(self, *, daily_cents: int, visitor_cents: int, store: SpendStore | None = None) -> None:
+    def __init__(
+        self, *, daily_cents: int, visitor_cents: int, store: SpendStore | None = None, account_cents: int = 0, open_cents: int = 0
+    ) -> None:
         self._daily_cents = daily_cents
         self._visitor_cents = visitor_cents
+        self._account_cents = account_cents
+        self._open_cents = open_cents  # work without a login
         self._store = store
         self._day = ""
         self._day_cents = 0  # of this instance: the fallback when the shared number is not available
+        self._part_cents: dict[str, int] = {}  # the same for each account, and for the work without a login
         self._visitors: dict[str, deque[tuple[float, int]]] = {}
         self._lock = asyncio.Lock()
         self._salt = secrets.token_bytes(16)
@@ -94,13 +105,14 @@ class UsageGuard:
             pass
         return hashlib.sha256(self._salt + address.encode()).hexdigest()[:24] if address else ""
 
-    async def _spent_today(self, day: str) -> int:
+    async def _spent_today(self, day: str, part: str = "") -> int:
+        here = self._part_cents.get(part, 0) if part else self._day_cents
         if self._store is not None:
             try:
-                return max(self._day_cents, await asyncio.wait_for(self._store.spent(day), STORE_LIMIT_S))
+                return max(here, await asyncio.wait_for(self._store.spent(_document(day, part)), STORE_LIMIT_S))
             except Exception as exc:
                 logger.warning("The shared AI budget is not available: %s", type(exc).__name__)
-        return self._day_cents
+        return here
 
     def _visitor_spent(self, visitor: str, now: float) -> int:
         used = self._visitors.get(visitor)
@@ -108,34 +120,47 @@ class UsageGuard:
             used.popleft()
         return sum(cents for _, cents in used or ())
 
-    async def charge(self, work: PaidWork, visitor: str = "") -> None:
+    async def charge(self, work: PaidWork, visitor: str = "", account: str = "") -> None:
         """Count the work, or raise PaidLimitReached before it costs money."""
         cents = COST_CENTS[work]
+        part = hashlib.sha256(account.encode()).hexdigest()[:32] if account else "open"
+        part_limit = self._account_cents if account else self._open_cents
         async with self._lock:
             now, day = time.monotonic(), datetime.now(UTC).date().isoformat()
             if day != self._day:
-                self._day, self._day_cents = day, 0
-            if visitor and self._visitor_cents and self._visitor_spent(visitor, now) + cents > self._visitor_cents:
+                self._day, self._day_cents, self._part_cents = day, 0, {}
+            if visitor and not account and self._visitor_cents and self._visitor_spent(visitor, now) + cents > self._visitor_cents:
                 raise PaidLimitReached("visitor_limit", VISITOR_LIMIT_TEXT)
+            if part_limit and await self._spent_today(day, part) + cents > part_limit:
+                raise PaidLimitReached("visitor_limit", ACCOUNT_LIMIT_TEXT if account else DAILY_LIMIT_TEXT)
             if self._daily_cents and await self._spent_today(day) + cents > self._daily_cents:
                 logger.warning("The AI budget of the day is used up")
                 raise PaidLimitReached("daily_limit", DAILY_LIMIT_TEXT)
             self._day_cents += cents
-            if visitor:
+            self._part_cents[part] = self._part_cents.get(part, 0) + cents
+            if visitor and not account:
                 if visitor not in self._visitors and len(self._visitors) >= MAX_VISITORS:
                     self._visitors.pop(next(iter(self._visitors)))
                 self._visitors.setdefault(visitor, deque()).append((now, cents))
             if self._store is not None:
                 try:
                     await asyncio.wait_for(self._store.add(day, cents), STORE_LIMIT_S)
+                    if part_limit:
+                        await asyncio.wait_for(self._store.add(_document(day, part), cents), STORE_LIMIT_S)
                 except Exception as exc:
                     logger.warning("The shared AI budget was not updated: %s", type(exc).__name__)
+
+
+def _document(day: str, part: str) -> str:
+    return f"{day}_{part}" if part else day
 
 
 def service_guard() -> UsageGuard:
     on_cloud_run = bool(os.environ.get("K_SERVICE"))
     return UsageGuard(
         daily_cents=settings.daily_ai_budget_cents,
-        visitor_cents=settings.visitor_ai_budget_cents,
+        visitor_cents=settings.open_visitor_ai_budget_cents if settings.needs_login else settings.visitor_ai_budget_cents,
+        account_cents=settings.account_ai_budget_cents,
+        open_cents=settings.open_ai_budget_cents if settings.needs_login else 0,
         store=FirestoreSpendStore() if on_cloud_run else None,
     )

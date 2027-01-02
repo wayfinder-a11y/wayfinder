@@ -101,7 +101,7 @@ export default function App() {
     }
   }, []);
 
-  const { user, getIdToken } = useAuth();
+  const { user, loading: authLoading, getIdToken } = useAuth();
   const isStudio = route === "/studio";
   const session = useWayfinderSession(announce, isStudio);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -211,6 +211,7 @@ export default function App() {
   // Authenticate WS and load saved Cabinet site (with KMS-decrypted auth in server RAM only)
   useEffect(() => {
     if (!isStudio || !session.connected || !user) return;
+    if (session.serverUid === user.uid && !pendingSiteId) return;
     getIdToken().then((tok) => {
       if (!tok) return;
       session.authenticateWS(tok);
@@ -231,9 +232,13 @@ export default function App() {
     setPersona(s.default_persona);
   }, [session.loadedSite]);
 
+  const isGoogleUser = user?.providerData.some((p) => p.providerId === "google.com") ?? false;
+  // The server must know the account before it opens a page of the visitor
+  const waitsForLogin = session.loginRequired && !targetUrl.startsWith("/demo/") && (authLoading || (isGoogleUser && !session.serverUid));
+
   // Auto-load live preview ONLY on Studio route when WebSocket connects (0ms AI wait)
   useEffect(() => {
-    if (isStudio && session.connected && !pendingSiteId && !didAutoPreviewRef.current && !storyWaitsRef.current) {
+    if (isStudio && session.connected && !waitsForLogin && !pendingSiteId && !didAutoPreviewRef.current && !storyWaitsRef.current) {
       didAutoPreviewRef.current = true;
       session.previewUrl(targetUrl, persona, severity, colorMode, device);
     }
@@ -241,7 +246,7 @@ export default function App() {
     if (!isStudio || (!session.connected && session.studioMode === "feel")) {
       didAutoPreviewRef.current = false;
     }
-  }, [colorMode, device, isStudio, pendingSiteId, persona, session, severity, targetUrl]);
+  }, [colorMode, device, isStudio, pendingSiteId, persona, session, severity, targetUrl, waitsForLogin]);
 
   // Keep Feel Mode lens synced to server telemetry immediately without page reload
   useEffect(() => {
@@ -488,11 +493,16 @@ export default function App() {
             </section>
           )}
 
-          {session.errorMessage && (
+          {session.errorMessage && session.errorCode !== "signed_in" && (
             <section aria-label="Session status alert" style={{ margin: "10px 16px 0" }}>
               <div className="alert-banner" role="alert">
                 <AlertTriangle size={16} aria-hidden="true" />
                 <span>{session.errorMessage}</span>
+                {session.errorCode === "login_required" && (
+                  <button type="button" className="primary-cta" onClick={() => setAuthModalOpen(true)}>
+                    Sign in with Google
+                  </button>
+                )}
                 {[...LIMIT_CODES, "run_failed", "missing_api_key"].includes(session.errorCode ?? "") && recordingButton}
               </div>
             </section>

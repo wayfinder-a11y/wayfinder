@@ -284,7 +284,7 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
                   onClick={() => void signInAsGuest().catch((e) => setError(String(e?.message || e)))}
                 >
                   <Sparkles size={15} aria-hidden="true" />
-                  <span>Try Instant Guest Cabinet</span>
+                  <span>Use the Cabinet as a guest</span>
                 </button>
               </div>
               {error && (

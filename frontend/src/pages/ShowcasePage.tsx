@@ -493,7 +493,7 @@ export function ShowcasePage({ onNavigate, onWatchStory }: ShowcasePageProps) {
               <div className="proof-pill-row" aria-label="Key facts">
                 <span className="status-chip amber">Works on public web pages</span>
                 <span className="status-chip success">Each repair is tested again</span>
-                <span className="status-chip cobalt">No account needed</span>
+                <span className="status-chip cobalt">The demo needs no account</span>
               </div>
             </div>
 
@@ -725,7 +725,7 @@ export function ShowcasePage({ onNavigate, onWatchStory }: ShowcasePageProps) {
           <div className="promo-container promo-cta-band-inner">
             <div>
               <h2>Find the first barrier on your page</h2>
-              <p>Use one of the four demo pages, or enter the address of a public page. It is free, and you need no account.</p>
+              <p>The demo pages need no account, and one live audit each day is open to everybody. Sign in with Google to use your own page. It is free.</p>
             </div>
             <div className="promo-cta-row">
               <a href="/studio" className="primary-cta promo-btn-lg" onClick={(e) => go(e, "/studio")}>

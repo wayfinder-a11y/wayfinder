@@ -11,7 +11,7 @@ One page about the modules, the API, and the data. See also [all features](FEATU
 | `backend/app/models.py` | Shared DTOs (`AuthConfig`, `PatchProposal`, `RunSummary`, `SavedSiteDTO`, `VCSConnectionDTO`, etc.) |
 | `backend/app/orchestrator.py` | Closed-loop run controller (Preview, Quick Scan, Phase 1 Before → Phase 2 Patch → Phase 3 Verify + Repair Pass 2) |
 | `backend/app/run_helpers.py` | Parts of a run without browser or model: messages, order of findings, repairs with one measured answer |
-| `backend/app/usage_guard.py` | Budget for the paid Gemini work: one for each day (shared by all instances), and one for each visitor |
+| `backend/app/usage_guard.py` | Budget for the paid Gemini work: one for each day (shared by all instances), one for each account, and one for each visitor without an account |
 | `backend/app/a2ui.py` | Compiles session state into declarative A2UI inspector cards |
 | `backend/app/drivers/playwright_cdp.py` | Headless Chromium singleton, screencast streaming, `390×844` mobile touch mode, Tab/motion/reflow audits |
 | `backend/app/vendor/axe.min.js` | `axe-core`, a separate checker. It counts the elements with an error before and after the repair, in its own script world. The result shows its numbers next to ours |
@@ -20,7 +20,6 @@ One page about the modules, the API, and the data. See also [all features](FEATU
 | `backend/app/engines/direct_gemini.py` | `google-genai` engine, one file for each part (`gemini_navigation`, `gemini_decisions`, `gemini_repair`, `gemini_speech`, `gemini_extension`, shared `gemini_client`): `gemini-helium`, `gemini-decision-2`, `gemini-4-neon`, `gemini-3.8-flash-tts`, unified diff normalizer |
 | `backend/app/protocols/` | Provider-agnostic interfaces: `AgentEngine`, `BrowserDriver`, `RealtimeSink` |
 | `backend/app/patch_safety.py` | Static CSS/JS sanitizer & visibility rollback guard (also protects `/api/heal/tab`) |
-| `backend/app/usage_guard.py` | AI budget for each day (shared in Firestore) and for each visitor |
 | `backend/app/visitor_limits.py` | Limits for pages, live browsers, tabs, and pull requests of one visitor; request size; security headers |
 | `backend/app/drivers/egress_proxy.py` | The only way from Chromium to the network: looks up each name and refuses internal addresses |
 | `backend/app/auth_secrets.py` | In-memory, origin-scoped `SecretVault`, `{{SECRET}}` resolution, `redact_probe()` |

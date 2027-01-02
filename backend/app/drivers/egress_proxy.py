@@ -52,6 +52,8 @@ class EgressProxy:
         host = host.strip("[]").rstrip(".").lower()
         if host == "127.0.0.1" and port in self.local_ports:
             return await asyncio.open_connection(host, port)
+        if host.endswith((".internal", ".local", ".localhost")):
+            raise BlockedAddress(host)
         infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
         addresses = list(dict.fromkeys(info[4][0] for info in infos))
         if not addresses or not all(is_public_ip(a) for a in addresses):

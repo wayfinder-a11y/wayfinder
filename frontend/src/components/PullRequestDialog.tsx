@@ -191,7 +191,7 @@ export function PullRequestDialog({
                 };
 
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (mode === "connected" && user) {
+      if (user) {
         const tok = await getIdToken();
         if (tok) headers.Authorization = `Bearer ${tok}`;
       }
@@ -224,7 +224,7 @@ export function PullRequestDialog({
     setCreatingPR(true);
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (mode === "connected" && user) {
+      if (user) {
         const tok = await getIdToken();
         if (tok) headers.Authorization = `Bearer ${tok}`;
       }
