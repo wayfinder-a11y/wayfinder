@@ -69,7 +69,9 @@ class _HardeningHandler(http.server.BaseHTTPRequestHandler):
 
 @pytest.fixture
 def local_test_server():
-    server = socketserver.TCPServer(("127.0.0.1", 0), _HardeningHandler)
+    # One thread for each connection: Chromium can open a spare connection, and that must not stop the next request
+    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _HardeningHandler)
+    server.daemon_threads = True
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
