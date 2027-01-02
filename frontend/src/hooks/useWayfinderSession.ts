@@ -17,6 +17,7 @@ import type {
 import type { VoiceResult } from "../components/VoiceDock";
 import { hasDeviceVoice } from "../utils/deviceVoice";
 import { loadRecordedRun } from "../utils/recordedRun";
+import { describeScanShown, type ScanShown } from "../utils/scanShown";
 
 function makeSessionId(): string {
   return `wf-${Math.random().toString(36).slice(2, 10)}`;
@@ -238,6 +239,9 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     setRecordedOn(null);
   }, []);
 
+  const [isScanning, setIsScanning] = useState(false);
+  const [scanShown, setScanShown] = useState<ScanShown | null>(null);
+
   const sendWS = useCallback((obj: Record<string, unknown>) => {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -272,6 +276,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       ws.onclose = () => {
         if (disposed) return;
         setConnected(false);
+        setIsScanning(false);
         const delay = Math.min(8000, 600 * Math.pow(1.8, reconnectAttemptRef.current));
         reconnectAttemptRef.current += 1;
         reconnectTimerRef.current = window.setTimeout(connect, delay);
@@ -384,6 +389,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
           case "overlay": {
             const ov = msg.overlay as OverlayTelemetry;
             setOverlay(ov);
+            setScanShown(null); // a new overlay replaces the boxes of the scan
             if (
               studioModeRef.current === "feel" &&
               (ov.persona === "screen_reader" || ov.persona === "switch_access") &&
@@ -451,6 +457,22 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
               setInspectorComponents(msg.components);
             }
             break;
+          case "scan_findings_shown": {
+            const shown: ScanShown = { kind: msg.kind ?? null, shown: Number(msg.shown || 0), away: Number(msg.away || 0), hidden: Number(msg.hidden || 0) };
+            setScanShown(shown);
+            if (shown.kind) onAnnounce(describeScanShown(shown));
+            break;
+          }
+          case "quick_scan_complete": {
+            setIsScanning(false);
+            const kinds = Number(msg.kinds_count || 0);
+            onAnnounce(
+              kinds === 0
+                ? "Scan finished. No findings."
+                : `Scan finished. ${msg.issues_count} ${msg.issues_count === 1 ? "finding" : "findings"} of ${kinds} ${kinds === 1 ? "kind" : "kinds"}.`,
+            );
+            break;
+          }
           case "pass_result":
             if (msg.phase === "before") setBeforeResult({ status: msg.status, steps: Number(msg.steps || 0), reason: String(msg.reason || "") });
             break;
@@ -481,6 +503,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             onAnnounce(resultInWords(msg.summary));
             break;
           case "error":
+            setIsScanning(false);
             setErrorMessage(msg.message || "An error occurred.");
             setErrorCode(String(msg.code || ""));
             if (LIMIT_CODES.includes(msg.code)) setStudioMode("feel"); // no audit started, so the page is still there to try
@@ -567,6 +590,9 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     (targetUrl: string, persona: PersonaId, severity: number, device: DeviceProfile = "desktop") => {
       setErrorMessage(null);
       setErrorCode(null);
+      if (wsRef.current?.readyState !== WebSocket.OPEN) return;
+      setIsScanning(true);
+      setScanShown(null);
       sendWS({
         type: "quick_scan",
         payload: {
@@ -743,6 +769,8 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     replayStepAudio,
     updateLens,
     quickScan,
+    isScanning,
+    scanShown,
     previewUrl,
     startRun,
     stopRun,

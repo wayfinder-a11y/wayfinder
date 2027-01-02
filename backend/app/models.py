@@ -133,6 +133,7 @@ class DOMProbeFacts(BaseModel):
     visible_text_excerpt: str = ""
     issues: list[DOMProbeIssue] = Field(default_factory=list)
     unlisted: list[DOMProbeIssue] = Field(default_factory=list)  # not in the short list, for the measured repairs only
+    kind_totals: dict[str, int] = Field(default_factory=dict)  # all findings of each kind, also the ones that are not in the list
     keyboard_audit: KeyboardAuditSummary | None = None
     is_bot_challenge: bool = False
     bot_challenge_reason: str = ""

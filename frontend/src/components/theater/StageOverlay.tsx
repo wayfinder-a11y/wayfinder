@@ -260,13 +260,17 @@ export function StageOverlay({
     </svg>
       {/* HTML and not SVG: the letters keep their size on a small screen */}
       <div className="stage-pins" aria-hidden="true">
-        {displayOverlay?.surgery_pins?.slice(0, 4).map((pin) => {
+        {displayOverlay?.surgery_pins?.filter((pin, i) => pin.tone === "finding" || i < 4).map((pin, i, pins) => {
+          // Boxes of one card that are close together share one number
+          const sharesNumber =
+            pin.id.startsWith("scan-") &&
+            pins.slice(0, i).some((p) => p.label === pin.label && Math.hypot(p.rect.x - pin.rect.x, p.rect.y - pin.rect.y) < vw * 0.09);
           const top = ((pin.rect.y - 5) / vh) * 100;
           const right = pin.rect.x > vw * 0.6;
           return (
             <div
               key={pin.id}
-              className={`stage-pin ${pin.tone === "finding" ? "finding" : ""} ${top < 9 ? "label-below" : ""} ${right ? "label-right" : ""}`}
+              className={`stage-pin ${pin.tone === "finding" ? "finding" : ""} ${pin.id.startsWith("scan-") ? "numbered" : ""} ${pin.rect.x < 20 || pin.rect.y < 20 ? "at-edge" : ""} ${top < 9 ? "label-below" : ""} ${right ? "label-right" : ""}`}
               style={{
                 left: `${((pin.rect.x - 5) / vw) * 100}%`,
                 top: `${top}%`,
@@ -274,7 +278,7 @@ export function StageOverlay({
                 height: `${((pin.rect.height + 10) / vh) * 100}%`,
               }}
             >
-              <span>{pin.label}</span>
+              {!sharesNumber && <span>{pin.label}</span>}
             </div>
           );
         })}

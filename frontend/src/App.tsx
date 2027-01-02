@@ -575,6 +575,8 @@ export default function App() {
               onStartAudit={handleStart}
               onWatchStory={startStory}
               onQuickScan={() => session.quickScan(targetUrl, persona, severity, device)}
+              isScanning={session.isScanning}
+              scanShown={session.scanShown}
               onAction={session.sendA2UIAction}
               onOpenPRDialog={() => setPrDialogOpen(true)}
               onReplayAudio={session.replayStepAudio}

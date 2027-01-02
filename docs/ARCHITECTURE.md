@@ -52,7 +52,7 @@ One page about the modules, the API, and the data. See also [all features](FEATU
 ## 3. WebSocket Protocol (`/ws/session/{session_id}`)
 
 - **Client → Server:** `preview_url`, `quick_scan`, `update_lens`, `start_run`, `stop_run`, `browser_input`, `a2ui.userAction`, `set_auth`, `authenticate`, `load_saved_site`, `pong`
-- **Server → Client:** `connected`, `ping`, `cdp_frame`, `overlay`, `preview_ready`, `preview_slip`, `preview_idle`, `goal_suggestion`, `quick_scan_complete`, `run_started`, `phase_changed`, `progress_update`, `step_frame`, `step_decision`, `caption`, `step_speech`, `step_audio`, `voice_result`, `pass_result`, `patch_applied_live`, `patch_toggled`, `control_mode`, `run_complete`, `model_activity`, `a2ui.surfaceUpdate`, `auth_updated`, `ws_authenticated`, `site_loaded`, `error`
+- **Server → Client:** `connected`, `ping`, `cdp_frame`, `overlay`, `preview_ready`, `preview_slip`, `preview_idle`, `goal_suggestion`, `quick_scan_complete`, `scan_findings_shown`, `run_started`, `phase_changed`, `progress_update`, `step_frame`, `step_decision`, `caption`, `step_speech`, `step_audio`, `voice_result`, `pass_result`, `patch_applied_live`, `patch_toggled`, `control_mode`, `run_complete`, `model_activity`, `a2ui.surfaceUpdate`, `auth_updated`, `ws_authenticated`, `site_loaded`, `error`
 
 ## 4. Security & Data Invariants
 

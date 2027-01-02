@@ -72,6 +72,33 @@ FINDING_NAMES: dict[str, str] = {
 }
 
 
+# One card for each kind in Quick Scan: the title for one element, the title for many, and what the rule asks for
+FINDING_GROUPS: dict[str, tuple[str, str, str]] = {
+    "keyboard_trap": ("The keyboard gets stuck", "The keyboard gets stuck in {n} places", "The Tab key must be able to leave each part of the page."),
+    "focus_trap": ("The Tab order jumps", "The Tab order jumps in {n} places", "The Tab key must follow the order of the page."),
+    "non_semantic_clickable": ("The keyboard cannot use 1 control", "The keyboard cannot use {n} controls", "Each control must work with the keyboard."),
+    "unlabeled_control": ("1 control has no name", "{n} controls have no name", "A screen reader must be able to say what each control is."),
+    "label_in_name": ("1 control has a different hidden name", "{n} controls have a different hidden name", "The hidden name must contain the words on the control."),
+    "missing_alt": ("1 image has no text", "{n} images have no text", "An image needs a text that says what it shows."),
+    "uncaptioned_media": ("1 video or sound has no captions", "{n} videos or sounds have no captions", "Speech needs captions."),
+    "missing_lang_or_title": ("The page has no language or no title", "The page has no language and no title", "A screen reader needs both of them."),
+    "duplicate_id": ("1 id is used twice", "{n} ids are used twice", "Each id must be used only once."),
+    "broken_aria_ref": ("1 reference leads to nothing", "{n} references lead to nothing", "A label or a description must exist on the page."),
+    "aria_hidden_focusable": ("1 hidden item gets the focus", "{n} hidden items get the focus", "The Tab key must not stop on an item that a screen reader cannot read."),
+    "heading_hierarchy": ("The headings have a gap", "The headings have {n} gaps", "Heading levels must not jump, for example from 1 to 3."),
+    "missing_landmark": ("The page has no main region", "{n} page regions are missing", "A main region lets people go past the menu."),
+    "color_only_indicator": ("1 element shows its meaning by color only", "{n} elements show their meaning by color only", "Add a word or a sign to the color."),
+    "low_contrast": ("1 text is too faint", "{n} texts are too faint", "Contrast of at least 4.5 to 1, or 3 to 1 for large text."),
+    "tiny_target": ("1 control is too small", "{n} controls are too small", "At least 24×24 px."),
+    "focus_outline_hidden": ("The focus is not visible on 1 control", "The focus is not visible on {n} controls", "People who use a keyboard must see where they are."),
+    "reflow_or_zoom_lock": ("The page does not fit when zoomed", "{n} elements do not fit when zoomed", "The page must fit without a sideways scroll."),
+    "hover_only_content": ("1 menu opens only with a mouse", "{n} menus open only with a mouse", "The content must open with the keyboard too."),
+    "flash_hazard": ("1 area flashes dangerously", "{n} areas flash dangerously", "No more than three flashes in one second."),
+    "uncontrolled_motion": ("1 element moves without a stop", "{n} elements move without a stop", "People need a way to pause or stop it."),
+}
+WHOLE_PAGE = {"html", "body", "document"}
+
+
 def confirmed_fixes(barriers: list[BarrierItem], open_kinds: Iterable[str]) -> list[BarrierItem]:
     """Keep only the repairs that the checks support: drop a criterion that still has an open finding."""
     number = re.compile(r"\d+\.\d+\.\d+")
@@ -85,67 +112,60 @@ def compile_quick_scan_surface(
     url: str,
     duration_ms: int,
 ) -> A2UISurfaceUpdate:
-    """Compile a zero-AI deterministic WCAG 2.2 A/AA/AAA scan into A2UI inspector cards."""
+    """Compile a scan without AI into one summary card and one card for each kind of problem."""
     severity_rank = {"critical": 0, "serious": 1, "moderate": 2}
     by_level: dict[str, int] = {"A": 0, "AA": 0, "AAA": 0}
-    enriched: list[tuple[int, str, str, str, dict[str, object]]] = []
-
-    for idx, issue in enumerate(probe.issues):
-        criterion, level, sev = WCAG_KIND_META.get(
-            issue.kind, ("WCAG 2.2 Review", "AA", "moderate")
-        )
-        by_level[level] = by_level.get(level, 0) + 1
-        enriched.append(
-            (
-                severity_rank.get(sev, 2),
-                level,
-                issue.kind,
-                issue.selector,
-                {
-                    "barrierId": f"qs-{idx + 1}",
-                    "title": FINDING_NAMES.get(issue.kind, "Barrier"),
-                    "wcagCriterion": f"{criterion} (Level {level})",
-                    "wcagLevel": level,
-                    "severity": sev,
-                    "selector": issue.selector,
-                    "explanation": issue.detail,
-                    "fixLabel": FIX_LABELS.get(issue.kind, "Gemini can repair this"),
-                },
-            )
-        )
+    groups: dict[str, list[dict[str, str]]] = {}
+    for issue in probe.issues:
+        groups.setdefault(issue.kind, []).append({"selector": issue.selector, "text": issue.text, "detail": issue.detail})
 
     ka = probe.keyboard_audit
     if ka and ka.focus_trap_detected:
-        by_level["A"] += 1
-        enriched.append(
+        groups.setdefault("keyboard_trap", []).append(
+            {
+                "selector": ka.trap_selectors[0] if ka.trap_selectors else "document",
+                "text": "",
+                "detail": f"The Tab key never leaves this part of the page ({ka.tab_stops_visited} presses).",
+            }
+        )
+
+    cards: list[tuple[int, str, str, dict[str, object]]] = []
+    for kind, items in groups.items():
+        criterion, level, severity = WCAG_KIND_META.get(kind, ("WCAG 2.2 Review", "AA", "moderate"))
+        by_level[level] += len(items)
+        # The probe lists at most 8 of a kind. The title has the number of the whole page.
+        total = max(len(items), probe.kind_totals.get(kind, 0))
+        one, many, rule = FINDING_GROUPS.get(kind, ("1 barrier", "{n} barriers", ""))
+        cards.append(
             (
-                0,
-                "A",
-                "keyboard_trap",
-                (ka.trap_selectors[0] if ka.trap_selectors else "document"),
+                severity_rank[severity],
+                level,
+                kind,
                 {
-                    "barrierId": "qs-kb-trap",
-                    "title": FINDING_NAMES["keyboard_trap"],
-                    "wcagCriterion": "2.1.2 No Keyboard Trap (Level A)",
-                    "wcagLevel": "A",
-                    "severity": "critical",
-                    "selector": ", ".join(ka.trap_selectors[:3]) or "document",
-                    "explanation": f"The Tab key never leaves this part of the page ({ka.tab_stops_visited} presses).",
-                    "fixLabel": "Gemini can repair this",
+                    "kind": kind,
+                    "title": one if total == 1 else many.format(n=total),
+                    "wcagCriterion": f"{criterion} (Level {level})",
+                    "rule": rule,
+                    "total": total,
+                    "items": items,
+                    "onPage": any(i["selector"] not in WHOLE_PAGE for i in items),
+                    "repairNote": FIX_LABELS.get(kind, ""),
                 },
             )
         )
+    cards.sort(key=lambda card: card[:3])
 
-    enriched.sort(key=lambda item: (item[0], item[1], item[2]))
-
-    components: list[A2UIComponent] = [
+    listed = sum(len(items) for items in groups.values())
+    components = [
         A2UIComponent(
             id="quick-scan-summary",
             component="QuickScanSummaryCard",
             props={
                 "url": url,
                 "title": probe.title or url,
-                "totalIssues": len(enriched),
+                "totalIssues": listed,
+                "notListed": sum(int(str(props["total"])) for *_, props in cards) - listed,
+                "kindsCount": len(cards),
                 "byLevel": by_level,
                 "durationMs": duration_ms,
                 "tabStopsVisited": ka.tab_stops_visited if ka else 0,
@@ -155,16 +175,8 @@ def compile_quick_scan_surface(
             },
         )
     ]
-
-    for _, _, _, _, props in enriched[:30]:
-        components.append(
-            A2UIComponent(
-                id=str(props["barrierId"]),
-                component="BarrierDiagnosisCard",
-                props=props,
-            )
-        )
-
+    for number, (*_, props) in enumerate(cards, 1):
+        components.append(A2UIComponent(id=f"qs-{props['kind']}", component="FindingGroupCard", props={"number": number, **props}))
     return A2UISurfaceUpdate(surface_id="inspector", components=components)
 
 

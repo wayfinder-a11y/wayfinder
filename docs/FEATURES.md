@@ -8,7 +8,7 @@ The [README](../README.md) explains the main story. This page lists the rest.
 - **Four demo pages** with typical problems: Aurora Checkout, Metro Civic Portal, Nimbus Billing, and Pulse Media.
 - **12 lenses.** You use the page yourself through a lens. "Split" shows the original and the lens side by side. "Strength" changes how strong the lens is.
 - **Desktop or phone.** The phone view has 390×844 px and touch, and four more checks.
-- **Quick Scan, no AI.** It runs 22 checks for WCAG 2.2 in the code of the page. It also presses the Tab key, asks for less motion, and makes the page narrow (640 px). The result has the levels A, AA, and AAA. A phone page gets the four phone checks too.
+- **Quick Scan, no AI.** It runs 22 checks for WCAG 2.2 in the code of the page. It also presses the Tab key, asks for less motion, and makes the page narrow (640 px). The result has one card for each kind of problem. Red boxes on the live page show where it is, with the number of the card. A phone page gets the four phone checks too.
 - **Page login.** For a page behind a login, give headers, cookies, storage values, or secrets. They stay in the memory of the server for this session, and they go only to the address of your page. Gemini gets the name of a secret, not its value.
 - **Your voice.** The voice of your own computer reads the words of the simulated user. With "Voice off", your screen reader gets the words. Gemini 3.8 Flash TTS speaks only when you select it.
 

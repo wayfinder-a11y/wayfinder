@@ -1434,6 +1434,22 @@ code,
 .card-top-row .mono { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .decision-row { display: flex; flex-wrap: wrap; gap: 5px; }
 
+.scan-muted { font-size: 12px; color: var(--text-muted); }
+.scan-card-head { display: flex; align-items: flex-start; gap: 8px; }
+.scan-number {
+  flex: none;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #b91c1c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.scan-show-all { align-self: flex-start; }
+.scan-list summary { cursor: pointer; min-height: 24px; line-height: 24px; }
+.scan-list li + li { margin-top: 6px; }
 .open-findings { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
 .proof-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .proof-metric {
@@ -3310,6 +3326,10 @@ dialog.auth-modal {
 .stage-pin.finding > span { background: #b91c1c; }
 .stage-pin.label-below > span { top: calc(100% + 4px); bottom: auto; }
 .stage-pin.label-right > span { left: auto; right: -2.5px; }
+/* Many boxes at once after a Quick Scan: a small number on the corner of each box */
+.stage-pin.numbered { border-width: 2px; }
+.stage-pin.numbered > span { inset: -9px auto auto -9px; padding: 0 5px; border-radius: 4px; font-size: 12px; outline: 1px solid #fff; }
+.stage-pin.numbered.at-edge > span { inset: 0 auto auto 8px; } /* inside the picture, so that the edge does not cut it */
 
 .stage-band,
 .stage-result {

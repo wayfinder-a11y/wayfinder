@@ -526,9 +526,16 @@ async def main() -> int:
                     await page.wait_for_timeout(800)
                     qs_btn = page.get_by_role("button", name="Quick Scan").first
                     await qs_btn.click()
-                    await page.wait_for_selector("text=WCAG 2.2 findings", timeout=12000)
+                    await page.wait_for_selector("text=kinds of problem", timeout=12000)
                     card_txt = await page.locator("aside.inspector-column").inner_text()
-                    assert "Level A:" in card_txt and "Level AA:" in card_txt and "Level AAA:" in card_txt, card_txt[:200]
+                    assert "Level A:" in card_txt and "Level AA:" in card_txt and "Level AAA:" not in card_txt, card_txt[:200]
+                    boxes = page.locator(".stage-pin.finding")
+                    await boxes.first.wait_for(timeout=5000)
+                    all_boxes = await boxes.count()
+                    show = page.get_by_role("button", name="Show on the page").first
+                    await show.click()
+                    await page.wait_for_selector("[aria-pressed='true'][aria-label^='Show on the page']", timeout=5000)
+                    assert await boxes.count() < all_boxes, "One card must show only its own boxes"
                     await page.add_script_tag(content=axe_source)
                     qs_viol = await page.evaluate("""async () => {
                         const res = await axe.run(document, {

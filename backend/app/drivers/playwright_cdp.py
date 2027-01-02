@@ -412,6 +412,7 @@ class PlaywrightCDPSession:
             visible_text_excerpt=raw.get("visible_text_excerpt", ""),
             issues=issues,
             unlisted=unlisted,
+            kind_totals=raw.get("kind_totals", {}),
             is_bot_challenge=bool(raw.get("is_bot_challenge", False)),
             bot_challenge_reason=raw.get("bot_challenge_reason", ""),
         )
@@ -1031,6 +1032,34 @@ class PlaywrightCDPSession:
               return out;
             }""",
             selectors,
+        )
+
+    async def locate_findings(self, selectors: list[str], *, scroll: bool = False) -> list[dict[str, Any]]:
+        """Where each element is now: "shown" (in the view), "away" (the page must scroll), or "hidden"."""
+        return await self._evaluate(
+            """({ sels, scroll }) => {
+              const find = (sel) => { try { return document.querySelector(sel); } catch (_) { return null; } };
+              const measure = (sel) => {
+                const el = find(sel);
+                const r = el && el.getBoundingClientRect();
+                const visible = r && r.width > 0 && r.height > 0 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+                if (!visible) return { selector: sel, state: "hidden", rect: null };
+                const inView = r.top < innerHeight && r.bottom > 0 && r.left < innerWidth && r.right > 0;
+                return {
+                  selector: sel,
+                  state: inView ? "shown" : "away",
+                  rect: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
+                };
+              };
+              let out = sels.map(measure);
+              const away = out.find((o) => o.state === "away");
+              if (scroll && away && !out.some((o) => o.state === "shown")) {
+                find(away.selector).scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+                out = sels.map(measure);
+              }
+              return out;
+            }""",
+            {"sels": selectors, "scroll": scroll},
         )
 
     async def close(self) -> None:

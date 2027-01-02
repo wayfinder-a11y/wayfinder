@@ -107,10 +107,12 @@ export function BrowserTheater({
 
   // The split view explains the color lens without a click. During the repair, the page is visible without the lens,
   // except with the epilepsy lens: its covers protect the visitor.
+  // The red boxes of a Quick Scan need the plain page below them
+  const showsScan = studioMode === "feel" && persona !== "photosensitive_epilepsy" && Boolean(overlay?.surgery_pins?.some((p) => p.tone === "finding"));
   const perspective =
     studioMode === "audit" && phase === "heal" && persona !== "photosensitive_epilepsy"
       ? "dev"
-      : chosenView ?? (persona === "color_blind" && studioMode === "feel" ? "split" : "user");
+      : chosenView ?? (showsScan ? "dev" : persona === "color_blind" && studioMode === "feel" ? "split" : "user");
   const showResult = phase === "complete" && summary !== null && resultOpen && !takeControl && !scrubStep;
 
   const hasWipe = Boolean(beforeWipeSrc && afterWipeSrc);

@@ -648,6 +648,7 @@ DOM_PROBE_SCRIPT = r"""
     visible_text_excerpt: bodyText.slice(0, 1600),
     issues,
     unlisted: unlistedIssues(listed),
+    kind_totals: found.reduce((n, { kind }) => ({ ...n, [kind]: (n[kind] || 0) + 1 }), {}),
     is_bot_challenge: isBot,
     bot_challenge_reason: botReason,
   };

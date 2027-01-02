@@ -15,10 +15,12 @@ import {
   Volume2,
   XCircle,
 } from "lucide-react";
+import { FindingGroupCard, ScanSummaryCard } from "./ScanCards";
 import { StrengthSlider } from "./StrengthSlider";
 import type { A2UIComponent, PersonaOption } from "../types";
 import { formatReadableCss } from "../utils/exportReport";
 import { describeOpenFindings } from "../utils/openFindings";
+import type { ScanShown } from "../utils/scanShown";
 import { onRovingKeyDown } from "../utils/rovingKeys";
 
 interface A2UIRendererProps {
@@ -37,6 +39,8 @@ interface A2UIRendererProps {
   onStartAudit: () => void;
   onWatchStory: () => void;
   onQuickScan?: () => void;
+  isScanning: boolean;
+  scanShown: ScanShown | null;
   onAction: (actionName: string, context?: Record<string, unknown>) => void;
   onOpenPRDialog: () => void;
   onReplayAudio: (stepId: string) => void;
@@ -60,6 +64,8 @@ export function A2UIRenderer({
   onStartAudit,
   onWatchStory,
   onQuickScan,
+  isScanning,
+  scanShown,
   onAction,
   onOpenPRDialog,
   onReplayAudio,
@@ -81,10 +87,14 @@ export function A2UIRenderer({
     setTimeout(() => setMdCopied(false), 1800);
   };
 
+  const isScan = components[0]?.component === "QuickScanSummaryCard";
+  const startScan = onQuickScan && (() => !isScanning && onQuickScan());
+
   const filtered = components.filter((c) => {
+    if (isScan) return true; // one short list, so a phone needs no tabs
     if (typeof window !== "undefined" && window.innerWidth >= 768) return true;
-    if (mobileTab === "feed") return c.component === "PersonaMonologueCard" || c.component === "VerificationProofCard" || c.component === "QuickScanSummaryCard";
-    if (mobileTab === "barriers") return c.component === "BarrierDiagnosisCard" || c.component === "QuickScanSummaryCard";
+    if (mobileTab === "feed") return c.component === "PersonaMonologueCard" || c.component === "VerificationProofCard";
+    if (mobileTab === "barriers") return c.component === "BarrierDiagnosisCard";
     return c.component === "PatchDiffCard" || c.component === "CodePRCard" || c.component === "VerificationProofCard";
   });
 
@@ -93,24 +103,25 @@ export function A2UIRenderer({
   return (
     <aside className="inspector-column" aria-label="Audit details">
       <div className="inspector-header">
-        <h2 ref={headingRef} tabIndex={-1}>{components.length === 0 ? "About this lens" : "What happened"}</h2>
+        <h2 ref={headingRef} tabIndex={-1}>{components.length === 0 ? "About this lens" : isScan ? "What the scan found" : "What happened"}</h2>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {onQuickScan && (
             <button
               type="button"
               className="btn-secondary"
               disabled={isRunning}
-              onClick={onQuickScan}
-              title="Run instant deterministic WCAG 2.2 A/AA/AAA probe (0 AI tokens)"
+              aria-disabled={isScanning}
+              onClick={startScan}
+              title="Check this page for WCAG 2.2 problems in about 2 seconds, without AI"
               style={{ minHeight: 28, padding: "2px 9px", fontSize: 12 }}
             >
-              Quick Scan (no AI)
+              {isScanning ? "Scanning…" : "Quick Scan (no AI)"}
             </button>
           )}
         </div>
       </div>
 
-      {components.length > 0 && (
+      {components.length > 0 && !isScan && (
         <div className="inspector-tabs" role="tablist" aria-label="Inspector sections" onKeyDown={onRovingKeyDown}>
           <button
             type="button"
@@ -216,54 +227,25 @@ export function A2UIRenderer({
             const p = item.props;
 
             if (item.component === "QuickScanSummaryCard") {
-              const byLevel = (p.byLevel as Record<string, number>) || { A: 0, AA: 0, AAA: 0 };
-              const total = Number(p.totalIssues || 0);
               return (
-                <article key={item.id} className={`a2ui-card ${total === 0 ? "proof-pass" : ""}`}>
-                  <div className="card-top-row">
-                    <span className={`status-chip ${total === 0 ? "success" : "cobalt"}`}>
-                      QUICK SCAN · NO AI
-                    </span>
-                    <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                      {String(p.durationMs ?? 0)}ms
-                    </span>
-                  </div>
-                  <h3 className="card-title">
-                    {total === 0 ? "No findings" : `${total} WCAG 2.2 findings`}
-                  </h3>
-                  {total === 0 && (
-                    <p className="card-body">Automatic checks find only a part of all problems. Test the page with people too.</p>
-                  )}
-                  <div className="decision-row" aria-label="Issues by WCAG conformance level">
-                    <span className={`status-chip ${(byLevel.A ?? 0) > 0 ? "danger" : "success"}`}>
-                      Level A: {byLevel.A ?? 0}
-                    </span>
-                    <span className={`status-chip ${(byLevel.AA ?? 0) > 0 ? "amber" : "success"}`}>
-                      Level AA: {byLevel.AA ?? 0}
-                    </span>
-                    <span className={`status-chip ${(byLevel.AAA ?? 0) > 0 ? "cobalt" : "success"}`}>
-                      Level AAA: {byLevel.AAA ?? 0}
-                    </span>
-                  </div>
-                  <p className="card-body" style={{ fontSize: 12 }}>
-                    Tab audit: <strong>{String(p.tabStopsVisited ?? 0)}</strong> stops
-                    {p.focusTrapDetected ? " · Focus trap detected!" : " · no loop trap"}
-                    {Number(p.invisibleFocusCount || 0) > 0 ? ` · ${String(p.invisibleFocusCount)} hidden focus rings` : ""}
-                    {Number(p.skippedClickablesCount || 0) > 0 ? ` · ${String(p.skippedClickablesCount)} skipped controls` : ""}
-                  </p>
-                  <div className="card-actions">
-                    <button type="button" className="btn-emerald" disabled={isRunning} onClick={() => startAudit()}>
-                      <Play size={13} aria-hidden="true" />
-                      <span>Run the audit</span>
-                    </button>
-                    {onQuickScan && (
-                      <button type="button" className="btn-secondary" disabled={isRunning} onClick={onQuickScan}>
-                        <span>Re-scan</span>
-                      </button>
-                    )}
-                  </div>
-                </article>
+                <ScanSummaryCard
+                  key={item.id}
+                  card={item}
+                  isRunning={isRunning}
+                  isScanning={isScanning}
+                  scanShown={scanShown}
+                  onStartAudit={() => startAudit()}
+                  onQuickScan={startScan}
+                  onShowAll={() => {
+                    headingRef.current?.focus({ preventScroll: true }); // this button goes away
+                    onAction("show_scan_findings", { kind: null });
+                  }}
+                />
               );
+            }
+
+            if (item.component === "FindingGroupCard") {
+              return <FindingGroupCard key={item.id} card={item} scanShown={scanShown} onShow={(kind) => onAction("show_scan_findings", { kind })} />;
             }
 
             if (item.component === "VerificationProofCard") {

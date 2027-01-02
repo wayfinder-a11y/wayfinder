@@ -10,7 +10,7 @@ import time
 import uuid
 from typing import Any
 
-from app.a2ui import FINDING_NAMES, compile_inspector_surface, compile_quick_scan_surface, confirmed_fixes
+from app.a2ui import FINDING_NAMES, WHOLE_PAGE, compile_inspector_surface, compile_quick_scan_surface, confirmed_fixes
 from app.auth_secrets import SecretVault, origin_string
 from app.config import settings
 from app.drivers.target_url import validate_and_resolve_url
@@ -111,6 +111,7 @@ class WayfinderSessionController:
         self._pr_url: str | None = None
         self._focus_trail: list[Point] = []
         self._preview_persona: PersonaId = PersonaId.SCREEN_READER
+        self._scan_groups: dict[str, tuple[int, list[str]]] = {}  # the cards of the last Quick Scan: kind -> number, selectors
         self._preview_severity: float = 0.7
         self._device: DeviceProfile = "desktop"
         self._auth_config: AuthConfig | None = None
@@ -401,6 +402,7 @@ class WayfinderSessionController:
         await self.stop_run()
         self._touch_activity()
         self._preview_persona = payload.persona
+        self._scan_groups = {}
         self._preview_severity = payload.severity
         self._device = payload.device
         if payload.auth is not None:
@@ -549,6 +551,16 @@ class WayfinderSessionController:
             duration_ms = int((time.perf_counter() - t0) * 1000)
             surface = compile_quick_scan_surface(probe=probe, url=payload.target_url, duration_ms=duration_ms)
             await self._sink.send_surface(surface)
+            self._scan_groups = {
+                c.props["kind"]: (c.props["number"], [i["selector"] for i in c.props["items"] if i["selector"] not in WHOLE_PAGE])
+                for c in surface.components
+                if c.component == "FindingGroupCard"
+            }
+            self._preview_persona = payload.persona
+            try:
+                await self._show_scan_findings(browser, None)
+            except Exception as exc:  # the cards are complete without the boxes
+                logger.warning("Quick Scan boxes failed: %s", type(exc).__name__)
             summary_props = surface.components[0].props if surface.components else {}
             await self._sink.send_json(
                 {
@@ -556,6 +568,7 @@ class WayfinderSessionController:
                     "target_url": payload.target_url,
                     "duration_ms": duration_ms,
                     "issues_count": summary_props.get("totalIssues", len(probe.issues)),
+                    "kinds_count": summary_props.get("kindsCount", 0),
                     "by_level": summary_props.get("byLevel", {"A": 0, "AA": 0, "AAA": 0}),
                     "focus_trap_detected": summary_props.get("focusTrapDetected", False),
                 }
@@ -566,6 +579,29 @@ class WayfinderSessionController:
         except Exception as exc:
             logger.warning("Quick Scan failed: %s: %s", type(exc).__name__, self._safe_redact(str(exc)))
             await self._sink.send_json({"type": "error", "code": "scan_failed", "message": describe_load_error(exc)})
+
+    async def _flash_areas(self, browser: BrowserSession) -> list[dict[str, Any]]:
+        """Each new overlay replaces the old one, so it must bring the covers of the flashing areas again."""
+        return (await browser.probe_dom()).flash_areas()
+
+    async def _show_scan_findings(self, browser: BrowserSession, kind: str | None) -> None:
+        """Draw red boxes with the number of the card: all kinds, or one kind."""
+        groups = self._scan_groups if kind is None else {k: v for k, v in self._scan_groups.items() if k == kind}
+        numbered = [(number, sel) for number, selectors in groups.values() for sel in selectors]
+        places = await browser.locate_findings([sel for _, sel in numbered], scroll=kind is not None)
+        pins = [
+            {"id": f"scan-{n}", "selector": sel, "label": str(number), "rect": place["rect"], "tone": "finding"}
+            for n, ((number, sel), place) in enumerate(zip(numbered, places, strict=True))
+            if place["state"] == "shown"
+        ]
+        overlay = OverlayTelemetry(
+            persona=self._preview_persona, phase=self._phase, surgery_pins=pins, flash_areas=await self._flash_areas(browser)
+        )
+        await self._sink.send_json({"type": "overlay", "overlay": overlay.model_dump()})
+        states = [place["state"] for place in places]
+        await self._sink.send_json(
+            {"type": "scan_findings_shown", "kind": kind, "shown": len(pins), "away": states.count("away"), "hidden": states.count("hidden")}
+        )
 
     async def start_run(self, payload: StartRunPayload) -> None:
         await self.stop_run()
@@ -579,6 +615,7 @@ class WayfinderSessionController:
         self._take_control = False
         self._pr_url = None
         self._focus_trail = []
+        self._scan_groups = {}
         self._max_progress_pct = 0
         self._payload = payload
 
@@ -1530,7 +1567,7 @@ class WayfinderSessionController:
             await self._sink.send_json({"type": "patch_toggled", "enabled": self._patch_enabled})
             # The boxes on the page belong to the other version of the page
             persona = self._payload.persona if self._payload else self._preview_persona
-            await self._sink.send_json({"type": "overlay", "overlay": OverlayTelemetry(persona=persona, phase=self._phase).model_dump()})
+            await self._sink.send_json({"type": "overlay", "overlay": OverlayTelemetry(persona=persona, phase=self._phase, flash_areas=await self._flash_areas(self._browser)).model_dump()})
             await self._push_inspector()
 
         elif name == "highlight_selector" and self._browser:
@@ -1546,9 +1583,14 @@ class WayfinderSessionController:
                             persona=self._payload.persona if self._payload else PersonaId.SCREEN_READER,
                             phase=self._phase,
                             surgery_pins=pins,
+                            flash_areas=await self._flash_areas(self._browser),
                         ).model_dump(),
                     }
                 )
+
+        elif name == "show_scan_findings" and self._browser and self._scan_groups:
+            kind = ctx.get("kind")
+            await self._show_scan_findings(self._browser, str(kind) if kind else None)
 
         elif name == "set_control_mode":
             self._take_control = bool(ctx.get("enabled", not self._take_control))
