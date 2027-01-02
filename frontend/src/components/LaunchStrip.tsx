@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Globe, Hand, KeyRound, Monitor, Play, Smartphone, Square, X } from "lucide-react";
 import { StrengthSlider } from "./StrengthSlider";
 import { VisionFieldToggle } from "./VisionFieldToggle";
-import type { ColorVisionMode, DemoPreset, DeviceProfile, PersonaCategory, PersonaId, PersonaOption, VisionField } from "../types";
+import type { ColorVisionMode, DemoPreset, DeviceProfile, PersonaId, PersonaOption, VisionField } from "../types";
+import { LENS_GROUPS } from "../utils/lensGroups";
 import { DisabilityIcon, EmpathyPicker } from "./EmpathyPicker";
 import { onRovingKeyDown } from "../utils/rovingKeys";
 
@@ -48,13 +49,6 @@ const SHORT_PRESET_LABELS: Record<string, string> = {
   "saas-billing": "Nimbus",
   "media-hub": "Pulse Media",
 };
-
-const SHEET_CATEGORIES: { key: PersonaCategory; label: string }[] = [
-  { key: "vision", label: "Vision" },
-  { key: "hearing", label: "Hearing" },
-  { key: "motor", label: "Motor" },
-  { key: "cognitive", label: "Cognitive" },
-];
 
 function useDialogLightDismiss(ref: React.RefObject<HTMLDialogElement | null>, open: boolean) {
   useEffect(() => {
@@ -431,12 +425,12 @@ export function LaunchStrip({
             )}
 
             <div className="mobile-sheet-section" role="radiogroup" aria-label="Disability simulation lens" onKeyDown={onRovingKeyDown}>
-              {SHEET_CATEGORIES.map((cat) => {
-                const items = personas.filter((p) => p.category === cat.key);
+              {LENS_GROUPS.map((group) => {
+                const items = group.lenses.flatMap((id) => personas.filter((p) => p.id === id));
                 if (!items.length) return null;
                 return (
-                  <div key={cat.key} className="mobile-lens-group">
-                    <span className="mobile-sheet-label">{cat.label}</span>
+                  <div key={group.id} className="mobile-lens-group">
+                    <span className="mobile-sheet-label">{group.label}</span>
                     <div className="mobile-lens-grid">
                       {items.map((p) => (
                         <button

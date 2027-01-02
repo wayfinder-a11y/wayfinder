@@ -13,7 +13,8 @@ import {
   Wind,
   ZoomIn,
 } from "lucide-react";
-import type { PersonaCategory, PersonaId, PersonaOption } from "../types";
+import type { PersonaId, PersonaOption } from "../types";
+import { LENS_GROUPS } from "../utils/lensGroups";
 import { onRovingKeyDown } from "../utils/rovingKeys";
 
 interface EmpathyPickerProps {
@@ -51,13 +52,6 @@ export function DisabilityIcon({ id }: { id: PersonaId }) {
   }
 }
 
-const CATEGORY_ORDER: { key: PersonaCategory; label: string }[] = [
-  { key: "vision", label: "Vision" },
-  { key: "hearing", label: "Hearing" },
-  { key: "motor", label: "Motor" },
-  { key: "cognitive", label: "Cognitive" },
-];
-
 export function EmpathyPicker({
   personas,
   selected,
@@ -66,13 +60,13 @@ export function EmpathyPicker({
   return (
     <div className="empathy-picker-row">
       <div className="empathy-ribbon" role="radiogroup" aria-label="Disability simulation lens" onKeyDown={onRovingKeyDown}>
-        {CATEGORY_ORDER.map((cat, idx) => {
-          const items = personas.filter((p) => p.category === cat.key);
+        {LENS_GROUPS.map((group, idx) => {
+          const items = group.lenses.flatMap((id) => personas.filter((p) => p.id === id));
           if (!items.length) return null;
           return (
-            <Fragment key={cat.key}>
+            <Fragment key={group.id}>
               {idx > 0 && <span className="empathy-divider" aria-hidden="true" />}
-              <span className="empathy-cat-label">{cat.label}</span>
+              <span className="empathy-cat-label">{group.label}</span>
               {items.map((p) => (
                 <button
                   key={p.id}

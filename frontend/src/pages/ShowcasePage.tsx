@@ -24,6 +24,7 @@ import { HeroLens } from "../components/HeroLens";
 import { SiteFooter } from "../components/SiteFooter";
 import type { RoutePath } from "../components/StudioHeader";
 import type { PersonaId } from "../types";
+import { LENS_GROUPS } from "../utils/lensGroups";
 
 interface ShowcasePageProps {
   onWatchStory: () => void;
@@ -53,8 +54,8 @@ const DISABILITIES: DisabilityItem[] = [
   {
     id: "screen_reader",
     category: "Vision",
-    title: "Screen Reader & Keyboard Only",
-    reach: "~43M blind people worldwide",
+    title: "Screen Reader",
+    reach: "About 43 million blind people",
     detail: "Gemini gets no picture. It reads the accessibility tree, like a screen reader does, and uses only the keyboard.",
     wcag: "2.1.1 · 4.1.2",
     wcagDetails: [
@@ -63,14 +64,14 @@ const DISABILITIES: DisabilityItem[] = [
         name: "Keyboard",
         level: "A",
         summary:
-          "Every interactive control must be operable via keyboard (Tab, Enter, Space, Escape) without requiring a mouse. Wayfinder navigates strictly through the Accessibility Tree and repairs clickable non-button elements into focusable controls.",
+          "Every control must work with the keyboard alone. Wayfinder finds clickable boxes that the Tab key skips, and makes them real buttons.",
       },
       {
         code: "4.1.2",
         name: "Name, Role, Value",
         level: "A",
         summary:
-          "Buttons, inputs, and custom widgets must expose an accessible name, semantic role, and live state to assistive tech. Wayfinder injects missing labels, roles, and ARIA states.",
+          "Each control needs a name and a role, so that a screen reader can say what it is. Wayfinder adds the missing names and roles.",
       },
     ],
     preset: "checkout",
@@ -79,8 +80,8 @@ const DISABILITIES: DisabilityItem[] = [
   {
     id: "low_vision",
     category: "Vision",
-    title: "Low Vision (Cataract + Loupe)",
-    reach: "~295M with moderate or severe impairment",
+    title: "Low Vision",
+    reach: "About 295 million people",
     detail: "The page is blurred and pale, as with a cataract. A magnifier follows your pointer.",
     wcag: "1.4.3 · 1.4.4",
     wcagDetails: [
@@ -89,14 +90,14 @@ const DISABILITIES: DisabilityItem[] = [
         name: "Contrast (Minimum)",
         level: "AA",
         summary:
-          "Normal text needs at least a 4.5:1 foreground-to-background contrast ratio (3:1 for large text). Wayfinder detects washed-out copy under cataract blur and raises contrast cleanly.",
+          "Normal text needs a contrast of 4.5:1 with its background, and large text needs 3:1. Wayfinder measures each text and gives a faint one the nearest color that people can read.",
       },
       {
         code: "1.4.4",
         name: "Resize Text",
         level: "AA",
         summary:
-          "Text must scale up to 200% without clipping, overlap, or loss of functionality. Wayfinder identifies rigid containers and restores legible scaling.",
+          "People must be able to enlarge the text to 200% and still read and use everything. Wayfinder finds pages that block the zoom.",
       },
     ],
     preset: "checkout",
@@ -105,8 +106,8 @@ const DISABILITIES: DisabilityItem[] = [
   {
     id: "color_blind",
     category: "Vision",
-    title: "Color Blindness (green, red, or blue)",
-    reach: "~300M people worldwide",
+    title: "Color Blindness",
+    reach: "About 300 million people",
     detail: "Three types of color blindness from a published vision model (Machado 2009). Signals that use only color disappear.",
     wcag: "1.4.1 · 3.3.1",
     wcagDetails: [
@@ -115,14 +116,14 @@ const DISABILITIES: DisabilityItem[] = [
         name: "Use of Color",
         level: "A",
         summary:
-          "Color must never be the only visual means of conveying status, required fields, or actions. Wayfinder tests Deuteranopia, Protanopia, and Tritanopia, then adds ✓, ✕, or a word next to the color.",
+          "Color must not be the only sign of a state. Wayfinder adds a check mark, a cross, or a word next to the color.",
       },
       {
         code: "3.3.1",
         name: "Error Identification",
         level: "A",
         summary:
-          "Form validation errors must be described clearly in text rather than relying on red borders alone. Wayfinder adds visible labels that stay when you type.",
+          "When a form finds an error, it must say in words what is wrong. A red border alone is not sufficient for a person who is color blind.",
       },
     ],
     preset: "civic-portal",
@@ -141,14 +142,14 @@ const DISABILITIES: DisabilityItem[] = [
         name: "Reflow",
         level: "AA",
         summary:
-          "Content should reflow cleanly without forcing users with narrow peripheral vision to hunt across two dimensions. Wayfinder surfaces off-axis controls into a predictable focal flow.",
+          "People must be able to use the page in a narrow window without scrolling in two directions. With a small field of view, each extra scroll costs time.",
       },
       {
         code: "2.4.11",
         name: "Focus Not Obscured (Minimum)",
         level: "AA",
         summary:
-          "When an element receives keyboard focus, sticky headers, banners, or corner overlays must not hide it. Wayfinder ensures focused targets stay visible with clear focus rings.",
+          "When the Tab key moves to a control, a sticky header or a banner must not hide it. The repair adds a clear ring around the focus.",
       },
     ],
     preset: "checkout",
@@ -157,8 +158,8 @@ const DISABILITIES: DisabilityItem[] = [
   {
     id: "magnifier_reflow",
     category: "Vision",
-    title: "200% Magnifier & Reflow",
-    reach: "Low-vision & split-screen users",
+    title: "200% Zoom",
+    reach: "People who enlarge the page",
     detail: "The page is enlarged, and only a part of it fits. Wayfinder also measures what gets cut off in a narrow window.",
     wcag: "1.4.10 · 1.4.4",
     wcagDetails: [
@@ -167,14 +168,14 @@ const DISABILITIES: DisabilityItem[] = [
         name: "Reflow",
         level: "AA",
         summary:
-          "Pages must remain usable at narrow reflow widths without horizontal scrolling. Wayfinder runs a live 640px reflow audit and fixes rigid widths causing off-screen clipping.",
+          "The page must work in a narrow window without scrolling to the side. Wayfinder opens the page at a width of 640 px and finds the parts that do not fit.",
       },
       {
         code: "1.4.4",
         name: "Resize Text",
         level: "AA",
         summary:
-          "Zoomed layouts must keep text legible and buttons reachable without overlapping columns. Wayfinder verifies coordinate-mapped interaction under 1.35×–2.2× zoom.",
+          "Text must stay readable at 200% zoom, and no button may move out of reach. In this lens, each click goes to the matching point of the enlarged page.",
       },
     ],
     preset: "media-hub",
@@ -184,7 +185,7 @@ const DISABILITIES: DisabilityItem[] = [
     id: "deaf_hard_of_hearing",
     category: "Hearing",
     title: "Deaf / Hard of Hearing",
-    reach: "~430M with disabling hearing loss",
+    reach: "About 430 million people",
     detail: "There is no sound. Videos without captions and alerts that only make a noise become barriers.",
     wcag: "1.2.2 · 1.4.2",
     wcagDetails: [
@@ -193,14 +194,14 @@ const DISABILITIES: DisabilityItem[] = [
         name: "Captions (Prerecorded)",
         level: "A",
         summary:
-          "Video and audio must provide synchronized captions or transcripts for spoken content. Wayfinder flags uncaptioned media and sound-only alerts, then restores the media controls and adds visual alerts. Real captions always need a person, and Wayfinder says so.",
+          "Recorded videos need captions. Wayfinder finds videos without captions. It does not write them, because Gemini did not hear the audio. A person must do that.",
       },
       {
         code: "1.4.2",
         name: "Audio Control",
         level: "A",
         summary:
-          "Auto-playing audio lasting over 3 seconds needs an accessible pause, stop, or mute control. Wayfinder detects unmuted autoplay media and exposes playback controls.",
+          "Sound that starts by itself and plays for more than 3 seconds needs a button to stop it. Wayfinder finds it and shows the controls of the player.",
       },
     ],
     preset: "media-hub",
@@ -209,7 +210,7 @@ const DISABILITIES: DisabilityItem[] = [
   {
     id: "motor_tremor",
     category: "Motor",
-    title: "Motor Tremor & Precision",
+    title: "Motor Tremor",
     reach: "Parkinson's, tremor & arthritis",
     detail: "The pointer shakes, and real clicks miss small buttons that are close together.",
     wcag: "2.5.8 · 2.5.5",
@@ -219,14 +220,14 @@ const DISABILITIES: DisabilityItem[] = [
         name: "Target Size (Minimum)",
         level: "AA",
         summary:
-          "Pointer targets must be at least 24×24 CSS pixels (or adequately spaced) so hand tremor does not trigger adjacent actions. Wayfinder expands undersized, tightly packed controls.",
+          "Buttons need a size of at least 24×24 px, or enough space around them. Wayfinder makes small buttons larger, usually 32×32 px or more.",
       },
       {
         code: "2.5.5",
         name: "Target Size (Enhanced)",
         level: "AAA",
         summary:
-          "Recommended 44×44 CSS pixel tap and click targets for comfortable, error-free activation under severe tremor or arthritis. Wayfinder makes small buttons larger, usually 32×32 px or more.",
+          "44×44 px is better for people with a strong tremor. Wayfinder does not always reach this size: most repairs use 32 px.",
       },
     ],
     preset: "civic-portal",
@@ -235,8 +236,8 @@ const DISABILITIES: DisabilityItem[] = [
   {
     id: "switch_access",
     category: "Motor",
-    title: "Switch Access (Single-Switch)",
-    reach: "ALS & severe mobility impairments",
+    title: "Switch Access",
+    reach: "ALS and spinal cord injury",
     detail: "One switch moves forward through the page, and one selects. You cannot go back and you have no mouse.",
     wcag: "2.1.2 · 2.4.3",
     wcagDetails: [
@@ -245,14 +246,14 @@ const DISABILITIES: DisabilityItem[] = [
         name: "No Keyboard Trap",
         level: "A",
         summary:
-          "Keyboard and single-switch users must never get locked inside a modal, cookie banner, or custom widget without an escape path. Wayfinder runs an active forward-Tab audit and heals focus traps.",
+          "The keyboard must never get stuck in one part of the page. Wayfinder presses the Tab key up to 40 times, finds the trap, and opens it.",
       },
       {
         code: "2.4.3",
         name: "Focus Order",
         level: "A",
         summary:
-          "Sequential navigation must follow a logical, predictable order matching the visual flow. Wayfinder repairs broken tabindex jumps and unreachable hover-only menus.",
+          "The Tab key must move through the page in a logical order. Wayfinder finds jumps in the order, and menus that open only with a mouse.",
       },
     ],
     preset: "saas-billing",
@@ -287,8 +288,8 @@ const DISABILITIES: DisabilityItem[] = [
   {
     id: "cognitive_dyslexia",
     category: "Cognitive",
-    title: "Cognitive & Dyslexia Load",
-    reach: "Up to 1 in 10 people have dyslexia (estimate)",
+    title: "Dyslexia",
+    reach: "Up to 1 in 10 people (estimate)",
     detail: "Letters crowd together, and form hints disappear when you type. A reading ruler can help.",
     wcag: "3.3.2 · 1.4.12",
     wcagDetails: [
@@ -297,14 +298,14 @@ const DISABILITIES: DisabilityItem[] = [
         name: "Labels or Instructions",
         level: "A",
         summary:
-          "Inputs need persistent visible labels and format guidance rather than disappearing placeholder text. Wayfinder converts placeholder-only forms into clearly labeled controls.",
+          "Each field needs a label that stays visible. A hint inside the field disappears when you type. Wayfinder adds the missing labels.",
       },
       {
         code: "1.4.12",
         name: "Text Spacing",
         level: "AA",
         summary:
-          "Content must stay readable with increased line height, letter spacing, and word spacing to prevent visual crowding. Wayfinder relaxes dense typography and improves grouping.",
+          "The page must stay usable when a person sets more space between lines, letters, and words. The repair gives small text more line space.",
       },
     ],
     preset: "checkout",
@@ -338,24 +339,24 @@ const DISABILITIES: DisabilityItem[] = [
   {
     id: "vestibular_motion",
     category: "Cognitive",
-    title: "Vestibular & Motion Sensitivity",
+    title: "Motion Sensitivity",
     reach: "Vertigo & dizziness from motion",
     detail: "The system setting for less motion is on. Wayfinder finds the animations that ignore it.",
-    wcag: "2.3.3 · 2.2.2",
+    wcag: "2.2.2 · 2.3.3",
     wcagDetails: [
-      {
-        code: "2.3.3",
-        name: "Animation from Interactions",
-        level: "AAA",
-        summary:
-          "Non-essential motion animations triggered by scrolling or interaction must respect prefers-reduced-motion: reduce. Wayfinder emulates reduced motion live and quiets non-compliant animations.",
-      },
       {
         code: "2.2.2",
         name: "Pause, Stop, Hide",
         level: "A",
         summary:
-          "Moving, blinking, or auto-scrolling content (like tickers or carousels) lasting over 5 seconds must be pauseable or stoppable. Wayfinder stops the motion. It does not add a pause button.",
+          "Content that moves by itself for more than 5 seconds needs a way to stop it. The repair stops the motion. It does not add a pause button.",
+      },
+      {
+        code: "2.3.3",
+        name: "Animation from Interactions",
+        level: "AAA",
+        summary:
+          "Motion that starts when you scroll or click must stop when the system setting for less motion is on.",
       },
     ],
     preset: "media-hub",
@@ -364,6 +365,18 @@ const DISABILITIES: DisabilityItem[] = [
 ];
 
 // 39 live runs on 2027-01-02: scripts/benchmark_personas.py --repeat 3
+const PROOF = [
+  { value: "13 → 0", title: "Runs that stopped at a barrier", text: "Of 39, before and after the repair. Each run is one task on one of our four demo pages." },
+  { value: "447 → 12", title: "Problems in the page", text: "In all 39 runs together. All 12 are missing captions, which a person must write." },
+  { value: "79 s", title: "For one complete audit", text: "The median time: try the task, repair the page, try the task again." },
+];
+
+// From the same runs: blocked before the repair
+const GROUP_NOTES: Record<string, string> = {
+  control: "These lenses change how you use the page. Before the repair, Gemini was blocked in 10 of 12 runs.",
+  see: "These lenses change what you get from the page. Before the repair, Gemini was blocked in 3 of 27 runs, each time because the page flashed. The other runs still found many problems.",
+};
+
 const BENCHMARKS = [
   {
     site: "Aurora Goods Checkout",
@@ -489,6 +502,22 @@ export function ShowcasePage({ onNavigate, onWatchStory }: ShowcasePageProps) {
           </div>
         </section>
 
+        {/* The proof comes first */}
+        <section className="promo-section promo-section-alt" aria-labelledby="proof-title">
+          <div className="promo-container">
+            <h2 id="proof-title" className="visually-hidden">Results of 39 live runs</h2>
+            <div className="three-col-grid proof-band">
+              {PROOF.map((p) => (
+                <div key={p.title}>
+                  <strong className="proof-number">{p.value}</strong>
+                  <h3>{p.title}</h3>
+                  <p>{p.text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* 3-Act Closed Loop */}
         <section className="promo-section">
           <div className="promo-container">
@@ -546,47 +575,53 @@ export function ShowcasePage({ onNavigate, onWatchStory }: ShowcasePageProps) {
               </p>
             </div>
 
-            <div className="disability-matrix">
-              {DISABILITIES.map((d) => {
-                const Icon = d.icon;
-                const href = `/studio?persona=${d.id}&preset=${d.preset}`;
-                return (
-                  <article key={d.id} className="promo-card disability-card">
-                    <div className="card-top-row">
-                      <span className="status-chip cobalt">
-                        <Icon size={12} aria-hidden="true" />
-                        {d.category}
-                      </span>
-                    </div>
-                    <h3>{d.title}</h3>
-                    <p className="promo-reach">{d.reach}</p>
-                    <p>{d.detail}</p>
-                    <div className="disability-card-footer">
-                      <button
-                        type="button"
-                        className="wcag-info-btn"
-                        aria-haspopup="dialog"
-                        onClick={() => setActiveWcagLens(d)}
-                      >
-                        <Info size={13} aria-hidden="true" />
-                        <span className="wcag-info-label">WCAG 2.2</span>
-                        <span className="mono wcag-info-codes">{d.wcag}</span>
-                        <span className="visually-hidden"> — explain criteria for {d.title}</span>
-                      </button>
-                      <a
-                        href={href}
-                        className="card-cta-link"
-                        onClick={(e) => go(e, "/studio", `?persona=${d.id}&preset=${d.preset}`)}
-                      >
-                        <span>Try this lens live</span>
-                        <span className="visually-hidden">: {d.title}</span>
-                        <ArrowRight size={14} aria-hidden="true" />
-                      </a>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+            {LENS_GROUPS.map((group) => (
+              <div key={group.id} className="lens-group">
+                <h3>{group.label}</h3>
+                <p>{GROUP_NOTES[group.id]}</p>
+                <div className="disability-matrix">
+                  {group.lenses.flatMap((id) => DISABILITIES.filter((d) => d.id === id)).map((d) => {
+                    const Icon = d.icon;
+                    const href = `/studio?persona=${d.id}&preset=${d.preset}`;
+                    return (
+                      <article key={d.id} className="promo-card disability-card">
+                        <div className="card-top-row">
+                          <span className="status-chip cobalt">
+                            <Icon size={12} aria-hidden="true" />
+                            {d.category}
+                          </span>
+                        </div>
+                        <h4>{d.title}</h4>
+                        <p className="promo-reach">{d.reach}</p>
+                        <p>{d.detail}</p>
+                        <div className="disability-card-footer">
+                          <button
+                            type="button"
+                            className="wcag-info-btn"
+                            aria-haspopup="dialog"
+                            onClick={() => setActiveWcagLens(d)}
+                          >
+                            <Info size={13} aria-hidden="true" />
+                            <span className="wcag-info-label">WCAG 2.2</span>
+                            <span className="mono wcag-info-codes">{d.wcag}</span>
+                            <span className="visually-hidden"> — explain criteria for {d.title}</span>
+                          </button>
+                          <a
+                            href={href}
+                            className="card-cta-link"
+                            onClick={(e) => go(e, "/studio", `?persona=${d.id}&preset=${d.preset}`)}
+                          >
+                            <span>Try this lens live</span>
+                            <span className="visually-hidden">: {d.title}</span>
+                            <ArrowRight size={14} aria-hidden="true" />
+                          </a>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </section>
 
@@ -650,13 +685,12 @@ export function ShowcasePage({ onNavigate, onWatchStory }: ShowcasePageProps) {
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>39 live runs, 39 tasks completed</h2>
+              <h2>The 39 runs, page by page</h2>
               <p>
                 We ran all 12 lenses three times each on the demo pages with the live Gemini models, and both modes of the
                 Tunnel Vision lens. Before the repair, the simulated user
                 was blocked in 13 runs. After the repair, the user completed the task in all 39. The largest change
-                is with Screen Reader, Switch Access, and Voice Control: from 0 of 9 tasks to 9 of 9. The findings went from 447 to
-                12, and all 12 are missing captions.
+                is with Screen Reader, Switch Access, and Voice Control: from 0 of 9 tasks to 9 of 9.
               </p>
             </div>
 

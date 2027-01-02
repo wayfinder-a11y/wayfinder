@@ -19,6 +19,7 @@ import { ShowcasePage } from "./pages/ShowcasePage";
 import type { AuthConfig, ColorVisionMode, DemoPreset, DeviceProfile, PersonaId, PersonaOption, VisionField } from "./types";
 import { recordedDate } from "./utils/recordedRun";
 import { buildMarkdownReport, downloadHtmlReport, downloadJsonReport } from "./utils/exportReport";
+import fallbackPersonas from "./utils/fallbackPersonas.json";
 
 const FALLBACK_PRESETS: DemoPreset[] = [
   {
@@ -59,140 +60,8 @@ const FALLBACK_PRESETS: DemoPreset[] = [
   },
 ];
 
-const FALLBACK_PERSONAS: PersonaOption[] = [
-  {
-    id: "screen_reader",
-    category: "vision",
-    label: "Screen Reader & Keyboard Only",
-    short_label: "Screen Reader",
-    description: "Zero pixels sent to AI. Navigates strictly via Accessibility Tree + keyboard.",
-    who_it_helps: "Blind & non-visual users relying on VoiceOver, NVDA, or JAWS.",
-    try_it_prompt: "Press Tab to step through the blindfolded spotlight and hear what a screen reader announces.",
-    wcag_focus: ["2.1.1 Keyboard", "4.1.2 Name, Role, Value"],
-    simulation_badge: "Blindfolded · A11y Tree + Keyboard",
-  },
-  {
-    id: "low_vision",
-    category: "vision",
-    label: "Low Vision (Cataract Blur + Loupe)",
-    short_label: "Low Vision",
-    description: "Cataract blur + contrast wash with a live 200% magnifier loupe.",
-    who_it_helps: "People with cataracts, macular degeneration, or aging vision.",
-    try_it_prompt: "Move your cursor to use the 200% loupe, then select Split to compare contrast.",
-    wcag_focus: ["1.4.3 Contrast", "1.4.4 Resize Text"],
-    simulation_badge: "Optical Blur · 200% Loupe",
-  },
-  {
-    id: "color_blind",
-    category: "vision",
-    label: "Color Blindness (Deuteranopia)",
-    short_label: "Color Blind",
-    description: "Published Machado 2009 red-green color deficiency model.",
-    who_it_helps: "Users with red-green color vision deficiency (~300M globally).",
-    try_it_prompt: "Find an open date on the right side of the line. Then drag the line, and look again.",
-    wcag_focus: ["1.4.1 Use of Color", "3.3.1 Error Identification"],
-    simulation_badge: "Deuteranopia Matrix",
-  },
-  {
-    id: "tunnel_vision",
-    category: "vision",
-    label: "Tunnel Vision & Center Loss",
-    short_label: "Tunnel Vision",
-    description: "Tunnel: you see only a circle around your pointer. Center loss: a gray patch covers the point that you look at.",
-    who_it_helps: "People with glaucoma or retinitis pigmentosa (tunnel), and people with macular degeneration (center loss).",
-    try_it_prompt: "Move your pointer to find the close button. Then change Tunnel to Center loss, and try to read a label.",
-    wcag_focus: ["1.4.10 Reflow", "2.4.11 Focus Not Obscured"],
-    simulation_badge: "Tunnel or Center Loss",
-  },
-  {
-    id: "magnifier_reflow",
-    category: "vision",
-    label: "200% Magnifier & Reflow",
-    short_label: "Reflow 200%",
-    description: "Simulates 200% browser zoom where fixed-width layouts clip off-edge and force horizontal scrolling.",
-    who_it_helps: "Low-vision users relying on OS/browser zoom (150–400%) and small-screen users.",
-    try_it_prompt: "Pan your cursor across the 200%-zoomed viewport to spot right-edge overflow or clipped buttons.",
-    wcag_focus: ["1.4.10 Reflow", "1.4.4 Resize Text"],
-    simulation_badge: "200% Zoom · Reflow Audit",
-  },
-  {
-    id: "deaf_hard_of_hearing",
-    category: "hearing",
-    label: "Deaf / Hard of Hearing (Captions & Alerts)",
-    short_label: "Deaf / HoH",
-    description: "Zero audio perception. Flags uncaptioned media, unmuted autoplay, and sound-only cues.",
-    who_it_helps: "Deaf and hard-of-hearing users (~430M globally) and anyone in silent environments.",
-    try_it_prompt: "Imagine all audio is muted — inspect videos and alerts for captions, transcripts, and visible cues.",
-    wcag_focus: ["1.2.2 Captions", "1.4.2 Audio Control"],
-    simulation_badge: "Audio Muted · Caption Audit",
-  },
-  {
-    id: "motor_tremor",
-    category: "motor",
-    label: "Motor Tremor & Precision",
-    short_label: "Motor Tremor",
-    description: "Oscillating pointer tremor scaled by intensity with <24px slip detection.",
-    who_it_helps: "Users with Parkinson's disease, essential tremor, or arthritis.",
-    try_it_prompt: "Try clicking date 14 on Metro Civic Portal while your cursor shakes!",
-    wcag_focus: ["2.5.8 Target Size", "2.5.5 Target Size (Enhanced)"],
-    simulation_badge: "Oscillating Tremor · 24px Check",
-  },
-  {
-    id: "switch_access",
-    category: "motor",
-    label: "Switch Access (Single-Switch Scan)",
-    short_label: "Switch Access",
-    description: "Forward-only Tab linear scan + Space/Enter activation (no Escape/mouse).",
-    who_it_helps: "Users with ALS, quadriplegia, or severe mobility impairments.",
-    try_it_prompt: "Start Auto-Scan and tap Activate Switch (Space) when focus hits your target.",
-    wcag_focus: ["2.1.2 No Keyboard Trap", "2.4.3 Focus Order"],
-    simulation_badge: "1-Button Linear Scan",
-  },
-  {
-    id: "voice_control",
-    category: "motor",
-    label: "Voice Control",
-    short_label: "Voice Control",
-    description: "You say the words that you see, for example “Click Save changes”. A control with a different hidden name does not react.",
-    who_it_helps: "People who cannot use their hands well, for example with a spinal cord injury, repetitive strain injury, or arthritis.",
-    try_it_prompt: "On Nimbus Billing, say or type “Click Accept”: it works. Then say “Click Workspace”: nothing happens, because the page does not tell your software that it is a button.",
-    wcag_focus: ["2.5.3 Label in Name", "4.1.2 Name, Role, Value"],
-    simulation_badge: "Spoken Commands · Visible Words Only",
-  },
-  {
-    id: "cognitive_dyslexia",
-    category: "cognitive",
-    label: "Cognitive & Dyslexia Load",
-    short_label: "Dyslexia",
-    description: "Visual crowding ghosting and contrast fatigue on dense placeholder-only forms.",
-    who_it_helps: "Neurodivergent users with dyslexia, ADHD, or reading fatigue.",
-    try_it_prompt: "Read the fine print and toggle the Focus Ruler reading guide to compare.",
-    wcag_focus: ["3.3.2 Labels", "1.4.12 Text Spacing"],
-    simulation_badge: "Visual Crowding · Focus Ruler",
-  },
-  {
-    id: "photosensitive_epilepsy",
-    category: "cognitive",
-    label: "Photosensitive Epilepsy",
-    short_label: "Epilepsy",
-    description: "Finds content that flashes more than three times in one second. Wayfinder holds these animations, in every lens. It does not check videos or GIF files.",
-    who_it_helps: "People with photosensitive epilepsy. Fast flashes can cause a seizure.",
-    try_it_prompt: "Open Pulse Media. A cover shows where the page flashes, and how many times in one second.",
-    wcag_focus: ["2.3.1 Three Flashes", "2.2.2 Pause, Stop, Hide"],
-    simulation_badge: "Flash Meter · Animations Held",
-  },
-  {
-    id: "vestibular_motion",
-    category: "cognitive",
-    label: "Vestibular & Motion Sensitivity",
-    short_label: "Motion",
-    description: "Tests prefers-reduced-motion: reduce and flags unstoppable animations or tickers.",
-    who_it_helps: "People who get dizzy from motion on the screen.",
-    try_it_prompt: "Scan for spinning icons, marquees, or tickers that ignore reduced-motion settings.",
-    wcag_focus: ["2.3.3 Animation", "2.2.2 Pause, Stop, Hide"],
-    simulation_badge: "Reduced-Motion Audit",
-  },
-];
+// The same texts as in backend/app/personas.py. A test compares them.
+const FALLBACK_PERSONAS = fallbackPersonas as PersonaOption[];
 
 const VALID_ROUTES = new Set<RoutePath>(["/", "/studio", "/cabinet", "/impact", "/how-it-works", "/extension", "/brand"]);
 const STORY = { preset: "saas-billing", persona: "voice_control" as PersonaId };

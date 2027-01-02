@@ -1,0 +1,181 @@
+[
+  {
+    "id": "screen_reader",
+    "category": "vision",
+    "label": "Screen Reader & Keyboard Only",
+    "short_label": "Screen Reader",
+    "description": "The picture is dark. You use only the keyboard, and you hear the name of each control. Gemini gets no picture either. A real screen reader can do more, for example jump from heading to heading.",
+    "who_it_helps": "Blind people who use a screen reader, for example VoiceOver, NVDA, or JAWS, and people who use only the keyboard. About 43 million people are blind.",
+    "try_it_prompt": "On Aurora, click the page, then press Tab. Try to close the pop-up.",
+    "wcag_focus": [
+      "2.1.1 Keyboard",
+      "4.1.2 Name, Role, Value",
+      "2.4.7 Focus Visible"
+    ],
+    "simulation_badge": "No picture · Keyboard only"
+  },
+  {
+    "id": "low_vision",
+    "category": "vision",
+    "label": "Low Vision (Cataract Blur + Loupe)",
+    "short_label": "Low Vision",
+    "description": "The page is blurred and pale, as with a cataract. A magnifier follows your pointer.",
+    "who_it_helps": "People with a cataract, with macular degeneration, or with weak eyesight in old age. About 295 million people have a moderate or severe vision loss.",
+    "try_it_prompt": "Move your pointer over the small gray text to read it with the magnifier. Then select Split to see the original.",
+    "wcag_focus": [
+      "1.4.3 Contrast (Minimum)",
+      "1.4.4 Resize Text",
+      "2.4.7 Focus Visible"
+    ],
+    "simulation_badge": "Blur · Less contrast · Magnifier"
+  },
+  {
+    "id": "color_blind",
+    "category": "vision",
+    "label": "Color Blindness (Deuteranopia)",
+    "short_label": "Color Blind",
+    "description": "Red and green look almost the same, from a published vision model (Machado 2009). You can select the type: green-blind, red-blind, or blue-blind.",
+    "who_it_helps": "About 1 in 12 men and 1 in 200 women. That is about 300 million people.",
+    "try_it_prompt": "On Metro Civic, find a date that is still open. Then select Split, and drag the line over the calendar.",
+    "wcag_focus": [
+      "1.4.1 Use of Color",
+      "1.4.3 Contrast (Minimum)",
+      "3.3.1 Error Identification"
+    ],
+    "simulation_badge": "Red and green look alike"
+  },
+  {
+    "id": "tunnel_vision",
+    "category": "vision",
+    "label": "Tunnel Vision & Center Loss",
+    "short_label": "Tunnel Vision",
+    "description": "Tunnel: you see only a circle around your pointer. Center loss: a gray patch covers the point that you look at.",
+    "who_it_helps": "People with glaucoma or retinitis pigmentosa (tunnel), and people with macular degeneration (center loss).",
+    "try_it_prompt": "Move your pointer to find the close button. Then change Tunnel to Center loss, and try to read a label.",
+    "wcag_focus": [
+      "1.4.10 Reflow",
+      "3.3.1 Error Identification",
+      "2.4.11 Focus Not Obscured"
+    ],
+    "simulation_badge": "Tunnel or Center Loss · Follows Your Pointer"
+  },
+  {
+    "id": "deaf_hard_of_hearing",
+    "category": "hearing",
+    "label": "Deaf / Hard of Hearing (Captions & Alerts)",
+    "short_label": "Deaf / HoH",
+    "description": "There is no sound. Videos without captions, and alerts that only make a noise, become barriers.",
+    "who_it_helps": "Deaf people and people who hear badly. About 430 million people have a disabling hearing loss.",
+    "try_it_prompt": "On Pulse Media, find out what the video says, and when an alert sounds. You can use only what you see.",
+    "wcag_focus": [
+      "1.2.2 Captions (Prerecorded)",
+      "1.2.1 Audio-only & Video-only",
+      "1.4.2 Audio Control"
+    ],
+    "simulation_badge": "No sound"
+  },
+  {
+    "id": "motor_tremor",
+    "category": "motor",
+    "label": "Motor Tremor & Precision",
+    "short_label": "Motor Tremor",
+    "description": "Your pointer shakes, and your clicks land up to 15 px beside the point that you aim at. Small buttons are easy to miss.",
+    "who_it_helps": "People with Parkinson's disease, essential tremor, arthritis, or cerebral palsy.",
+    "try_it_prompt": "On Metro Civic, try to click January 14.",
+    "wcag_focus": [
+      "2.5.8 Target Size (Minimum)",
+      "2.5.5 Target Size (Enhanced)",
+      "2.1.1 Keyboard"
+    ],
+    "simulation_badge": "Shaking pointer · Clicks can miss"
+  },
+  {
+    "id": "switch_access",
+    "category": "motor",
+    "label": "Switch Access (Single-Switch Scan)",
+    "short_label": "Switch Access",
+    "description": "One button moves forward through the page, and one selects. You cannot go back, and you have no mouse.",
+    "who_it_helps": "People who can press only one or two buttons, for example with ALS or a high spinal cord injury.",
+    "try_it_prompt": "Select Start Auto-Scan. When the light reaches the control that you want, select Activate Switch or press Space.",
+    "wcag_focus": [
+      "2.1.2 No Keyboard Trap",
+      "2.4.3 Focus Order",
+      "2.4.1 Bypass Blocks"
+    ],
+    "simulation_badge": "Forward and select only"
+  },
+  {
+    "id": "voice_control",
+    "category": "motor",
+    "label": "Voice Control",
+    "short_label": "Voice Control",
+    "description": "You say the words that you see, for example “Click Save changes”. A control with a different hidden name does not react.",
+    "who_it_helps": "People who cannot use their hands well, for example with a spinal cord injury, repetitive strain injury, or arthritis.",
+    "try_it_prompt": "On Nimbus Billing, say or type “Click Accept”: it works. Then say “Click Workspace”: nothing happens, because the page does not tell your software that it is a button.",
+    "wcag_focus": [
+      "2.5.3 Label in Name",
+      "4.1.2 Name, Role, Value",
+      "2.1.1 Keyboard"
+    ],
+    "simulation_badge": "Spoken Commands · Visible Words Only"
+  },
+  {
+    "id": "cognitive_dyslexia",
+    "category": "cognitive",
+    "label": "Cognitive & Dyslexia Load",
+    "short_label": "Dyslexia",
+    "description": "Dyslexia is different for each person. This lens shows one effect: letters crowd together, and the text has less contrast.",
+    "who_it_helps": "People with dyslexia (up to 1 in 10, an estimate), ADHD, or trouble with concentration.",
+    "try_it_prompt": "On Aurora, read the small print and fill in the form. Then turn on the Focus Ruler and compare.",
+    "wcag_focus": [
+      "3.3.2 Labels or Instructions",
+      "1.4.12 Text Spacing",
+      "3.2.2 On Input"
+    ],
+    "simulation_badge": "Crowded letters · Less contrast"
+  },
+  {
+    "id": "vestibular_motion",
+    "category": "cognitive",
+    "label": "Vestibular & Motion Sensitivity",
+    "short_label": "Motion",
+    "description": "The system setting for less motion is on. Wayfinder lists each animation that ignores it.",
+    "who_it_helps": "People who get dizzy or sick from motion on a screen, for example with a vestibular disorder.",
+    "try_it_prompt": "On Pulse Media, look for text that scrolls by itself, icons that turn, and banners that move.",
+    "wcag_focus": [
+      "2.3.3 Animation from Interactions",
+      "2.2.2 Pause, Stop, Hide",
+      "2.3.1 Three Flashes"
+    ],
+    "simulation_badge": "Less motion is on"
+  },
+  {
+    "id": "photosensitive_epilepsy",
+    "category": "cognitive",
+    "label": "Photosensitive Epilepsy",
+    "short_label": "Epilepsy",
+    "description": "Finds content that flashes more than three times in one second. Wayfinder holds these animations, in every lens. It does not check videos or GIF files.",
+    "who_it_helps": "People with photosensitive epilepsy. Fast flashes can cause a seizure.",
+    "try_it_prompt": "Open Pulse Media. A cover shows where the page flashes, and how many times in one second.",
+    "wcag_focus": [
+      "2.3.1 Three Flashes or Below Threshold",
+      "2.2.2 Pause, Stop, Hide"
+    ],
+    "simulation_badge": "Flash Meter · Animations Held"
+  },
+  {
+    "id": "magnifier_reflow",
+    "category": "vision",
+    "label": "200% Magnifier & Reflow",
+    "short_label": "Reflow 200%",
+    "description": "The page is enlarged to 200%, and only a part of it fits. Wayfinder also measures what gets cut off in a narrow window.",
+    "who_it_helps": "People with low vision who enlarge the page, and everybody with a small window.",
+    "try_it_prompt": "On Pulse Media, move your pointer to see the rest of the page. Look for parts that are cut off on the right.",
+    "wcag_focus": [
+      "1.4.10 Reflow",
+      "1.4.4 Resize Text",
+      "1.4.12 Text Spacing"
+    ],
+    "simulation_badge": "200% zoom"
+  }
+]

@@ -149,7 +149,7 @@ export function A2UIRenderer({
               <div className="card-top-row">
                 <span className="status-chip cobalt">
                   <Eye size={13} aria-hidden="true" />
-                  {selectedPersona.category.toUpperCase()} · {selectedPersona.short_label}
+                  {selectedPersona.simulation_badge}
                 </span>
                 {previewIssuesCount !== null && (
                   <span className={`status-chip ${previewIssuesCount > 0 ? "danger" : "success"}`}>

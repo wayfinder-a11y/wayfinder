@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import sys
 from pathlib import Path
 
@@ -370,3 +371,11 @@ def test_ws_invalid_url_emits_error_without_dropping():
             err2 = ws.receive_json()
             assert err2["type"] == "error"
             assert err2["code"] == "preview_failed"
+
+
+@pytest.mark.asyncio
+async def test_the_lens_texts_in_the_page_are_the_texts_of_the_server():
+    from app.main import list_presets
+
+    copy = Path(__file__).resolve().parents[2] / "frontend" / "src" / "utils" / "fallbackPersonas.json"
+    assert json.loads(copy.read_text(encoding="utf-8")) == (await list_presets())["personas"]

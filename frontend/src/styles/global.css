@@ -2402,7 +2402,8 @@ dialog.auth-dialog {
   background: var(--bg-surface);
 }
 
-.promo-card h3 {
+.promo-card h3,
+.promo-card h4 {
   margin: 0;
   font-size: 17px;
   font-weight: 700;
@@ -2555,6 +2556,35 @@ dialog.auth-dialog {
 .promo-cta-band p {
   margin: 0;
   color: var(--text-secondary);
+}
+
+.proof-number {
+  display: block;
+  font-size: clamp(34px, 4.4vw, 48px);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.proof-band h3 {
+  margin: 8px 0 4px;
+  font-size: 17px;
+}
+.proof-band p,
+.lens-group > p {
+  margin: 0;
+  max-width: 68ch;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.lens-group + .lens-group {
+  margin-top: 32px;
+}
+.lens-group > h3 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+.lens-group > .disability-matrix {
+  margin-top: 16px;
 }
 
 /* Architecture table */

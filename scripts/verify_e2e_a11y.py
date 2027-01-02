@@ -479,7 +479,7 @@ async def main() -> int:
                     focused_same = await first_wcag_btn.evaluate("el => document.activeElement === el")
                     assert focused_same, f"Focus did not return to first WCAG button after Escape ({theme})"
 
-                    await wcag_btns.nth(3).click()
+                    await page.get_by_role("button", name="explain criteria for Tunnel Vision").click()
                     await dlg.wait_for(state="visible", timeout=5000)
                     dlg_tv_txt = await dlg.inner_text()
                     assert "1.4.10" in dlg_tv_txt and "2.4.11" in dlg_tv_txt, dlg_tv_txt[:220]
