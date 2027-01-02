@@ -115,3 +115,18 @@ async def test_keyboard_audit_recognizes_border_color_focus_ring():
 
     assert "#border-focus" not in audit.invisible_focus_selectors, audit
     assert "#no-focus" in audit.invisible_focus_selectors, audit
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("presses", "skipped"), [(6, []), (30, ["#no-key"])])
+async def test_controls_after_the_last_key_press_are_not_skipped(presses, skipped):
+    links = "".join(f'<a href="#{n}">Link {n}</a> ' for n in range(10))
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        ctx = await browser.new_context(viewport={"width": 1280, "height": 800})
+        page = await ctx.new_page()
+        await page.set_content(f"""<!doctype html><html lang="en"><title>t</title><body>{links}
+            <div id="key" onclick="1" tabindex="0">Can</div><div id="no-key" onclick="1">Cannot</div></body></html>""")
+        audit = await PlaywrightCDPSession(ctx, page).audit_keyboard_navigation(max_tabs=presses)
+        await browser.close()
+    assert audit.skipped_clickable_selectors == skipped

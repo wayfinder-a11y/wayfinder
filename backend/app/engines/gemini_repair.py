@@ -21,7 +21,10 @@ MIN_KEPT_SOURCE = 0.6
 
 
 class RepairEngine(GeminiClient):
-    """Writes the live patch and the source change with Gemini 4 Neon."""
+    """Writes the live patch and the source change with Gemini."""
+
+    # (planner, coder) for the live patch. Without a planner, the coder works from the findings alone.
+    repair_models: tuple[str, str] = ("", settings.model_healer)
 
     async def synthesize_patch(
         self,
@@ -63,8 +66,7 @@ class RepairEngine(GeminiClient):
             )
         retry_note = f"\nREPORT ABOUT THE PREVIOUS PATCH (act on it): {retry_error}\n" if retry_error else ""
 
-        prompt = f"""You are a principal web accessibility engineer (WCAG 2.2 AA/AAA + Modern Web Guidance).
-An AI user simulating '{PERSONA_SPECS[persona].label}' tried to achieve: "{goal}"
+        facts = f"""An AI user simulating '{PERSONA_SPECS[persona].label}' tried to achieve: "{goal}"
 and encountered accessibility barriers.
 
 ### Failing User Trace
@@ -80,7 +82,13 @@ and encountered accessibility barriers.
 ```html
 {probe.compact_html}
 ```
-{retry_note}
+{retry_note}"""
+        picture = [types.Part.from_bytes(data=failing_jpeg, mime_type="image/jpeg")] if failing_jpeg else []
+        planner, coder = self.repair_models
+        plan = await self._plan_repair(planner, facts, picture) if planner else ""
+
+        prompt = f"""You are a principal web accessibility engineer (WCAG 2.2 AA/AAA + Modern Web Guidance).
+{facts}{plan}
 
 Generate a SURGICAL, IDEMPOTENT live patch (css_patch + js_patch) that fixes ALL real accessibility barriers on this page so the exact same disabled persona can complete the goal effortlessly!
 
@@ -116,14 +124,10 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
 4. Keep `summary`, `expected_impact`, and each `explanation` to one or two short sentences. Write `pr_title` as a short commit title.
 """
 
-        contents: list[Any] = [prompt]
-        if failing_jpeg:
-            contents.append(types.Part.from_bytes(data=failing_jpeg, mime_type="image/jpeg"))
-
         async def _call() -> PatchProposal:
             resp = await client.aio.models.generate_content(
-                model=settings.model_healer,
-                contents=contents,
+                model=coder,
+                contents=[prompt, *picture],
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
                     response_schema=PatchAnswer,
@@ -145,6 +149,28 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
 
         proposal.js_patch = guard_observers(proposal.js_patch)
         return proposal
+
+    async def _plan_repair(self, model: str, facts: str, picture: list[types.Part]) -> str:
+        """Ask the planner what to change. The coder then writes the code."""
+        prompt = f"""You are the lead accessibility engineer. Another engineer writes the code from your plan.
+{facts}
+
+Write the plan: at most 20 short lines. Group findings that need the same change. For each group give the selectors, the exact change
+(role, name, state, key handling, color, or size), and what can break on this page (for example a handler that must still run, a part that
+the page draws again, or a state that only a class shows). Think about the goal of the user first. Write no code."""
+
+        async def _call() -> str:
+            resp = await self._get_client().aio.models.generate_content(
+                model=model,
+                contents=[prompt, *picture],
+                config=types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_level="low"), max_output_tokens=2500),
+            )
+            if not (resp.text or "").strip():
+                raise EmptyAnswer("Gemini returned no plan")
+            return resp.text.strip()
+
+        plan = await self._with_retry(_call, retries=2, timeout=40.0)
+        return f"\n### Plan of the lead engineer (follow it, and also obey all rules below)\n{plan}\n"
 
     async def generate_source_patch(
         self,

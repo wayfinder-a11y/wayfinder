@@ -497,7 +497,7 @@ class WayfinderSessionController:
                 return
 
             try:
-                probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=12)
+                probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=40)
             except Exception:
                 pass
 
@@ -904,7 +904,7 @@ class WayfinderSessionController:
                         repair_attempt=1,
                     )
                     try:
-                        after_last_probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=12)
+                        after_last_probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=40)
                     except Exception:
                         pass
                     repair_jpeg = await browser.capture_jpeg(quality=70)
@@ -994,7 +994,7 @@ class WayfinderSessionController:
     async def _audit_for_persona(self, browser: BrowserSession, persona: PersonaId, probe: DOMProbeFacts) -> None:
         """Add the keyboard path and the findings that only this persona meets. The repair also works without them."""
         try:
-            probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=12)
+            probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=40)
         except Exception:
             pass
         try:

@@ -549,11 +549,13 @@ class PlaywrightCDPSession:
                     trap_selectors = sorted(uniq)
                     break
 
+        # When the key presses run out before the end of the page, an unvisited control is not a skipped control
+        reached_end = len(visited) < max_tabs or "body" in visited[1:]
         visited_set = set(visited)
         skipped_clickables: list[str] = []
         for c in candidates:
             csel = c["selector"]
-            if c["isCustomClickable"] and csel not in visited_set and csel not in skipped_clickables:
+            if reached_end and c["isCustomClickable"] and csel not in visited_set and csel not in skipped_clickables:
                 skipped_clickables.append(csel)
         skipped_clickables = skipped_clickables[:12]
 
