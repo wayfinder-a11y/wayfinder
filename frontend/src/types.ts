@@ -249,6 +249,23 @@ export interface SavedRunDTO {
   created_at: number;
 }
 
+export interface SavedAuditDTO {
+  id: string;
+  target_url: string;
+  goal: string;
+  persona: string;
+  device: DeviceProfile;
+  demo_id: string | null;
+  status: "running" | "complete" | "stopped" | "failed";
+  before_status: string;
+  after_status: string;
+  before_issues_count: number | null;
+  after_issues_count: number | null;
+  has_pictures: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
 export interface VCSConnectionDTO {
   id: string;
   provider: VCSProviderType;

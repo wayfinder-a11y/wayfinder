@@ -8,9 +8,10 @@ from collections.abc import Awaitable, Callable, Coroutine
 from itertools import cycle
 import time
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from app.a2ui import FINDING_NAMES, WHOLE_PAGE, compile_inspector_surface, compile_quick_scan_surface, confirmed_fixes
+from app.audit_log import SAVE_EVERY_S, AuditLog, RecordingSink
 from app.auth_firebase import FirebaseUser, LoginRequired, check_login, has_access, verify_firebase_token
 from app.auth_secrets import SecretVault, origin_string
 from app.config import settings
@@ -35,7 +36,7 @@ from app.models import (
     StepRecord,
 )
 from app.personas import remap_magnifier_normalized_coords, transform_visual_for_persona
-from app.presets import get_preset_by_url
+from app.presets import DEMO_PRESETS, get_preset_by_url
 from app.protocols.agent import AgentEngine
 from app.protocols.browser import BrowserDriver, BrowserSession
 from app.protocols.channel import RealtimeSink
@@ -95,7 +96,7 @@ class WayfinderSessionController:
         visit: Visit | None = None,
     ) -> None:
         self.session_id = session_id
-        self._sink = sink
+        self._sink: RealtimeSink = RecordingSink(sink, self._log_message)
         self._driver = driver
         self._engine = engine
         self._semaphore = semaphore
@@ -139,6 +140,84 @@ class WayfinderSessionController:
         self._max_progress_pct: int = 0
         self._hold_picture = False  # no picture of the page while it loads again
         self._stop_notes: dict[str, str] = {}  # why a pass stopped before the goal
+        # The saved form of the audit that runs now. Only a person with an account has a history.
+        self._audit_log: AuditLog | None = None
+        self._audit_id: str | None = None
+        self._audit_status: Literal["running", "complete", "stopped", "failed"] = "running"
+        self._audit_since_ms = 0
+        self._audit_has_pictures = True
+        self._audit_saved_at = 0.0
+        self._audit_saving: asyncio.Task[None] | None = None
+
+    def _log_message(self, message: dict[str, Any]) -> None:
+        if self._audit_log is None:
+            return
+        self._audit_log.add(message)
+        waits = self._audit_saving is not None and not self._audit_saving.done()
+        if self._audit_id and not waits and time.monotonic() - self._audit_saved_at >= SAVE_EVERY_S:
+            self._audit_saving = asyncio.create_task(self._save_audit())
+
+    async def _save_audit(self) -> bool:
+        log, audit_id, uid, payload = self._audit_log, self._audit_id, self._user_uid, self._payload
+        if not (log and audit_id and uid and payload and self._cabinet_store):
+            return False
+        self._audit_saved_at = time.monotonic()
+        result = self._summary
+        preset = get_preset_by_url(payload.target_url)
+        facts = {
+            "target_url": self._safe_redact(payload.target_url),
+            "goal": self._safe_redact(payload.goal),
+            "persona": payload.persona.value,
+            "device": payload.device,
+            "demo_id": preset.id if preset else None,
+            "status": self._audit_status,
+            "before_status": result.before_status if result else "",
+            "after_status": result.after_status if result else "",
+            "before_issues_count": result.before_issues_count if result else None,
+            "after_issues_count": result.after_issues_count if result else None,
+            "has_pictures": self._audit_has_pictures,
+            "created_at": self._audit_since_ms,
+        }
+        try:
+            await self._cabinet_store.save_audit(uid, audit_id, facts, await asyncio.to_thread(log.pack))
+            return True
+        except Exception as exc:  # an audit never stops because of its history
+            logger.warning("The audit was not saved: %s", type(exc).__name__)
+            return False
+
+    async def _begin_history(self) -> None:
+        """The audit is paid for now, so its result must not get lost."""
+        if not self._user_uid or not self._cabinet_store or self._audit_log is None:
+            return
+        self._audit_id = f"audit_{uuid.uuid4().hex[:16]}"
+        self._audit_since_ms = int(time.time() * 1000)
+        if await self._save_audit():
+            await self._sink.send_json({"type": "audit_saved", "id": self._audit_id})
+        else:
+            self._audit_id = None
+
+    async def _end_history(self) -> None:
+        if self._audit_id:
+            if self._audit_saving is not None:
+                await asyncio.wait({self._audit_saving})
+            if self._audit_status == "running":
+                self._audit_status = "stopped"
+            await self._save_audit()
+        self._audit_log = self._audit_id = self._audit_saving = None
+
+    @property
+    def works_for_history(self) -> bool:
+        """True: the audit must continue when the person leaves."""
+        return self._audit_id is not None and self._run_task is not None and not self._run_task.done()
+
+    async def finish_alone(self) -> None:
+        """The person closed the tab or changed to another window. Finish the audit, save it, and free the browser."""
+        try:
+            if self._run_task and self._payload:
+                self._payload.enable_tts = False  # nobody listens
+                await asyncio.wait({self._run_task})
+        finally:
+            await self.close()
 
     def _touch_activity(self) -> None:
         self._last_activity_ts = time.monotonic()
@@ -654,6 +733,9 @@ class WayfinderSessionController:
         self._scan_groups = {}
         self._max_progress_pct = 0
         self._payload = payload
+        private = bool((self._vault and self._vault.has_any()) or (payload.auth and SecretVault(payload.auth).has_any()))
+        self._audit_log = AuditLog(private=private, redact=self._safe_redact)
+        self._audit_has_pictures, self._audit_status, self._audit_id = not private, "running", None
 
         self._run_task = asyncio.create_task(self._run_with_limit(payload))
 
@@ -729,6 +811,12 @@ class WayfinderSessionController:
         return self._browser
 
     async def _run_with_limit(self, payload: StartRunPayload) -> None:
+        try:
+            await self._run_limited(payload)
+        finally:
+            await self._end_history()
+
+    async def _run_limited(self, payload: StartRunPayload) -> None:
         """A visitor must always get a result or a message, also when a part of the run never returns."""
         if self._charge_run and self._engine.is_configured:
             try:
@@ -818,7 +906,12 @@ class WayfinderSessionController:
                 await self._set_phase(PhaseId.IDLE, "Stopped at anti-bot gate.")
                 return
 
+            if preset is None and payload.goal.strip() in {p.default_goal for p in DEMO_PRESETS}:
+                # The task of a demo page has no meaning on another page, and its failure is not a barrier
+                payload.goal = infer_goal(initial_probe)
+                await self._sink.send_json({"type": "goal_changed", "goal": payload.goal})
             await self._pay_for_run()
+            await self._begin_history()
             await add_keyboard_trap(browser, initial_probe)
             before_total = len(initial_probe.issues)
             before_axe = after_axe = await self._count_axe(browser)
@@ -1122,6 +1215,7 @@ class WayfinderSessionController:
             await self._set_phase(PhaseId.IDLE, "")
             await self._send_limit(limit)
         except Exception as exc:
+            self._audit_status = "failed"
             logger.error("Audit failed: %s: %s", type(exc).__name__, self._safe_redact(str(exc)))
             await self._sink.send_json(
                 {
@@ -1189,6 +1283,7 @@ class WayfinderSessionController:
         )
 
     async def _finish_run(self, payload: StartRunPayload, summary: RunSummary, *, started_at: float) -> None:
+        self._audit_status = "complete"
         await self._emit_progress(
             stage="complete",
             substep=f"Complete · {summary.before_issues_count} → {summary.after_issues_count} findings",

@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { AuthSecretsDialog } from "../components/AuthSecretsDialog";
+import { AuditHistory } from "../components/cabinet/AuditHistory";
 import { ProviderCard } from "../components/cabinet/ProviderCard";
 import { ProviderDialog } from "../components/cabinet/ProviderDialog";
 import { SiteCard } from "../components/cabinet/SiteCard";
@@ -20,12 +21,14 @@ import type { RoutePath } from "../components/StudioHeader";
 import { useAuth } from "../hooks/useAuth";
 import type {
   AuthConfig,
+  SavedAuditDTO,
   SavedRunDTO,
   SavedSiteDTO,
   VCSConnectionDTO,
   VCSOAuthProvidersStatus,
 } from "../types";
 import { apiErrorText } from "../utils/apiError";
+import { deleteAudit, listAudits, shownPage } from "../utils/auditHistory";
 
 interface CabinetPageProps {
   onNavigate: (path: RoutePath, query?: string) => void;
@@ -47,6 +50,8 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
 
   const [sites, setSites] = useState<SavedSiteDTO[]>([]);
   const [vcsList, setVcsList] = useState<VCSConnectionDTO[]>([]);
+  const [audits, setAudits] = useState<SavedAuditDTO[]>([]);
+  const auditsHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const [oauthProviders, setOauthProviders] = useState<VCSOAuthProvidersStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -85,7 +90,8 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
     setBusy(true);
     setError(null);
     try {
-      const [s, v] = await Promise.all([authFetch("/api/cabinet/sites"), authFetch("/api/cabinet/vcs")]);
+      const [s, v, a] = await Promise.all([authFetch("/api/cabinet/sites"), authFetch("/api/cabinet/vcs"), listAudits(getIdToken)]);
+      setAudits(a);
       setSites(s);
       setVcsList(v);
     } catch (err) {
@@ -93,7 +99,7 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
     } finally {
       setBusy(false);
     }
-  }, [authFetch, user]);
+  }, [authFetch, getIdToken, user]);
 
   useEffect(() => {
     fetch("/api/cabinet/vcs/providers")
@@ -128,6 +134,7 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
     else {
       setSites([]);
       setVcsList([]);
+      setAudits([]);
       setExpandedRuns({});
     }
   }, [refreshAll, user]);
@@ -148,6 +155,19 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
       await refreshAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete website.");
+    }
+  };
+
+  const removeAudit = async (audit: SavedAuditDTO) => {
+    if (!window.confirm(`Delete this audit of ${shownPage(audit.target_url)}? You cannot get it back.`)) return;
+    setError(null);
+    try {
+      await deleteAudit(getIdToken, audit.id);
+      setNotice("The audit is deleted.");
+      auditsHeadingRef.current?.focus();
+      await refreshAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The audit was not deleted. Try again.");
     }
   };
 
@@ -363,8 +383,24 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
               </div>
             </section>
 
-            {/* Connected Source Code Systems */}
             <section className="promo-section">
+              <div className="promo-container">
+                <div className="cabinet-section-bar">
+                  <div>
+                    <h2 ref={auditsHeadingRef} tabIndex={-1}>Your audits ({audits.length})</h2>
+                    <p>Wayfinder saves your newest 30 audits with their pictures. Only you can open them, and you can delete them.</p>
+                  </div>
+                </div>
+                <AuditHistory
+                  audits={audits}
+                  onOpen={(audit) => onNavigate("/studio", `?audit=${audit.id}`)}
+                  onDelete={(audit) => void removeAudit(audit)}
+                />
+              </div>
+            </section>
+
+            {/* Connected Source Code Systems */}
+            <section className="promo-section promo-section-alt">
               <div className="promo-container">
                 <div className="cabinet-section-bar">
                   <div>

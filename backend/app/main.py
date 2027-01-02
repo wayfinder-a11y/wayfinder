@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
+from app.audit_log import shown_status
 from app.auth_firebase import FirebaseUser, LoginRequired, check_login, get_current_user, get_optional_user
 from app.auth_secrets import SecretVault
 from app.cabinet_store import CabinetStore, FirestoreCabinetStore
@@ -40,6 +41,7 @@ from app.models import (
     CreatePRRequest,
     CreatePRResponse,
     PreviewRequestPayload,
+    SavedAuditDTO,
     SavedRunDTO,
     SavedSiteCreate,
     SavedSiteDTO,
@@ -85,6 +87,7 @@ cabinet_store: CabinetStore = FirestoreCabinetStore()
 vault_crypto = EnvelopeCrypto()
 usage_guard = service_guard()
 visitor_limits = VisitorLimits()
+unattended: set[asyncio.Task[None]] = set()  # audits that continue without their person
 
 
 async def signed_in(user: FirebaseUser | None = Depends(get_optional_user)) -> None:
@@ -248,6 +251,9 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        for task in unattended:  # each one saves what it has
+            task.cancel()
+        await asyncio.gather(*unattended, return_exceptions=True)
         await browser_driver.stop()
 
 
@@ -455,6 +461,34 @@ async def list_site_runs(site_id: str, user: FirebaseUser = Depends(get_current_
         raise HTTPException(status_code=404, detail="Saved website not found.")
     docs = await cabinet_store.list_runs(user.uid, site_id)
     return [SavedRunDTO(**d) for d in docs]
+
+
+@app.get("/api/audits", response_model=list[SavedAuditDTO])
+async def list_audits(user: FirebaseUser = Depends(get_current_user)) -> list[SavedAuditDTO]:
+    return [SavedAuditDTO(**{**d, "status": shown_status(d)}) for d in await cabinet_store.list_audits(user.uid)]
+
+
+@app.get("/api/audits/{audit_id}", response_model=SavedAuditDTO)
+async def get_audit(audit_id: str, user: FirebaseUser = Depends(get_current_user)) -> SavedAuditDTO:
+    doc = await cabinet_store.get_audit(user.uid, audit_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="This audit is not in your history.")
+    return SavedAuditDTO(**{**doc, "status": shown_status(doc)})
+
+
+@app.get("/api/audits/{audit_id}/messages")
+async def get_audit_messages(audit_id: str, user: FirebaseUser = Depends(get_current_user)) -> Response:
+    packed = await cabinet_store.get_audit_messages(user.uid, audit_id)
+    if not packed:
+        raise HTTPException(status_code=404, detail="This audit is not in your history.")
+    return Response(packed, media_type="application/json", headers={"content-encoding": "gzip", "cache-control": "no-store"})
+
+
+@app.delete("/api/audits/{audit_id}")
+async def delete_audit(audit_id: str, user: FirebaseUser = Depends(get_current_user)) -> dict[str, bool]:
+    if not await cabinet_store.delete_audit(user.uid, audit_id):
+        raise HTTPException(status_code=404, detail="This audit is not in your history.")
+    return {"deleted": True}
 
 
 def _clean_github_app_slug() -> str:
@@ -947,7 +981,12 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            await controller.close()
+            if controller.works_for_history:
+                task = asyncio.create_task(controller.finish_alone())
+                unattended.add(task)
+                task.add_done_callback(unattended.discard)
+            else:
+                await controller.close()
 
         # The browser must get free also when the server ends this connection during the cleanup
         await asyncio.shield(asyncio.create_task(end_session()))

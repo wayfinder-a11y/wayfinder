@@ -2017,6 +2017,7 @@ dialog.auth-dialog {
   .inspector-scroll {
     display: flex;
     flex-direction: column;
+    align-items: stretch; /* the grid above sets start: then each card is only as wide as its text */
   }
 
   .a2ui-card .status-chip {
@@ -2927,6 +2928,25 @@ dialog.auth-modal {
   flex-wrap: wrap;
   font-size: 12px;
 }
+.audit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.audit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.audit-row-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 13px; }
+.audit-row-text strong { font-size: 15px; overflow-wrap: anywhere; }
+.audit-row-actions { display: flex; align-items: center; gap: 8px; }
+.audit-row-actions a { text-decoration: none; }
+.audit-again { display: flex; flex-direction: column; gap: 12px; padding: 20px; overflow-wrap: anywhere; }
+.audit-again h2, .audit-again p { margin: 0; }
+.audit-again-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .table-scroll {
   overflow-x: auto;
   border: 1px solid var(--border-subtle);

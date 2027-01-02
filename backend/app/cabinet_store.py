@@ -12,6 +12,9 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
+MAX_AUDITS = 30  # for each person: a new audit removes the oldest one
+
+
 class CabinetStore(Protocol):
     """Tenant-isolated persistence protocol (all queries strictly scoped by uid)."""
 
@@ -30,6 +33,12 @@ class CabinetStore(Protocol):
     async def update_vcs(self, uid: str, conn_id: str, patch: dict[str, Any]) -> dict[str, Any] | None: ...
     async def delete_vcs(self, uid: str, conn_id: str) -> bool: ...
 
+    async def save_audit(self, uid: str, audit_id: str, facts: dict[str, Any], packed: bytes) -> None: ...
+    async def list_audits(self, uid: str) -> list[dict[str, Any]]: ...
+    async def get_audit(self, uid: str, audit_id: str) -> dict[str, Any] | None: ...
+    async def get_audit_messages(self, uid: str, audit_id: str) -> bytes | None: ...
+    async def delete_audit(self, uid: str, audit_id: str) -> bool: ...
+
 
 class InMemoryCabinetStore:
     """Fast deterministic store for unit & security tests."""
@@ -38,6 +47,7 @@ class InMemoryCabinetStore:
         self._sites: dict[str, dict[str, dict[str, Any]]] = {}
         self._runs: dict[str, dict[str, list[dict[str, Any]]]] = {}
         self._vcs: dict[str, dict[str, dict[str, Any]]] = {}
+        self._audits: dict[str, dict[str, tuple[dict[str, Any], bytes]]] = {}
 
     async def list_sites(self, uid: str) -> list[dict[str, Any]]:
         rows = list((self._sites.get(uid) or {}).values())
@@ -112,6 +122,27 @@ class InMemoryCabinetStore:
             return False
         del bucket[conn_id]
         return True
+
+    async def save_audit(self, uid: str, audit_id: str, facts: dict[str, Any], packed: bytes) -> None:
+        bucket = self._audits.setdefault(uid, {})
+        bucket[audit_id] = ({**copy.deepcopy(facts), "id": audit_id, "updated_at": _now_ms()}, packed)
+        for old in (await self.list_audits(uid))[MAX_AUDITS:]:
+            del bucket[old["id"]]
+
+    async def list_audits(self, uid: str) -> list[dict[str, Any]]:
+        rows = [copy.deepcopy(facts) for facts, _ in self._audits.get(uid, {}).values()]
+        return sorted(rows, key=lambda r: r.get("created_at", 0), reverse=True)
+
+    async def get_audit(self, uid: str, audit_id: str) -> dict[str, Any] | None:
+        found = self._audits.get(uid, {}).get(audit_id)
+        return copy.deepcopy(found[0]) if found else None
+
+    async def get_audit_messages(self, uid: str, audit_id: str) -> bytes | None:
+        found = self._audits.get(uid, {}).get(audit_id)
+        return found[1] if found else None
+
+    async def delete_audit(self, uid: str, audit_id: str) -> bool:
+        return self._audits.get(uid, {}).pop(audit_id, None) is not None
 
 
 class FirestoreCabinetStore:
@@ -233,4 +264,38 @@ class FirestoreCabinetStore:
         if not snap.exists:
             return False
         await ref.delete()
+        return True
+
+    def _audit_docs(self, uid: str, audit_id: str) -> tuple[Any, Any]:
+        """The facts for the list, and the large file with the messages and the pictures."""
+        person = self._db().collection("users").document(uid)
+        return person.collection("audits").document(audit_id), person.collection("audit_messages").document(audit_id)
+
+    async def save_audit(self, uid: str, audit_id: str, facts: dict[str, Any], packed: bytes) -> None:
+        facts_doc, messages_doc = self._audit_docs(uid, audit_id)
+        is_new = not (await facts_doc.get()).exists
+        await messages_doc.set({"packed": packed})
+        await facts_doc.set({**facts, "id": audit_id, "updated_at": _now_ms()})
+        if is_new:
+            for old in (await self.list_audits(uid))[MAX_AUDITS:]:
+                await self.delete_audit(uid, old["id"])
+
+    async def list_audits(self, uid: str) -> list[dict[str, Any]]:
+        rows = [{**(snap.to_dict() or {}), "id": snap.id} async for snap in self._db().collection("users").document(uid).collection("audits").stream()]
+        return sorted(rows, key=lambda r: r.get("created_at", 0), reverse=True)
+
+    async def get_audit(self, uid: str, audit_id: str) -> dict[str, Any] | None:
+        snap = await self._audit_docs(uid, audit_id)[0].get()
+        return {**(snap.to_dict() or {}), "id": snap.id} if snap.exists else None
+
+    async def get_audit_messages(self, uid: str, audit_id: str) -> bytes | None:
+        snap = await self._audit_docs(uid, audit_id)[1].get()
+        return (snap.to_dict() or {}).get("packed") if snap.exists else None
+
+    async def delete_audit(self, uid: str, audit_id: str) -> bool:
+        facts_doc, messages_doc = self._audit_docs(uid, audit_id)
+        if not (await facts_doc.get()).exists:
+            return False
+        await messages_doc.delete()
+        await facts_doc.delete()
         return True

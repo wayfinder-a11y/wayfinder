@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Film } from "lucide-react";
+import { AlertTriangle, Film, History } from "lucide-react";
 import { A2UIRenderer } from "./components/A2UIRenderer";
+import { AuditAgainDialog } from "./components/AuditAgainDialog";
 import { AuthModal } from "./components/AuthModal";
 import { AuthSecretsDialog } from "./components/AuthSecretsDialog";
 import { BrowserTheater } from "./components/BrowserTheater";
@@ -16,7 +17,8 @@ import { ExtensionPage } from "./pages/ExtensionPage";
 import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { ImpactPage } from "./pages/ImpactPage";
 import { ShowcasePage } from "./pages/ShowcasePage";
-import type { AuthConfig, ColorVisionMode, DemoPreset, DeviceProfile, PersonaId, PersonaOption, VisionField } from "./types";
+import type { AuthConfig, ColorVisionMode, DemoPreset, DeviceProfile, PersonaId, PersonaOption, SavedAuditDTO, VisionField } from "./types";
+import { auditDate, getAudit, getAuditMessages, listAudits, NotInHistory, samePage } from "./utils/auditHistory";
 import { recordedDate } from "./utils/recordedRun";
 import { buildMarkdownReport, downloadHtmlReport, downloadJsonReport } from "./utils/exportReport";
 import fallbackPersonas from "./utils/fallbackPersonas.json";
@@ -109,6 +111,11 @@ export default function App() {
     typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("siteId") : null,
   );
 
+  // The address of the studio keeps the audit, so a closed tab can open it again
+  const [openAuditId, setOpenAuditId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("audit"));
+  const [auditNote, setAuditNote] = useState<string | null>(null);
+  const [earlierAudit, setEarlierAudit] = useState<SavedAuditDTO | null>(null);
+
   const [presets, setPresets] = useState<DemoPreset[]>(FALLBACK_PRESETS);
   const [personas, setPersonas] = useState<PersonaOption[]>(FALLBACK_PERSONAS);
 
@@ -174,7 +181,9 @@ export default function App() {
     if (path === "/studio" && query) {
       const params = new URLSearchParams(query);
       const qSiteId = params.get("siteId");
-      if (qSiteId) {
+      const qAuditId = params.get("audit");
+      if (qAuditId) setOpenAuditId(qAuditId);
+      else if (qSiteId) {
         setPendingSiteId(qSiteId);
         didAutoPreviewRef.current = true;
       } else {
@@ -238,7 +247,7 @@ export default function App() {
 
   // Auto-load live preview ONLY on Studio route when WebSocket connects (0ms AI wait)
   useEffect(() => {
-    if (isStudio && session.connected && !waitsForLogin && !pendingSiteId && !didAutoPreviewRef.current && !storyWaitsRef.current) {
+    if (isStudio && session.connected && !waitsForLogin && !pendingSiteId && !openAuditId && !didAutoPreviewRef.current && !storyWaitsRef.current) {
       didAutoPreviewRef.current = true;
       session.previewUrl(targetUrl, persona, severity, colorMode, device);
     }
@@ -246,7 +255,77 @@ export default function App() {
     if (!isStudio || (!session.connected && session.studioMode === "feel")) {
       didAutoPreviewRef.current = false;
     }
-  }, [colorMode, device, isStudio, pendingSiteId, persona, session, severity, targetUrl, waitsForLogin]);
+  }, [colorMode, device, isStudio, openAuditId, pendingSiteId, persona, session, severity, targetUrl, waitsForLogin]);
+
+  // The connection ended during an audit: the server continues, and the history has the steps
+  useEffect(() => {
+    if (session.lostAuditId) setOpenAuditId(session.lostAuditId);
+  }, [session.lostAuditId]);
+
+  const showSavedAudit = session.showSavedAudit;
+  useEffect(() => {
+    if (!isStudio || !openAuditId || authLoading) return;
+    if (!user) {
+      setAuditNote("Sign in with the same account to open this audit.");
+      return;
+    }
+    let ended = false;
+    let timer: number | undefined;
+    let shown = 0;
+    const load = async () => {
+      try {
+        const audit = await getAudit(getIdToken, openAuditId);
+        if (ended) return;
+        if (audit.updated_at !== shown || audit.status !== "running") {
+          const saved = await getAuditMessages(getIdToken, audit.id);
+          if (ended) return;
+          if (!shown) {
+            const lens = FALLBACK_PERSONAS.find((p) => p.id === audit.persona) ?? null;
+            didAutoPreviewRef.current = true;
+            setSelectedPresetId(audit.demo_id);
+            setTargetUrl(audit.target_url);
+            setGoal(audit.goal);
+            setDevice(audit.device);
+            if (lens) setPersona(lens.id);
+            setScrubStepId(null);
+            setRunSetup({ targetUrl: audit.target_url, goal: audit.goal, persona: lens });
+          }
+          shown = audit.updated_at;
+          showSavedAudit(audit, saved);
+          setAuditNote(null);
+        }
+        if (audit.status === "running") timer = window.setTimeout(load, 4000);
+        else setOpenAuditId(null);
+      } catch (error) {
+        if (ended) return;
+        if (error instanceof NotInHistory) {
+          setAuditNote(error.message);
+          setOpenAuditId(null);
+        } else timer = window.setTimeout(load, 6000); // no network: try again
+      }
+    };
+    void load();
+    return () => {
+      ended = true;
+      window.clearTimeout(timer);
+    };
+  }, [authLoading, getIdToken, isStudio, openAuditId, showSavedAudit, user]);
+
+  useEffect(() => {
+    if (!isStudio) return;
+    const url = new URL(window.location.href);
+    const id = openAuditId ?? session.auditId;
+    if (url.searchParams.get("audit") === id) return;
+    if (id) url.searchParams.set("audit", id);
+    else url.searchParams.delete("audit");
+    window.history.replaceState({}, "", url.pathname + url.search);
+  }, [isStudio, openAuditId, session.auditId]);
+
+  // Another page or a new audit replaces the saved one
+  const leaveSavedAudit = () => {
+    setOpenAuditId(null);
+    setAuditNote(null);
+  };
 
   // Keep Feel Mode lens synced to server telemetry immediately without page reload
   useEffect(() => {
@@ -260,12 +339,15 @@ export default function App() {
     if (!session.goalSuggestion || selectedPresetId) return;
     const isDemoDefault = presets.some((p) => p.default_goal === goal);
     if (isDemoDefault || !goal.trim() || goal === suggestedGoalRef.current) {
-      setGoal(session.goalSuggestion);
-      suggestedGoalRef.current = session.goalSuggestion;
+      const next = session.goalSuggestion;
+      setGoal(next);
+      setRunSetup((run) => (run && run.goal === goal ? { ...run, goal: next } : run)); // the server also changed the task of the audit
+      suggestedGoalRef.current = next;
     }
   }, [goal, presets, selectedPresetId, session.goalSuggestion]);
 
   const handleSelectPreset = (preset: DemoPreset) => {
+    leaveSavedAudit();
     setSelectedPresetId(preset.id);
     setTargetUrl(preset.url);
     setGoal(preset.default_goal);
@@ -277,6 +359,7 @@ export default function App() {
   };
 
   const handleChangeDevice = (nextDevice: DeviceProfile) => {
+    leaveSavedAudit();
     setDevice(nextDevice);
     if (session.connected && !session.isRunning) {
       session.previewUrl(targetUrl, persona, severity, colorMode, nextDevice);
@@ -300,7 +383,26 @@ export default function App() {
     }
   };
 
-  const handleStart = () => {
+  const askedAgainRef = useRef(false);
+  /** The result of an earlier audit is free. Ask before a new audit of the same page with the same lens. */
+  const handleStart = async () => {
+    if (!user) return startAudit();
+    if (askedAgainRef.current) return;
+    askedAgainRef.current = true;
+    try {
+      const audits = await Promise.race([listAudits(getIdToken), new Promise<SavedAuditDTO[]>((done) => window.setTimeout(() => done([]), 3000))]);
+      const same = audits.find((a) => a.persona === persona && ["running", "complete"].includes(a.status) && samePage(a.target_url, targetUrl));
+      if (same) setEarlierAudit(same);
+      else startAudit();
+    } catch {
+      startAudit(); // the history did not load, so it must not stop the person
+    } finally {
+      askedAgainRef.current = false;
+    }
+  };
+
+  const startAudit = () => {
+    leaveSavedAudit();
     setScrubStepId(null);
     storyRunsRef.current = false;
     setRunSetup({ targetUrl, goal, persona: personas.find((p) => p.id === persona) ?? null });
@@ -331,6 +433,7 @@ export default function App() {
   };
 
   const startStory = () => {
+    leaveSavedAudit();
     const site = selectStory();
     storyRunsRef.current = true;
     session.startRun({ targetUrl: site.url, goal: site.default_goal, persona: STORY.persona, severity: 0.8, device: "desktop" });
@@ -346,12 +449,16 @@ export default function App() {
   const watchRecording = () => {
     storyWaitsRef.current = false;
     storyRunsRef.current = false;
+    leaveSavedAudit();
     didAutoPreviewRef.current = true;
     selectStory();
     void session.playRecording();
   };
 
-  const openLivePage = () => session.previewUrl(targetUrl, persona, severity, colorMode, device);
+  const openLivePage = () => {
+    leaveSavedAudit();
+    session.previewUrl(targetUrl, persona, severity, colorMode, device);
+  };
 
   // The story always plays: without a live audit, the visitor sees the recorded one
   useEffect(() => {
@@ -458,7 +565,7 @@ export default function App() {
             onChangeVisionField={setVisionField}
             takeControl={session.takeControl}
             onToggleControl={session.setControlMode}
-            isRunning={session.isRunning}
+            isRunning={session.isRunning && !session.savedAudit} // a saved audit has no work to stop here
             finished={session.phase === "complete" && session.summary !== null}
             connected={session.connected}
             pageIsOpen={selectedPresetId !== null || session.openedUrls.includes(targetUrl.trim())}
@@ -474,9 +581,9 @@ export default function App() {
             onApplyGoalSuggestion={(g) => setGoal(g)}
             onChangePersona={setPersona}
             onChangeSeverity={setSeverity}
-            onPreview={() => session.previewUrl(targetUrl, persona, severity, colorMode, device)}
-            onStart={handleStart}
-            onStop={session.recordedOn ? openLivePage : session.stopRun}
+            onPreview={openLivePage}
+            onStart={() => void handleStart()}
+            onStop={session.recordedOn || session.savedAudit ? openLivePage : session.stopRun}
           />
 
           {!session.geminiConfigured && (
@@ -519,6 +626,37 @@ export default function App() {
                 Open the live page
               </button>
             </section>
+          ) : session.savedAudit ? (
+            <section className="alert-banner warn studio-notice" aria-label="Saved audit">
+              <History size={16} aria-hidden="true" />
+              <span role="status">
+                <strong>{session.savedAudit.status === "running" ? "This audit is in progress." : `Saved audit, ${auditDate(session.savedAudit.created_at)}.`}</strong>{" "}
+                {session.savedAudit.status === "running"
+                  ? "You can close this page. The audit continues, and My sites keeps the result."
+                  : session.savedAudit.status === "complete"
+                    ? "Open the live page to use it yourself."
+                    : "It ended before the result. These are its steps."}
+                {!session.savedAudit.has_pictures && " The page used login data, so its pictures are not saved."}
+              </span>
+              <button type="button" className="btn-secondary" onClick={openLivePage}>
+                Open the live page
+              </button>
+            </section>
+          ) : auditNote || session.lostAuditId ? (
+            <section className="alert-banner warn studio-notice" aria-label="Saved audit">
+              <History size={16} aria-hidden="true" />
+              <span role="status">{auditNote ?? "The connection ended, but the audit continues. Its steps appear here in a moment."}</span>
+              {openAuditId && !user && (
+                <button type="button" className="primary-cta" onClick={() => setAuthModalOpen(true)}>
+                  Sign in
+                </button>
+              )}
+              {!session.lostAuditId && (
+                <button type="button" className="btn-secondary" onClick={openLivePage}>
+                  Open the live page
+                </button>
+              )}
+            </section>
           ) : offline || session.waitsForBrowser ? (
             <section className="alert-banner warn studio-notice" aria-label="Wait for a live browser">
               <AlertTriangle size={16} aria-hidden="true" />
@@ -540,7 +678,7 @@ export default function App() {
               beforeResult={session.beforeResult}
               repairedCount={session.patch ? session.patch.barriers.length : null}
               summary={session.summary}
-              recorded={session.recordedOn !== null}
+              recorded={session.recordedOn !== null || session.savedAudit !== null}
               patchEnabled={session.patchEnabled}
               onTogglePatch={(enabled) => session.sendA2UIAction("toggle_patch", { enabled })}
               onOpenSource={() => setPrDialogOpen(true)}
@@ -584,7 +722,7 @@ export default function App() {
               onCopyMarkdown={async () => {
                 await navigator.clipboard.writeText(buildMarkdownReport(reportPayload));
               }}
-              onStartAudit={handleStart}
+              onStartAudit={() => void handleStart()}
               onWatchStory={startStory}
               onQuickScan={() => session.quickScan(targetUrl, persona, severity, device)}
               isScanning={session.isScanning}
@@ -606,6 +744,19 @@ export default function App() {
             linkedBranch={session.loadedSite?.repo_branch || "main"}
             linkedFilePath={session.loadedSite?.repo_file_path || ""}
             onPRCreated={(prUrl) => session.sendA2UIAction("pr_created", { pr_url: prUrl })}
+          />
+
+          <AuditAgainDialog
+            audit={earlierAudit}
+            onClose={() => setEarlierAudit(null)}
+            onOpen={(audit) => {
+              setEarlierAudit(null);
+              setOpenAuditId(audit.id);
+            }}
+            onRunAgain={() => {
+              setEarlierAudit(null);
+              startAudit();
+            }}
           />
 
           <AuthSecretsDialog

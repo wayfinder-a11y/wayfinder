@@ -512,6 +512,25 @@ class SavedRunDTO(BaseModel):
     created_at: int = 0
 
 
+class SavedAuditDTO(BaseModel):
+    """One audit in the history of a person. The messages come from a different address."""
+
+    id: str
+    target_url: str
+    goal: str = ""
+    persona: str = ""
+    device: DeviceProfile = "desktop"
+    demo_id: str | None = None
+    status: Literal["running", "complete", "stopped", "failed"] = "stopped"
+    before_status: str = ""
+    after_status: str = ""
+    before_issues_count: int | None = None
+    after_issues_count: int | None = None
+    has_pictures: bool = True
+    created_at: int = 0
+    updated_at: int = 0
+
+
 VCSAuthMode = Literal["pat", "github_app", "oauth"]
 
 

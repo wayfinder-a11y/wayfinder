@@ -24,6 +24,7 @@ One page about the modules, the API, and the data. See also [all features](FEATU
 | `backend/app/drivers/egress_proxy.py` | The only way from Chromium to the network: looks up each name and refuses internal addresses |
 | `backend/app/auth_secrets.py` | In-memory, origin-scoped `SecretVault`, `{{SECRET}}` resolution, `redact_probe()` |
 | `backend/app/auth_firebase.py` | Firebase ID token verification (`get_current_user`, `get_optional_user`) |
+| `backend/app/audit_log.py` | The saved form of an audit: `AuditLog` packs the messages, and the studio plays them again |
 | `backend/app/cabinet_store.py` | `FirestoreCabinetStore` (scoped under `users/{uid}/...`) + `InMemoryCabinetStore` |
 | `backend/app/vault_crypto.py` | Cloud KMS AES-256-GCM envelope encryption (`AAD = uid:resource_id`) + local test KEK |
 | `backend/app/vcs/` | `github.py` (PAT + GitHub App installation mode), `gitlab.py`, `bitbucket.py`, `oauth.py` (RS256 JWT, HMAC state, OAuth 2.0) |
@@ -59,7 +60,7 @@ One page about the modules, the API, and the data. See also [all features](FEATU
 ## 4. Security & Data Invariants
 
 - **Service limits:** `service_usage/{day}` holds one number, and no data about visitors.
-- **Firestore layout:** Strictly `users/{uid}/sites/{siteId}`, `users/{uid}/sites/{siteId}/runs/{runId}`, `users/{uid}/vcs_connections/{connId}`.
+- **Firestore layout:** Strictly `users/{uid}/sites/{siteId}`, `users/{uid}/sites/{siteId}/runs/{runId}`, `users/{uid}/audits/{auditId}` (facts), `users/{uid}/audit_messages/{auditId}` (packed messages and pictures, the newest 30 audits), `users/{uid}/vcs_connections/{connId}`.
 - **Encryption:** Cloud KMS AES-256-GCM envelope with `AAD = f"{uid}:site:{site_id}"` or `f"{uid}:vcs:{conn_id}"`. Ciphertext is never returned to the browser.
 - **GitHub App:** No long-lived PAT stored. Callbacks verify ownership via `/user/installations`; runtime mints ephemeral 1-hour installation tokens from RS256 app JWTs and calls `/installation/repositories`.
 - **Browser Auth Vault:** Session-only in RAM, origin-checked route headers, host-scoped cookies, origin-guarded storage init script, `{{SECRET}}` masked typing, and `redact_probe()` before any Gemini call.

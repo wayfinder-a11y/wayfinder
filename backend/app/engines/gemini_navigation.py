@@ -275,7 +275,7 @@ class NavigationEngine(GeminiClient):
                 kind="blocked",
                 name="blocked",
                 monologue=monologue,
-                summary="Blocked by accessibility barrier",
+                summary="Stopped before the goal",
                 interaction_id=getattr(interaction, "id", None),
             )
 
@@ -373,7 +373,7 @@ class NavigationEngine(GeminiClient):
         if status == "completed":
             return AgentAction(kind="complete", name="complete", monologue=monologue, summary="Goal completed")
         if status == "blocked" or not say:
-            return AgentAction(kind="blocked", name="blocked", monologue=monologue, summary="Blocked by accessibility barrier")
+            return AgentAction(kind="blocked", name="blocked", monologue=monologue, summary="Stopped before the goal")
         return AgentAction(kind="voice", name="say", arguments={"say": say}, monologue=monologue, summary=f'Say "{say[:60]}"')
 
     async def _next_visual_computer_use_action(
@@ -588,6 +588,6 @@ class NavigationEngine(GeminiClient):
             kind="blocked",
             name="blocked",
             monologue=clean_mono,
-            summary="Blocked by accessibility barrier",
+            summary="Stopped before the goal",
             interaction_id=inter_id,
         )

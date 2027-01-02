@@ -72,6 +72,12 @@ async def check_cabinet(page: Page, axe_source: str) -> list[dict]:
         "repo_file_path": "", "has_auth": True, "auth_summary": "1 header", "last_before_issues": None,
     }
     conn = {"id": "v1", "provider": "github", "label": "Work GitHub", "account_handle": "me", "base_url": "", "auth_mode": "pat"}
+    audit = {
+        "id": "audit_1", "target_url": "https://shop.example.com/", "goal": "Buy", "persona": "low_vision", "device": "mobile", "demo_id": None,
+        "status": "complete", "before_status": "blocked", "after_status": "completed", "before_issues_count": 5, "after_issues_count": 0,
+        "has_pictures": True, "created_at": now * 1000, "updated_at": now * 1000,
+    }
+    audits = [audit, {**audit, "id": "audit_2", "status": "running", "before_issues_count": None, "after_issues_count": None}]
     sites, sent, asked = [site], [], []
     refuse = True
 
@@ -99,6 +105,13 @@ async def check_cabinet(page: Page, axe_source: str) -> list[dict]:
             else:
                 await route.fulfill(json=site)
 
+    async def on_audits(route: Route) -> None:
+        if route.request.method == "DELETE":
+            audits.pop(0)
+            await route.fulfill(json={"deleted": True})
+        else:
+            await route.fulfill(json=audits)
+
     async def on_question(dialog: Dialog) -> None:
         asked.append(dialog.message)
         await dialog.accept()
@@ -107,6 +120,7 @@ async def check_cabinet(page: Page, axe_source: str) -> list[dict]:
     await page.route("**/api/firebase-config", on_config)
     await page.route("**identitytoolkit**", on_identity)
     await page.route("**/api/cabinet/**", on_cabinet)
+    await page.route("**/api/audits**", on_audits)
     await page.goto(f"{BASE}/cabinet", wait_until="networkidle")
     await page.get_by_role("button", name="Continue as a guest").click()
     await page.get_by_role("button", name="Edit Staging shop").wait_for(timeout=8000)
@@ -136,6 +150,10 @@ async def check_cabinet(page: Page, axe_source: str) -> list[dict]:
     await page.get_by_role("heading", name="Saved sites (0)").wait_for(timeout=2000)
     assert len(asked) == 1 and sent == ["DELETE /sites/s1"], (asked, sent)
     assert await page.evaluate("document.activeElement.tagName") == "H2", "A delete loses the keyboard focus"
+
+    await page.get_by_role("button", name="Delete the audit: shop.example.com").first.click()
+    await page.get_by_role("heading", name="Your audits (1)").wait_for(timeout=2000)
+    await page.get_by_role("link", name="Open the audit: shop.example.com").wait_for(timeout=2000)
     return violations
 
 

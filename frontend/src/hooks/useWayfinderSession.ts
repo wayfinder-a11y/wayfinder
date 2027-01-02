@@ -12,10 +12,12 @@ import type {
   PhaseId,
   ProgressUpdate,
   RunSummary,
+  SavedAuditDTO,
   StudioMode,
 } from "../types";
 import type { VoiceResult } from "../components/VoiceDock";
 import { hasDeviceVoice } from "../utils/deviceVoice";
+import { withPictures, type SavedMessages } from "../utils/auditHistory";
 import { loadRecordedRun } from "../utils/recordedRun";
 import { describeScanShown, type ScanShown } from "../utils/scanShown";
 
@@ -78,6 +80,13 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const [recordedOn, setRecordedOn] = useState<string | null>(null);
   const recordingRef = useRef<{ timer?: number } | null>(null);
   const handleRef = useRef<(msg: any) => void>(() => {});
+  const quietRef = useRef(false);
+  // The audit of this page in the history: it runs now, or it is open as a saved result
+  const [auditId, setAuditId] = useState<string | null>(null);
+  const [savedAudit, setSavedAudit] = useState<SavedAuditDTO | null>(null);
+  // The connection ended during this audit. The server continues it
+  const [lostAuditId, setLostAuditId] = useState<string | null>(null);
+  const liveAuditRef = useRef<string | null>(null);
 
   const [frameSrc, setFrameSrc] = useState<string | null>(null);
   const [frameSize, setFrameSize] = useState<{ width: number; height: number }>({ width: 1280, height: 800 });
@@ -239,7 +248,11 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const endRecording = useCallback(() => {
     window.clearTimeout(recordingRef.current?.timer);
     recordingRef.current = null;
+    liveAuditRef.current = null;
     setRecordedOn(null);
+    setSavedAudit(null);
+    setAuditId(null);
+    setLostAuditId(null);
   }, []);
 
   const [isScanning, setIsScanning] = useState(false);
@@ -281,6 +294,11 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
         setConnected(false);
         setServerUid(null);
         setIsScanning(false);
+        if (liveAuditRef.current) {
+          setLostAuditId(liveAuditRef.current);
+          liveAuditRef.current = null;
+          stopAudio();
+        }
         const delay = Math.min(8000, 600 * Math.pow(1.8, reconnectAttemptRef.current));
         reconnectAttemptRef.current += 1;
         reconnectTimerRef.current = window.setTimeout(connect, delay);
@@ -294,10 +312,13 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
           return;
         }
         if (msg.type === "ping") ws.send(JSON.stringify({ type: "pong" }));
-        else if (!recordingRef.current || msg.type === "connected") handleRef.current(msg);
+        else if (!recordingRef.current || msg.type === "connected" || msg.type === "ws_authenticated") handleRef.current(msg);
       };
 
       handleRef.current = (msg) => {
+        // A saved audit appears complete, so nothing is said for each of its steps
+        const quiet = quietRef.current;
+        const say = quiet ? () => {} : onAnnounce;
         switch (msg.type) {
           case "connected":
             setGeminiConfigured(Boolean(msg.gemini_configured));
@@ -333,7 +354,14 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             break;
           case "preview_idle":
             setPhaseMessage(msg.message || "Preview paused to save Chromium capacity — click Reload to resume.");
-            onAnnounce(msg.message || "Preview paused.");
+            say(msg.message || "Preview paused.");
+            break;
+          case "audit_saved":
+            liveAuditRef.current = String(msg.id);
+            setAuditId(String(msg.id));
+            break;
+          case "goal_changed":
+            setGoalSuggestion(String(msg.goal || "") || null);
             break;
           case "goal_suggestion":
             if (typeof msg.suggested_goal === "string" && msg.suggested_goal.trim()) {
@@ -342,7 +370,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             break;
           case "preview_slip":
             setPreviewSlipMessage(msg.message || null);
-            if (msg.message) onAnnounce(msg.message, true);
+            if (msg.message) say(msg.message, true);
             break;
           case "voice_result":
             setVoiceResult({ message: String(msg.message || ""), worked: Boolean(msg.worked) });
@@ -379,14 +407,14 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             audioMapRef.current.clear();
             stopAudio();
             setActiveDemoId(msg.demo_id ?? null);
-            onAnnounce("Live accessibility audit started.");
+            say("Live accessibility audit started.");
             break;
           case "phase_changed":
             setPhase(msg.phase as PhaseId);
             setWaitsForBrowser(Boolean(msg.waiting));
             if (msg.message) {
               setPhaseMessage(msg.message);
-              onAnnounce(msg.message);
+              say(msg.message);
             }
             break;
           case "cdp_frame":
@@ -404,7 +432,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
               (ov.persona === "screen_reader" || ov.persona === "switch_access") &&
               ov.a11y_announcement
             ) {
-              if (voiceRef.current === "off") onAnnounce(ov.a11y_announcement);
+              if (voiceRef.current === "off") say(ov.a11y_announcement);
               else speakInstantSR(ov.a11y_announcement);
             }
             break;
@@ -419,7 +447,8 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             });
             if (!msg.text) break;
             if (hasDeviceVoice()) audioMapRef.current.set(msg.step_id, `${BROWSER_VOICE}${msg.text}`);
-            if (voiceRef.current === "off") onAnnounce(msg.text); // the screen reader of the person says it
+            if (quiet) break;
+            if (voiceRef.current === "off") say(msg.text); // the screen reader of the person says it
             else if (voiceRef.current === "device" || !geminiRunRef.current) {
               if (hasDeviceVoice()) queueAudio(`${BROWSER_VOICE}${msg.text}`);
             }
@@ -469,13 +498,13 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
           case "scan_findings_shown": {
             const shown: ScanShown = { kind: msg.kind ?? null, shown: Number(msg.shown || 0), away: Number(msg.away || 0), hidden: Number(msg.hidden || 0) };
             setScanShown(shown);
-            if (shown.kind) onAnnounce(describeScanShown(shown));
+            if (shown.kind) say(describeScanShown(shown));
             break;
           }
           case "quick_scan_complete": {
             setIsScanning(false);
             const kinds = Number(msg.kinds_count || 0);
-            onAnnounce(
+            say(
               kinds === 0
                 ? "Scan finished. No findings."
                 : `Scan finished. ${msg.issues_count} ${msg.issues_count === 1 ? "finding" : "findings"} of ${kinds} ${kinds === 1 ? "kind" : "kinds"}.`,
@@ -490,34 +519,36 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setPatchEnabled(true);
             if (msg.before_wipe_b64) setBeforeWipeSrc(`data:image/jpeg;base64,${msg.before_wipe_b64}`);
             if (msg.after_wipe_b64) setAfterWipeSrc(`data:image/jpeg;base64,${msg.after_wipe_b64}`);
-            onAnnounce("Live accessibility patch injected into the browser.");
+            say("Live accessibility patch injected into the browser.");
             break;
           case "patch_toggled":
             setPatchEnabled(Boolean(msg.enabled));
-            onAnnounce(msg.enabled ? "Live patch enabled." : "Live patch disabled — original site restored.");
+            say(msg.enabled ? "Live patch enabled." : "Live patch disabled — original site restored.");
             break;
           case "control_mode":
             setTakeControl(Boolean(msg.enabled));
-            onAnnounce(
+            say(
               msg.enabled
                 ? "Interactive control active. Press Tab or click inside the live browser."
                 : "Returned to view mode.",
             );
             break;
           case "run_complete":
+            if (!quiet) liveAuditRef.current = null;
             setSummary(msg.summary);
             if (msg.patch) setPatch(msg.patch);
             if (msg.before_wipe_b64) setBeforeWipeSrc(`data:image/jpeg;base64,${msg.before_wipe_b64}`);
             if (msg.after_wipe_b64) setAfterWipeSrc(`data:image/jpeg;base64,${msg.after_wipe_b64}`);
-            onAnnounce(resultInWords(msg.summary));
+            say(resultInWords(msg.summary));
             break;
           case "error":
+            if (!quiet) liveAuditRef.current = null;
             setIsScanning(false);
             setErrorMessage(msg.message || "An error occurred.");
             setErrorCode(String(msg.code || ""));
             if (LIMIT_CODES.includes(msg.code)) setStudioMode("feel"); // no audit started, so the page is still there to try
             setWaitsForBrowser(false);
-            onAnnounce(msg.message || "An error occurred.", true);
+            say(msg.message || "An error occurred.", true);
             break;
           default:
             break;
@@ -563,6 +594,33 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       setErrorMessage("The recorded audit did not load. Load this page again.");
     }
   }, [endRecording, sendWS, stopAudio]);
+
+  /** Show an audit of the history in the same interface. Call it again when the audit has new steps. */
+  const showSavedAudit = useCallback(
+    (audit: SavedAuditDTO, saved: SavedMessages) => {
+      if (!recordingRef.current) {
+        sendWS({ type: "stop_run" });
+        stopAudio();
+      }
+      recordingRef.current ??= {};
+      setErrorMessage(null);
+      setErrorCode(null);
+      setLostAuditId(null);
+      setFrameSrc(null);
+      setOverlay(null);
+      quietRef.current = true;
+      try {
+        withPictures(saved).forEach((message) => handleRef.current(message));
+      } finally {
+        quietRef.current = false;
+      }
+      setModels(INITIAL_MODELS);
+      if (audit.status === "stopped" || audit.status === "failed") setPhase("idle");
+      setAuditId(audit.id);
+      setSavedAudit(audit);
+    },
+    [sendWS, stopAudio],
+  );
 
   const updateLens = useCallback(
     (persona: PersonaId, severity: number) => {
@@ -696,6 +754,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
 
   const stopRun = useCallback(() => {
     stopAudio();
+    liveAuditRef.current = null;
     sendWS({ type: "stop_run" });
   }, [sendWS, stopAudio]);
 
@@ -745,6 +804,10 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     waitsForBrowser,
     recordedOn,
     playRecording,
+    auditId,
+    savedAudit,
+    lostAuditId,
+    showSavedAudit,
     frameSrc,
     frameSize,
     overlay,
