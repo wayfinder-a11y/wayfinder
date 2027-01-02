@@ -221,8 +221,8 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
         <section className="promo-section">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Gemini gets the real limits, not only a description</h2>
-              <p>Each lens changes the picture, the accessibility tree, or the place of the click. You can feel the same limits in the studio.</p>
+              <h2>Gemini gets limits in its input, not only a description</h2>
+              <p>Each lens changes the picture, the accessibility tree, or the place of the click. You can feel the same limits in the studio. One limit is not complete: from the second step, Gemini also gets up to 400 characters of the page text in the lenses that send a picture.</p>
             </div>
 
             <div className="table-scroll" tabIndex={0} role="region" aria-label="What Gemini gets and what you get in each lens">

@@ -338,7 +338,7 @@ const DISABILITIES: DisabilityItem[] = [
     id: "vestibular_motion",
     category: "Cognitive",
     title: "Vestibular & Motion Sensitivity",
-    reach: "Vertigo, migraine & seizure risk",
+    reach: "Vertigo & dizziness from motion",
     detail: "The system setting for less motion is on. Wayfinder finds the animations that ignore it.",
     wcag: "2.3.3 · 2.2.2",
     wcagDetails: [
@@ -606,7 +606,7 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
               <article className="promo-card impact-kpi-card">
                 <span className="impact-kpi-value mono">$13T–$18.3T</span>
                 <h3>Global Spending Power</h3>
-                <p>1.3B disabled consumers (1 in 6, WHO) &amp; households — ~75% abandon broken sites.</p>
+                <p>1.3B disabled consumers (1 in 6, WHO) &amp; households. In a UK survey of 2019, 69% of disabled people with access needs left a site that was hard to use.</p>
               </article>
               <article className="promo-card impact-kpi-card">
                 <span className="impact-kpi-value mono">95.9%</span>

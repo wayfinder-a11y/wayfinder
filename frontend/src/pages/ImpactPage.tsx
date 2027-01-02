@@ -85,7 +85,7 @@ const BARRIER_FIX_GUIDE: {
     prevalence: "1.5B hearing loss today (430M disabling) → 2.5B by 2050",
     wcag: "1.2.2 / 1.4.2 (A)",
     detect: "Checks <video>/<audio> for missing caption <track>s, missing controls, and unmuted autoplay.",
-    fix: "Exposes media controls, adds caption placeholders/visual alert banners; Extension v2.0 auto-reveals controls + shows a live Audio Alert Banner.",
+    fix: "Exposes media controls, adds a visual alert banner. It never invents captions: a person must write them. Extension v2.0 auto-reveals controls + shows a live Audio Alert Banner.",
     persona: "deaf_hard_of_hearing",
     preset: "media-hub",
   },
@@ -161,7 +161,7 @@ const SOURCES: { title: string; org: string; note: string; url: string }[] = [
   {
     title: "Click-Away Pound & The Purple Pound",
     org: "Click-Away Pound",
-    note: "Tracks £17.1B+ UK online abandonment from inaccessible sites (~75% walk away).",
+    note: "UK survey of 2019: 69% of disabled internet users with access needs leave a site that is hard to use. Their purchasing power is £17.1B a year.",
     url: "https://clickawaypound.com/",
   },
   {
@@ -238,11 +238,11 @@ export function ImpactPage({ onNavigate }: ImpactPageProps) {
                 </p>
               </article>
               <article className="promo-card impact-kpi-card">
-                <span className="impact-kpi-value mono">~75% Leave</span>
+                <span className="impact-kpi-value mono">69% Leave</span>
                 <h3>Click-Away Abandonment</h3>
                 <p>
-                  Roughly 3 in 4 disabled shoppers abandon sites with friction — driving{" "}
-                  <strong>£17.1B+ in lost UK e-commerce revenue</strong> out of the £274B UK Purple Pound.
+                  In a UK survey of 2019, 69% of disabled people with access needs left a site that was hard to use. They had{" "}
+                  <strong>£17.1B a year</strong> to spend online.
                 </p>
               </article>
               <article className="promo-card impact-kpi-card">
