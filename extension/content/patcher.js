@@ -235,7 +235,8 @@
   // because of the free space around it. A small target is still hard to hit with a tremor.
   function targetSizeProblem(el, targets) {
     const r = el.getBoundingClientRect();
-    if ((r.width >= 24 && r.height >= 24) || /^(label|option)$/i.test(el.tagName)) return "";
+    // A box of 1 or 2 px is for screen readers only, for example a skip link that gets its full size on focus
+    if (r.width <= 2 || r.height <= 2 || (r.width >= 24 && r.height >= 24) || /^(label|option)$/i.test(el.tagName)) return "";
     if (el.tagName === "A" && getComputedStyle(el).display === "inline" && el.closest("p, li, dd, td, blockquote")) return "";
     const x = r.left + r.width / 2;
     const y = r.top + r.height / 2;
@@ -377,6 +378,29 @@
     });
   }
 
+  // Links in a sentence that only a small color difference marks. Links in a menu or a list of links have no text around them.
+  function linksMarkedByColorOnly() {
+    return Array.from(document.querySelectorAll("p a[href], li a[href], td a[href], dd a[href]")).slice(0, 300).filter((a) => {
+      const block = a.closest("p, li, td, dd");
+      const linkText = Array.from(block.querySelectorAll("a, ul, ol, button")).map((el) => el.textContent).join("");
+      const letters = (text) => (text || "").replace(/[^\p{L}]/gu, "").length;
+      if (!letters(a.innerText) || letters(block.textContent) - letters(linkText) < 8) return false;
+      const own = getComputedStyle(a);
+      const around = getComputedStyle(a.parentElement);
+      const isMarked =
+        own.textDecorationLine.includes("underline") ||
+        parseFloat(own.borderBottomWidth) >= 1 ||
+        own.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+        own.backgroundImage !== "none" ||
+        own.fontStyle !== around.fontStyle ||
+        Math.abs(own.fontWeight - around.fontWeight) >= 200 ||
+        a.querySelector("svg, img") !== null;
+      const color = parseRGB(own.color);
+      const textColor = parseRGB(around.color);
+      return !isMarked && color && textColor && contrastRatio(color, textColor) < 3;
+    });
+  }
+
   // Marks whose color is the only information: alone in a box, or in the key of items that differ only in color
   function colorOnlyMarks() {
     const marks = smallColorMarks();
@@ -397,6 +421,17 @@
     const content = ((meta && meta.getAttribute("content")) || "").toLowerCase();
     const max = parseFloat((content.match(/maximum-scale\s*=\s*([\d.]+)/) || [])[1]);
     return /user-scalable\s*=\s*(no|0)/.test(content) || max < 2 ? content.slice(0, 80) : "";
+  }
+
+  // Ids that two or more elements have and that a label or an ARIA attribute uses. Other copies do no harm to users.
+  function harmfulDuplicateIds() {
+    const used = new Set();
+    for (const attr of ["for", "aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "aria-activedescendant", "aria-errormessage", "headers", "list"]) {
+      for (const el of Array.from(document.querySelectorAll(`[${attr}]`)).slice(0, 1000)) {
+        el.getAttribute(attr).split(/\s+/).filter(Boolean).forEach((id) => used.add(id));
+      }
+    }
+    return [...used].map((id) => [id, document.querySelectorAll(`[id="${CSS.escape(id)}"]`).length]).filter(([, count]) => count > 1);
   }
 
   // Selectors of the CSS rules that show and that hide something. It reads nested rules too.
@@ -547,10 +582,12 @@
         const why = sizeProblem === "crowded" ? "< 24x24px" : "is hard to hit with a tremor";
         issues.push({ selector: sel, kind: "tiny_target", detail: `${Math.round(r.width)}x${Math.round(r.height)}px ${why}` });
       }
-      if (tag === "input" && !inputHasName(el)) {
-        issues.push({ selector: sel, kind: "unlabeled_control", detail: `Input placeholder-only: "${el.getAttribute("placeholder") || ""}"` });
+      const isField = /^(input|select|textarea)$/.test(tag);
+      if (isField && !inputHasName(el)) {
+        const placeholder = el.getAttribute("placeholder");
+        issues.push({ selector: sel, kind: "unlabeled_control", detail: placeholder ? `Input placeholder-only: "${placeholder}"` : `<${tag}> has no label` });
       }
-      if (tag !== "input" && (tag === "button" || hasClick) && (!name || /^[×xX›‹<>+−\-•·]+$/.test(name))) {
+      if (!isField && (tag === "button" || hasClick) && (!name || /^[×xX›‹<>+−\-•·]+$/.test(name))) {
         issues.push({ selector: sel, kind: "unlabeled_control", detail: `Missing or symbol-only label "${name}"` });
       }
       const words = (text) => (text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -617,15 +654,8 @@
       }
     }
 
-    const idCounts = new Map();
-    for (const node of Array.from(document.querySelectorAll("[id]")).slice(0, 500)) {
-      const idVal = (node.id || "").trim();
-      if (idVal) idCounts.set(idVal, (idCounts.get(idVal) || 0) + 1);
-    }
-    for (const [idVal, count] of idCounts.entries()) {
-      if (count > 1) {
-        issues.push({ selector: `#${CSS.escape(idVal)}`, kind: "duplicate_ids", detail: `Duplicate id="${idVal}" appears ${count} times (WCAG 4.1.2)` });
-      }
+    for (const [id, count] of harmfulDuplicateIds()) {
+      issues.push({ selector: `#${CSS.escape(id)}`, kind: "duplicate_ids", detail: `${count} elements have id="${id}", and a label or an ARIA attribute uses it (WCAG 4.1.2)` });
     }
 
     for (const img of Array.from(document.querySelectorAll("img")).slice(0, 120)) {
@@ -676,6 +706,13 @@
     for (const [el, rule] of hoverOnlyContent()) {
       if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
       issues.push({ selector: selectorFor(el), kind: "hover_only_content", detail: `"${rule.slice(0, 70)}" opens content with the mouse only (WCAG 1.4.13 / 2.1.1)` });
+    }
+
+    for (const a of linksMarkedByColorOnly()) {
+      const r = a.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      if (!a.id && !a.getAttribute("data-wf-ext-id")) a.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
+      issues.push({ selector: selectorFor(a), kind: "color_only_indicator", detail: `Only a small color difference marks the link "${a.innerText.trim().slice(0, 32)}" (WCAG 1.4.1)` });
     }
 
     for (const el of colorOnlyMarks()) {

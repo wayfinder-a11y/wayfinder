@@ -300,6 +300,16 @@ class PlaywrightCDPSession:
             return await self._page.screenshot(type="jpeg", quality=quality)
 
     async def probe_dom(self) -> DOMProbeFacts:
+        # A color that is halfway through a transition gives a false contrast value, for example after a theme change
+        await self._evaluate(
+            """async () => {
+              const end = performance.now() + 1500;
+              // The end of one transition can start the next one in a child, so ask again until none is active
+              while (performance.now() < end && document.getAnimations().some((a) => a instanceof CSSTransition)) {
+                await new Promise((resolve) => setTimeout(resolve, 50));
+              }
+            }"""
+        )
         raw = await self._evaluate(DOM_PROBE_SCRIPT)
         try:
             aria = await self._page.locator("body").aria_snapshot(timeout=2500)

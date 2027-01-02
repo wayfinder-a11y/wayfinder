@@ -70,7 +70,7 @@ async def test_extension_content_script_probes_parity_checks_and_lenses():
       <h1>Title</h1>
       <h3>Skipped heading</h3>
       <div id="dup">A</div>
-      <div id="dup">B</div>
+      <div id="dup">B</div><p aria-describedby="dup">Text</p>
       <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3C/svg%3E" width="32" height="32" />
       <video width="160" height="90"></video>
       <div class="pulse"></div>

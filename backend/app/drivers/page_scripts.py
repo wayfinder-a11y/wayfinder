@@ -236,8 +236,9 @@ DOM_PROBE_SCRIPT = r"""
     if (isNativeInteractive || hasClick || role) {
       const name = accessibleName(el) || nameWithoutText(el);
       const symbolOnly = /^[×xX›‹<>+−\-•·✕✖]+$/.test(name);
-      if (tag === "input" && !inputHasName(el)) {
-        addIssue(el, "unlabeled_control", `Input ${selectorFor(el)} relies on placeholder only with no programmatic <label> (WCAG 3.3.2 / 4.1.2).`);
+      if (/^(input|select|textarea)$/.test(tag) && !inputHasName(el)) {
+        const problem = el.hasAttribute("placeholder") ? "relies on placeholder only with no programmatic <label>" : "has no label";
+        addIssue(el, "unlabeled_control", `${tag[0].toUpperCase()}${tag.slice(1)} ${selectorFor(el)} ${problem} (WCAG 3.3.2 / 4.1.2).`);
       } else if ((tag === "button" || hasClick) && (!name || symbolOnly)) {
         addIssue(el, "unlabeled_control", `Interactive control ${selectorFor(el)} has missing or icon-only accessible name "${name}" (WCAG 4.1.2).`);
       }
@@ -339,17 +340,8 @@ DOM_PROBE_SCRIPT = r"""
   }
 
   // 11. Duplicate non-empty IDs (WCAG 4.1.2)
-  const idMap = new Map();
-  for (const el of Array.from(document.querySelectorAll("[id]")).slice(0, 600)) {
-    const idVal = (el.id || "").trim();
-    if (!idVal) continue;
-    idMap.set(idVal, (idMap.get(idVal) || 0) + 1);
-  }
-  for (const [idVal, count] of idMap.entries()) {
-    if (count > 1) {
-      const first = document.getElementById(idVal);
-      addIssue(first || document.body, "duplicate_id", `Duplicate id="${idVal}" appears ${count} times, breaking labels and ARIA references (WCAG 4.1.2).`);
-    }
+  for (const [id, count] of harmfulDuplicateIds()) {
+    addIssue(document.getElementById(id), "duplicate_id", `${count} elements have id="${id}", so a label or an ARIA reference can point to the wrong one (WCAG 4.1.2).`);
   }
 
   // 12. Broken aria-labelledby, aria-describedby, or label[for] references (WCAG 4.1.2)
@@ -371,17 +363,9 @@ DOM_PROBE_SCRIPT = r"""
   }
 
   // 13. Color-only indicator (prose links without underline/border & <3:1 vs parent text, or bare status dots) (WCAG 1.4.1)
-  for (const a of Array.from(document.querySelectorAll("p a, li a")).slice(0, 100)) {
-    if (!isVisible(a) || !a.parentElement) continue;
-    const ast = getComputedStyle(a);
-    const pst = getComputedStyle(a.parentElement);
-    const hasUnderline = ast.textDecorationLine.includes("underline") || parseFloat(ast.borderBottomWidth) >= 1;
-    if (!hasUnderline) {
-      const fg = parseRGB(ast.color);
-      const pfg = parseRGB(pst.color);
-      if (fg && pfg && contrastRatio(fg, pfg) < 3.0) {
-        addIssue(a, "color_only_indicator", `Inline link "${(a.innerText || "").trim().slice(0, 32)}" relies on color alone (<3:1 contrast vs surrounding text, no underline) (WCAG 1.4.1).`);
-      }
+  for (const a of linksMarkedByColorOnly()) {
+    if (isVisible(a)) {
+      addIssue(a, "color_only_indicator", `Inline link "${(a.innerText || "").trim().slice(0, 32)}" relies on color alone (<3:1 contrast vs surrounding text, no underline) (WCAG 1.4.1).`);
     }
   }
   for (const dot of colorOnlyMarks()) {

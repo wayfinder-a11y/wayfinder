@@ -33,7 +33,7 @@ BROKEN_FIXTURE = """<!doctype html>
   <h1>Heading One</h1>
   <h3>Skipped Heading Three</h3>
   <div id="dup">First</div>
-  <div id="dup">Second</div>
+  <div id="dup">Second</div><p aria-describedby="dup">Text</p>
   <label for="ghost-input">Orphan label</label>
   <button aria-labelledby="missing-aria-id">Save</button>
   <p>Read our <a href="/terms">terms</a> here.</p>

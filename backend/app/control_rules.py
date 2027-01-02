@@ -63,7 +63,8 @@ CONTROL_RULES_JS = r"""
   // because of the free space around it. A small target is still hard to hit with a tremor.
   function targetSizeProblem(el, targets) {
     const r = el.getBoundingClientRect();
-    if ((r.width >= 24 && r.height >= 24) || /^(label|option)$/i.test(el.tagName)) return "";
+    // A box of 1 or 2 px is for screen readers only, for example a skip link that gets its full size on focus
+    if (r.width <= 2 || r.height <= 2 || (r.width >= 24 && r.height >= 24) || /^(label|option)$/i.test(el.tagName)) return "";
     if (el.tagName === "A" && getComputedStyle(el).display === "inline" && el.closest("p, li, dd, td, blockquote")) return "";
     const x = r.left + r.width / 2;
     const y = r.top + r.height / 2;

@@ -113,6 +113,29 @@ COLOR_RULES_JS = r"""
     });
   }
 
+  // Links in a sentence that only a small color difference marks. Links in a menu or a list of links have no text around them.
+  function linksMarkedByColorOnly() {
+    return Array.from(document.querySelectorAll("p a[href], li a[href], td a[href], dd a[href]")).slice(0, 300).filter((a) => {
+      const block = a.closest("p, li, td, dd");
+      const linkText = Array.from(block.querySelectorAll("a, ul, ol, button")).map((el) => el.textContent).join("");
+      const letters = (text) => (text || "").replace(/[^\p{L}]/gu, "").length;
+      if (!letters(a.innerText) || letters(block.textContent) - letters(linkText) < 8) return false;
+      const own = getComputedStyle(a);
+      const around = getComputedStyle(a.parentElement);
+      const isMarked =
+        own.textDecorationLine.includes("underline") ||
+        parseFloat(own.borderBottomWidth) >= 1 ||
+        own.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+        own.backgroundImage !== "none" ||
+        own.fontStyle !== around.fontStyle ||
+        Math.abs(own.fontWeight - around.fontWeight) >= 200 ||
+        a.querySelector("svg, img") !== null;
+      const color = parseRGB(own.color);
+      const textColor = parseRGB(around.color);
+      return !isMarked && color && textColor && contrastRatio(color, textColor) < 3;
+    });
+  }
+
   // Marks whose color is the only information: alone in a box, or in the key of items that differ only in color
   function colorOnlyMarks() {
     const marks = smallColorMarks();

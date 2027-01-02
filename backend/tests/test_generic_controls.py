@@ -160,7 +160,9 @@ async def test_red_and_green_items_without_a_key(taken, free, expected):
     assert [i["text"] for i in issues if i["kind"] == "color_only_indicator"] == ["R3"] * expected
 
 
-async def _hover_and_zoom_findings(css: str, body: str, viewport: str = "width=device-width", hover: str = "") -> tuple[list[str], list[str]]:
+async def _findings(
+    css: str, body: str, viewport: str = "width=device-width", hover: str = "", kinds: tuple[str, ...] = ("hover_only_content", "reflow_or_zoom_lock")
+) -> tuple[list[str], list[str]]:
     html = f"""<!doctype html><html lang="en"><head><title>t</title><meta name="viewport" content="{viewport}"><style>{css}</style></head><body><main><h1>t</h1>{body}</main></body></html>"""
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
@@ -173,7 +175,6 @@ async def _hover_and_zoom_findings(css: str, body: str, viewport: str = "width=d
         await page.add_script_tag(content=(ROOT / "extension" / "content" / "patcher.js").read_text(encoding="utf-8"))
         extension = await page.evaluate("() => new Promise((res) => window.__wfHandler({ type: 'wf_probe' }, null, res))")
         await browser.close()
-    kinds = ("hover_only_content", "reflow_or_zoom_lock")
     return [i["kind"] for i in app["issues"] if i["kind"] in kinds], [i["kind"] for i in extension["issues"] if i["kind"] in kinds]
 
 
@@ -199,7 +200,7 @@ HIDE = ".m ul{display:none}"
     ],
 )
 async def test_content_that_only_a_mouse_can_open(css, body, hover, found):
-    app, extension = await _hover_and_zoom_findings(css, body, hover=hover)
+    app, extension = await _findings(css, body, hover=hover)
     assert app == extension == ["hover_only_content"] * found
 
 
@@ -209,8 +210,51 @@ async def test_content_that_only_a_mouse_can_open(css, body, hover, found):
     [("width=device-width, user-scalable=no", True), ("maximum-scale=1.5", True), ("maximum-scale=1.0", True), ("maximum-scale=5", False), ("maximum-scale=10, user-scalable=yes", False)],
 )
 async def test_zoom_lock(viewport, found):
-    app, extension = await _hover_and_zoom_findings("", "", viewport=viewport)
+    app, extension = await _findings("", "", viewport=viewport)
     assert app == extension == ["reflow_or_zoom_lock"] * found
+
+
+LINK = "a{color:#1a4f9c;text-decoration:none}"  # 2.1:1 beside #222 text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("css", "body", "kind", "count"),
+    [
+        (LINK, '<p>Read the rules before you <a href="#1">send the form</a> to us.</p>', "color_only_indicator", 1),
+        (LINK, '<ul><li><a href="#1">News</a></li><li><a href="#2">Tickets</a></li></ul>', "color_only_indicator", 0),
+        (LINK + "a{font-weight:700}", '<p>Read the rules before you <a href="#1">send the form</a> to us.</p>', "color_only_indicator", 0),
+        ("select,textarea{width:90px;height:40px}", "<select><option>12 am</option></select> <textarea></textarea>", "unlabeled_control", 2),
+        ("select{width:90px;height:40px}", '<label>Hour <select><option>12 am</option></select></label><select title="Day"><option>1</option></select>', "unlabeled_control", 0),
+        (".s{position:absolute;width:1px;height:1px;overflow:hidden}", '<a class="s" href="#m">Skip to content</a>', "tiny_target", 0),
+        ("", '<div id="a">x</div><div id="a">y</div>', "duplicate_id", 0),
+        ("input{height:30px}", '<label for="a">Name</label><input id="a"><input id="a" aria-label="City">', "duplicate_id", 1),
+    ],
+)
+async def test_defects_from_real_pages(css, body, kind, count):
+    app, extension = await _findings("body{color:#222}" + css, body, kinds=(kind, "duplicate_ids" if kind == "duplicate_id" else kind))
+    assert len(app) == len(extension) == count, (app, extension)
+
+
+@pytest.mark.asyncio
+async def test_contrast_is_measured_after_a_theme_change():
+    """A theme change moves the text color through low contrast values. The probe must wait for the end."""
+    from app.drivers.playwright_cdp import PlaywrightCDPDriver
+
+    driver = PlaywrightCDPDriver()
+    await driver.start()
+    session = await driver.new_session()
+    try:
+        await session._page.set_content(
+            """<html lang="en"><title>t</title><style>body{background:#fff;color:#eee} *{transition:color .3s} .light{color:#111}</style>
+            <body><main><h1>Title</h1><div><p>Some text</p></div></main></body></html>"""
+        )
+        await session._page.evaluate("() => { document.body.offsetWidth; document.body.className = 'light'; }")
+        facts = await session.probe_dom()
+    finally:
+        await session.close()
+        await driver.stop()
+    assert [i.kind for i in facts.issues if i.kind == "low_contrast"] == []
 
 
 def test_extension_uses_the_same_rules():

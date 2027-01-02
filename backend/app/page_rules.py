@@ -13,6 +13,17 @@ PAGE_RULES_JS = r"""
     return /user-scalable\s*=\s*(no|0)/.test(content) || max < 2 ? content.slice(0, 80) : "";
   }
 
+  // Ids that two or more elements have and that a label or an ARIA attribute uses. Other copies do no harm to users.
+  function harmfulDuplicateIds() {
+    const used = new Set();
+    for (const attr of ["for", "aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "aria-activedescendant", "aria-errormessage", "headers", "list"]) {
+      for (const el of Array.from(document.querySelectorAll(`[${attr}]`)).slice(0, 1000)) {
+        el.getAttribute(attr).split(/\s+/).filter(Boolean).forEach((id) => used.add(id));
+      }
+    }
+    return [...used].map((id) => [id, document.querySelectorAll(`[id="${CSS.escape(id)}"]`).length]).filter(([, count]) => count > 1);
+  }
+
   // Selectors of the CSS rules that show and that hide something. It reads nested rules too.
   function visibilitySelectors() {
     const shows = [];
