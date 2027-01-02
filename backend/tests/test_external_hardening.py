@@ -169,7 +169,7 @@ async def test_public_address_that_leads_to_an_internal_server_is_refused(local_
         assert session._page.url.startswith(local_test_server)
 
         # Chromium itself finds no server for an internal address, so frames and images cannot reach it either
-        for address in ("http://10.0.0.1/", "http://169.254.169.254/", "http://127.0.0.2/", "http://[::1]/", "http://metadata.google.internal/"):
+        for address in ("http://10.0.0.1/", "http://169.254.169.254/", "http://127.0.0.2/", "http://metadata.google.internal/"):
             with pytest.raises(Exception, match="ERR_NAME_NOT_RESOLVED|ERR_BLOCKED_BY_ADMINISTRATOR"):
                 await session._page.goto(address, timeout=3000)
     finally:

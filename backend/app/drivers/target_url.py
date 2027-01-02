@@ -14,9 +14,10 @@ from app.config import settings
 ALLOWED_DEMO_PATHS = {"/demo/checkout", "/demo/civic-portal", "/demo/saas-billing", "/demo/media-hub"}
 
 # Chromium finds no server for these addresses. 127.0.0.1 stays open, because the demo pages are there.
+# Chromium cannot match an IPv6 address here, so only the check of the answering server covers IPv6.
 _INTERNAL_HOSTS = (
     "10.*.*.*", "127.*.*.*", "169.254.*.*", "192.168.*.*", *(f"172.{n}.*.*" for n in range(16, 32)), "0.0.0.0",
-    "[::1]", "[::ffff:*]", "[fc*]", "[fd*]", "[fe80:*]", "*.internal", "*.local", "metadata",
+    "*.internal", "*.local", "metadata",
 )
 BLOCK_INTERNAL_HOSTS_ARG = (
     "--host-resolver-rules=" + ", ".join(f"MAP {host} ~NOTFOUND" for host in _INTERNAL_HOSTS) + ", EXCLUDE 127.0.0.1"
