@@ -14,6 +14,7 @@ One page about the modules, the API, and the data. See also [all features](FEATU
 | `backend/app/usage_guard.py` | Budget for the paid Gemini work: one for each day (shared by all instances), and one for each visitor |
 | `backend/app/a2ui.py` | Compiles session state into declarative A2UI inspector cards |
 | `backend/app/drivers/playwright_cdp.py` | Headless Chromium singleton, screencast streaming, `390×844` mobile touch mode, Tab/motion/reflow audits |
+| `backend/app/vendor/axe.min.js` | `axe-core`, a separate checker. It counts the elements with an error before and after the repair, in its own script world. The result shows its numbers next to ours |
 | `backend/app/drivers/page_scripts.py` | JavaScript for the audited page: DOM probe (22 checks + 4 mobile checks), code that adds and removes a repair |
 | `backend/app/drivers/target_url.py` | SSRF guard for the audited address |
 | `backend/app/engines/direct_gemini.py` | `google-genai` engine, one file for each part (`gemini_navigation`, `gemini_decisions`, `gemini_repair`, `gemini_speech`, `gemini_extension`, shared `gemini_client`): `gemini-helium`, `gemini-decision-2`, `gemini-4-neon`, `gemini-3.8-flash-tts`, unified diff normalizer |

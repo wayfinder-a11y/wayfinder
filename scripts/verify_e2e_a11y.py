@@ -237,11 +237,12 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     assert await page.evaluate("spoken") == ["I cannot find the button.", "Now I hear it."], await page.evaluate("spoken")
 
     # Before/after view: one slider for the keyboard, and no second control without a function
-    summary = {"before_status": "blocked", "after_status": "completed", "before_steps": 4, "after_steps": 6, "before_issues_count": 7, "after_issues_count": 0}
+    summary = {"before_status": "blocked", "after_status": "completed", "before_steps": 4, "after_steps": 6, "before_issues_count": 7, "after_issues_count": 0, "before_axe_count": 1, "after_axe_count": 0}
     sockets[-1].send(json.dumps({"type": "run_complete", "summary": summary, "before_wipe_b64": pixel, "after_wipe_b64": pixel}))
     # The color lens opens the comparison itself, and the result is on the page and in words
     await stage.get_by_role("heading", name="Blocked → Completed").wait_for(timeout=2000)
     await page.locator("[aria-live]", has_text="Before the repair: blocked after 4 steps. After the repair: completed after 6 steps.").wait_for(state="attached", timeout=2000)
+    await stage.get_by_text("axe-core, a separate checker: 1 before, 0 after.").wait_for(timeout=2000)
     await page.get_by_role("slider", name="Compare Before and After").wait_for(timeout=2000)
     assert await page.locator(".stage-frame-box button").count() == 0, "A drag handle is a Tab stop without a function"
     violations = blocked + await run_axe(page)
@@ -757,7 +758,7 @@ async def main() -> int:
       summary: {{
         before_status: "completed", after_status: "completed", before_steps: 5, after_steps: 9,
         before_goal_confidence: 0.92, after_goal_confidence: 0.92, barriers_fixed: 2, total_duration_s: 86.4,
-        before_issues_count: 16, after_issues_count: 4, resolved_issues_count: 12,
+        before_issues_count: 16, after_issues_count: 4, resolved_issues_count: 12, before_axe_count: 9, after_axe_count: 2,
         before_issues_by_kind: {{ color_only_indicator: 8, very_long_unbroken_probe_identifier_example: 8 }},
         after_issues_by_kind: {{ color_only_indicator: 0, very_long_unbroken_probe_identifier_example: 4 }},
         wcag_criteria_fixed: ["1.4.1 Use of Color", "2.4.7 Focus Visible"]

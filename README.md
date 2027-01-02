@@ -98,6 +98,6 @@ Open http://127.0.0.1:8080. Without a key, all lenses and Quick Scan work. With 
 [GNU AGPLv3](./LICENSE). Commercial licenses are available: `yurii@serhiichuk.dev`.
 
 - An entry for the hackathon "Build the future with the Gemini API". Built 100% newly during the December 31, 2026 – January 10, 2027 hackathon window.
-- Open-source libraries: FastAPI, Uvicorn, Playwright, Pillow, Pydantic, httpx, React, Vite, Firebase Web SDK, Lucide icons, `axe-core`.
+- Open-source libraries: FastAPI, Uvicorn, Playwright, Pillow, Pydantic, httpx, React, Vite, Firebase Web SDK, Lucide icons, `axe-core` (a copy is in `backend/app/vendor`, MPL 2.0).
 - Official SDK and cloud services: `google-genai`, Firebase Auth, Cloud Firestore, Cloud KMS, Cloud Run.
 - Author: Yurii Serhiichuk

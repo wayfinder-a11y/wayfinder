@@ -103,6 +103,8 @@ def _build_pr_body(req: SourceDiffRequest, file_check: FileCheck | None = None) 
             lines.append(
                 f"- **Findings:** {req.summary.before_issues_count} → {req.summary.after_issues_count} (−{req.summary.resolved_issues_count} resolved)"
             )
+        if req.summary.before_axe_count is not None and req.summary.after_axe_count is not None:
+            lines.append(f"- **axe-core, elements that fail a WCAG A or AA rule:** {req.summary.before_axe_count} → {req.summary.after_axe_count}")
 
     lines.extend(["", "### This changed file"])
     if file_check:

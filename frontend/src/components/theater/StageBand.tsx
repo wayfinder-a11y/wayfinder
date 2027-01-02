@@ -66,6 +66,9 @@ export function StageResult({ persona, summary, onClose, onTryPage, onOpenSource
         Same page, same user, same task.
         {typeof summary.before_issues_count === "number" &&
           ` ${plural(summary.before_issues_count, "finding")} before the repair, ${summary.after_issues_count ?? 0} after it.`}
+        {typeof summary.before_axe_count === "number" &&
+          typeof summary.after_axe_count === "number" &&
+          ` axe-core, a separate checker: ${summary.before_axe_count} before, ${summary.after_axe_count} after.`}
       </p>
       {lists && (
         <div className="stop-lists">

@@ -721,6 +721,7 @@ class WayfinderSessionController:
 
             await add_keyboard_trap(browser, initial_probe)
             before_total = len(initial_probe.issues)
+            before_axe = after_axe = await self._count_axe(browser)
             await self._emit_progress(
                 stage="experience",
                 substep=f"The scan found {before_total} findings",
@@ -887,6 +888,7 @@ class WayfinderSessionController:
                     patch, after_initial_probe = await self._repair_rest(
                         browser, payload, patch, after_initial_probe, started_at=t_start, before_issues=before_total
                     )
+                after_axe = await self._count_axe(browser)
                 await self._emit_progress(
                     stage="verify",
                     substep=f"Checking the repaired page ({before_total} → {len(after_initial_probe.issues)} findings)…",
@@ -975,6 +977,7 @@ class WayfinderSessionController:
                         await self._set_phase(PhaseId.VERIFY, "The same user tries the task again with the second repair…")
                         self._focus_trail = []
                         self._patch_enabled, after_initial_probe = await self._open_repaired(browser, payload, patch)
+                        after_axe = await self._count_axe(browser)
                         after_status, r2_steps, _, r2_conf = await self._execute_agent_pass(
                             browser=browser,
                             payload=payload,
@@ -1003,6 +1006,8 @@ class WayfinderSessionController:
                 after_status=after_status,
                 before_steps=before_steps,
                 after_steps=after_steps,
+                before_axe_count=before_axe,
+                after_axe_count=after_axe,
                 before_goal_confidence=before_goal_conf,
                 after_goal_confidence=after_goal_conf,
                 repair_attempts=repair_attempts,
@@ -1054,6 +1059,11 @@ class WayfinderSessionController:
                         detail=str(item.get("detail", detail)),
                     )
                 )
+
+    @staticmethod
+    async def _count_axe(browser: BrowserSession) -> int | None:
+        """axe-core is a second opinion. An audit never stops because of it."""
+        return await browser.count_axe_failures() if hasattr(browser, "count_axe_failures") else None
 
     def _summarize_run(self, before: DOMProbeFacts, after: DOMProbeFacts, **outcome: Any) -> RunSummary:
         """Compare the findings of the first page with the findings of the repaired page."""

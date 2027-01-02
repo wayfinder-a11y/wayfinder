@@ -207,6 +207,9 @@ export function buildMarkdownReport({
         `- **Deterministic DOM Checks:** ${summary.before_issues_count} → ${summary.after_issues_count ?? 0} (${summary.resolved_issues_count ?? 0} resolved)`,
       );
     }
+    if (typeof summary.before_axe_count === "number" && typeof summary.after_axe_count === "number") {
+      lines.push(`- **axe-core (separate checker), elements with an error:** ${summary.before_axe_count} → ${summary.after_axe_count}`);
+    }
     const openFindings = describeOpenFindings(summary.remaining_findings);
     if (openFindings.length) {
       lines.push(`- **Still Open (${openFindings.length}):** ${openFindings.map((f) => `\`${f.selector}\` ${f.text}`).join("; ")}`);
@@ -429,6 +432,7 @@ export function buildHtmlReport(payload: ReportPayload): string {
       <div class="kpi"><div class="lbl">After the repair</div><div class="val ok-txt">${escHtml(summary.after_status.toUpperCase())} (${summary.after_steps} steps · ${Math.round(summary.after_goal_confidence * 100)}%)</div>${summary.after_note ? `<div class="lbl">${escHtml(summary.after_note)}</div>` : ""}</div>
       <div class="kpi"><div class="lbl">Barriers Fixed</div><div class="val">${summary.barriers_fixed} WCAG items</div></div>
       ${typeof summary.before_issues_count === "number" && summary.before_issues_count > 0 ? `<div class="kpi"><div class="lbl">DOM Check Delta</div><div class="val mono ok-txt">${summary.before_issues_count} → ${summary.after_issues_count ?? 0} (−${summary.resolved_issues_count ?? 0})</div></div>` : ""}
+      ${typeof summary.before_axe_count === "number" && typeof summary.after_axe_count === "number" ? `<div class="kpi"><div class="lbl">axe-core (separate checker), elements with an error</div><div class="val mono">${summary.before_axe_count} → ${summary.after_axe_count}</div></div>` : ""}
       <div class="kpi"><div class="lbl">Total Duration</div><div class="val mono">${summary.total_duration_s.toFixed(1)}s</div></div>
     </div>${summary.remaining_findings?.length ? `
     <p><strong>Still open after the repair (${summary.remaining_findings.length})</strong></p>

@@ -73,6 +73,9 @@ class FakeBrowserSession:
     async def capture_jpeg(self, quality: int = 72) -> bytes:
         return b"\xff\xd8\xff\xe0fakejpeg"
 
+    async def count_axe_failures(self) -> int | None:
+        return 1 if self.patched else 6
+
     async def probe_dom(self) -> DOMProbeFacts:
         if self.bot_challenge:
             return DOMProbeFacts(
@@ -233,6 +236,7 @@ async def test_orchestrator_full_loop_computes_deterministic_delta_and_retries_r
     assert summary["after_status"] == "completed"
     assert summary["before_issues_count"] == 3
     assert summary["after_issues_count"] == 1
+    assert (summary["before_axe_count"], summary["after_axe_count"]) == (6, 1)
     assert summary["resolved_issues_count"] == 2
     assert summary["before_issues_by_kind"] == {"unlabeled_control": 1, "non_semantic_clickable": 1, "low_contrast": 1}
     assert summary["after_issues_by_kind"] == {"uncaptioned_media": 1}

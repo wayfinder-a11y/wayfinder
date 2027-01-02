@@ -313,6 +313,14 @@ export function A2UIRenderer({
                         </span>
                       </>
                     )}
+                    {typeof p.beforeAxeCount === "number" && typeof p.afterAxeCount === "number" && (
+                      <>
+                        {" "}· Separate checker (axe-core):{" "}
+                        <span className="mono">
+                          {p.beforeAxeCount} → {p.afterAxeCount}
+                        </span>
+                      </>
+                    )}
                     {p.repairAttempts > 0 && (
                       <> · Auto-repaired (Pass {p.repairAttempts + 1})</>
                     )}

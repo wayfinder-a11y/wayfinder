@@ -7,6 +7,7 @@ import logging
 import re
 import time
 from collections.abc import Awaitable
+from pathlib import Path
 from typing import Any
 
 from playwright.async_api import Browser, BrowserContext, CDPSession, Page, Playwright, Response, async_playwright
@@ -29,6 +30,8 @@ logger = logging.getLogger(__name__)
 # A script that we run in a page normally ends in less than a second
 PAGE_SCRIPT_LIMIT_S = 8.0
 VOICE_LIMIT_S = 12.0
+AXE_FILE = Path(__file__).resolve().parents[1] / "vendor" / "axe.min.js"
+AXE_LIMIT_S = 6.0
 # At most 25 pictures in one second, for a page with an animation
 FRAME_GAP_S = 0.04
 SPOKEN_STOPS = 10
@@ -332,6 +335,37 @@ class PlaywrightCDPSession:
         except PlaywrightTimeoutError:
             await self._stop_page_script(await self._connect_cdp())
             return await self._page.screenshot(type="jpeg", quality=quality)
+
+    async def count_axe_failures(self) -> int | None:
+        """Count the elements that fail a WCAG A or AA rule of axe-core. None: axe-core gave no answer.
+
+        axe-core runs in its own script world. The page cannot see it or change it, and it leaves nothing in the page.
+        """
+        script = (
+            f"{AXE_FILE.read_text(encoding='utf-8')};\n"
+            "axe.run(document, { resultTypes: ['violations'], iframes: false, runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] })"
+            ".then((result) => result.violations.reduce((sum, rule) => sum + rule.nodes.length, 0))"
+        )
+        try:
+            cdp = await self._connect_cdp()
+            async with asyncio.timeout(AXE_LIMIT_S):
+                frame = (await cdp.send("Page.getFrameTree"))["frameTree"]["frame"]["id"]
+                world = await cdp.send("Page.createIsolatedWorld", {"frameId": frame, "worldName": "wayfinder-axe"})
+                answer = await cdp.send(
+                    "Runtime.evaluate",
+                    {
+                        "expression": script,
+                        "contextId": world["executionContextId"],
+                        "awaitPromise": True,
+                        "returnByValue": True,
+                        "timeout": AXE_LIMIT_S * 1000,
+                    },
+                )
+        except Exception as exc:
+            logger.warning("axe-core gave no answer: %s", type(exc).__name__)
+            return None
+        count = answer.get("result", {}).get("value")
+        return count if isinstance(count, int) else None
 
     async def probe_dom(self) -> DOMProbeFacts:
         # A color that is halfway through a transition gives a false contrast value, for example after a theme change

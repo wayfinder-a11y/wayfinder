@@ -260,6 +260,9 @@ class RunSummary(BaseModel):
     resolved_issues_count: int = 0
     before_issues_by_kind: dict[str, int] = Field(default_factory=dict)
     after_issues_by_kind: dict[str, int] = Field(default_factory=dict)
+    # Elements that fail a WCAG A or AA rule of axe-core, which is not our code. None: not measured.
+    before_axe_count: int | None = None
+    after_axe_count: int | None = None
     remaining_findings: list[str] = Field(default_factory=list)
     repair_attempts: int = 0
     total_duration_s: float = 0.0

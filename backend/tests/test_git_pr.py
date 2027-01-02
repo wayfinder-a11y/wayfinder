@@ -66,8 +66,12 @@ def test_build_pr_body_includes_deterministic_dom_delta():
         after_issues_count=2,
         resolved_issues_count=9,
     )
+    request = SourceDiffRequest(demo_id="checkout", patch=patch, summary=summary)
+    assert "axe-core" not in git_pr._build_pr_body(request), "axe-core gave no answer"
+    summary.before_axe_count, summary.after_axe_count = 3, 0
     body = git_pr._build_pr_body(SourceDiffRequest(demo_id="checkout", patch=patch, summary=summary))
     assert "11 → 2 (−9 resolved)" in body
+    assert "axe-core, elements that fail a WCAG A or AA rule:** 3 → 0" in body
     assert "4.1.2 Name, Role, Value" in body
 
 

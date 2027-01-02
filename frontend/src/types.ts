@@ -150,6 +150,9 @@ export interface RunSummary {
   resolved_issues_count?: number;
   before_issues_by_kind?: Record<string, number>;
   after_issues_by_kind?: Record<string, number>;
+  /** Elements that fail a WCAG A or AA rule of axe-core. Empty when axe-core gave no answer, and in old recordings. */
+  before_axe_count?: number | null;
+  after_axe_count?: number | null;
   remaining_findings?: string[];
   repair_attempts?: number;
   total_duration_s: number;
