@@ -147,6 +147,7 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     sockets: list[WebSocketRoute] = []
     runs: list[dict] = []
     previews: list[dict] = []
+    actions: list[dict] = []
 
     def on_message(raw: str | bytes) -> None:
         msg = json.loads(raw)
@@ -154,6 +155,8 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
             runs.append(msg["payload"])
         elif msg.get("type") == "preview_url":
             previews.append(msg["payload"])
+        elif msg.get("type") == "a2ui.userAction":
+            actions.append(msg)
 
     def on_socket(ws: WebSocketRoute) -> None:
         sockets.append(ws)
@@ -249,6 +252,18 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     await stage.get_by_role("button", name="Close the result").click()
     await page.get_by_role("button", name="Back to the live page").click()
 
+    # The visitor changes between the repaired and the broken live page, and the bar names the version
+    version = page.get_by_role("group", name="Version of the live page")
+    await version.get_by_role("button", name="Broken page").click()
+    await page.wait_for_timeout(200)
+    assert [a["context"]["enabled"] for a in actions if a["action_name"] == "toggle_patch"] == [False], actions
+    sockets[-1].send(json.dumps({"type": "patch_toggled", "enabled": False}))
+    await page.get_by_text("BROKEN PAGE", exact=True).wait_for(timeout=2000)
+    violations += await run_axe(page)
+    sockets[-1].send(json.dumps({"type": "patch_toggled", "enabled": True}))
+    sockets[-1].send(json.dumps({"type": "control_mode", "enabled": False}))
+    await page.get_by_text("REPAIRED PAGE", exact=True).wait_for(timeout=2000)
+
     await open_button.click()
     await generate.focus()
     await page.keyboard.press("Enter")
@@ -257,7 +272,7 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     await result.wait_for(timeout=4000)
     violations += await run_axe(page)
 
-    await dialog.get_by_role("button", name="GitHub Repo").click()
+    await dialog.get_by_role("button", name="GitHub repository").click()
     await dialog.get_by_label("GitHub Repository").fill("owner/first")
     assert await result.count() == 0, "The demo change is offered for a GitHub repository"
     await generate.click()

@@ -20,6 +20,9 @@ interface BrowserTheaterProps {
   splitStart?: number;
   beforeResult: PassResult | null;
   repairedCount: number | null;
+  /** The repair is on in the live page. */
+  patchEnabled: boolean;
+  onTogglePatch: (enabled: boolean) => void;
   summary: RunSummary | null;
   /** A recorded audit has no live page behind it. */
   recorded: boolean;
@@ -56,6 +59,8 @@ export function BrowserTheater({
   splitStart = 50,
   beforeResult,
   repairedCount,
+  patchEnabled,
+  onTogglePatch,
   summary,
   recorded,
   onOpenSource,
@@ -114,6 +119,13 @@ export function BrowserTheater({
       ? "dev"
       : chosenView ?? (showsScan ? "dev" : persona === "color_blind" && studioMode === "feel" ? "split" : "user");
   const showResult = phase === "complete" && summary !== null && resultOpen && !takeControl && !scrubStep;
+
+  const tryPage = () => {
+    setWipeOpen(false);
+    onToggleControl(true);
+    setTimeout(() => stageRef.current?.focus(), 60);
+  };
+  const choosesVersion = phase === "complete" && summary !== null && repairedCount !== null && !recorded;
 
   const hasWipe = Boolean(beforeWipeSrc && afterWipeSrc);
   const displayFrame = scrubStep?.frameSrc || frameSrc;
@@ -304,6 +316,14 @@ export function BrowserTheater({
         hasFrame={Boolean(frameSrc) && !recorded}
         takeControl={takeControl}
         controlButtonRef={controlButtonRef}
+        pageVersion={choosesVersion ? (patchEnabled ? "repaired" : "broken") : null}
+        onChangePageVersion={(repaired) => {
+          if (scrubStep && onExitScrub) onExitScrub();
+          setResultOpen(false);
+          setWipeOpen(false);
+          if (!takeControl) onToggleControl(true); // the visitor can use this version at once
+          if (repaired !== patchEnabled) onTogglePatch(repaired);
+        }}
         onToggleControl={() => {
           const next = !takeControl;
           setWipeOpen(false);
@@ -322,6 +342,7 @@ export function BrowserTheater({
             <BezelBar
               studioMode={studioMode}
               finished={phase === "complete"}
+              version={choosesVersion && !showResult && !wipeOpen ? (patchEnabled ? "REPAIRED PAGE" : "BROKEN PAGE") : null}
               recorded={recorded}
               persona={persona}
               severity={severity}
@@ -522,11 +543,7 @@ export function BrowserTheater({
                 onTryPage={
                   recorded
                     ? undefined
-                    : () => {
-                        setWipeOpen(false);
-                        onToggleControl(true);
-                        setTimeout(() => stageRef.current?.focus(), 60);
-                      }
+                    : tryPage
                 }
               />
             )}

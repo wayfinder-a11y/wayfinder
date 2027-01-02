@@ -531,6 +531,8 @@ export default function App() {
               repairedCount={session.patch ? session.patch.barriers.length : null}
               summary={session.summary}
               recorded={session.recordedOn !== null}
+              patchEnabled={session.patchEnabled}
+              onTogglePatch={(enabled) => session.sendA2UIAction("toggle_patch", { enabled })}
               onOpenSource={() => setPrDialogOpen(true)}
               persona={persona}
               severity={severity}

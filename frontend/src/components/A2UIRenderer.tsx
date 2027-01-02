@@ -11,7 +11,6 @@ import {
   Eye,
   GitPullRequest,
   Play,
-  Power,
   Volume2,
   XCircle,
 } from "lucide-react";
@@ -87,6 +86,8 @@ export function A2UIRenderer({
     setTimeout(() => setMdCopied(false), 1800);
   };
 
+  // The second try worked with this repair
+  const isProven = components.some((c) => c.component === "VerificationProofCard" && c.props.afterStatus === "completed");
   const isScan = components[0]?.component === "QuickScanSummaryCard";
   const startScan = onQuickScan && (() => !isScanning && onQuickScan());
 
@@ -382,16 +383,6 @@ export function A2UIRenderer({
                   </pre>
 
                   <div className="card-actions">
-                    <button
-                      type="button"
-                      className={p.patchEnabled ? "btn-emerald" : "btn-secondary"}
-                      aria-pressed={Boolean(p.patchEnabled)}
-                      onClick={() => onAction("toggle_patch", { enabled: !p.patchEnabled })}
-                    >
-                      <Power size={14} aria-hidden="true" />
-                      <span>{p.patchEnabled ? "Repair: on" : "Repair: off"}</span>
-                    </button>
-
                     <button type="button" className="btn-secondary" onClick={onOpenPRDialog}>
                       <GitPullRequest size={14} aria-hidden="true" />
                       <span>See the source change</span>
@@ -403,10 +394,11 @@ export function A2UIRenderer({
 
             if (item.component === "BarrierDiagnosisCard") {
               return (
-                <article key={item.id} className="a2ui-card barrier-card">
+                <article key={item.id} className={`a2ui-card barrier-card ${isProven ? "repaired" : ""}`}>
                   <div className="card-top-row">
-                    <span className="status-chip danger">
-                      <XCircle size={12} aria-hidden="true" />
+                    <span className={`status-chip ${isProven ? "success" : "danger"}`}>
+                      {isProven ? <CheckCircle2 size={12} aria-hidden="true" /> : <XCircle size={12} aria-hidden="true" />}
+                      {isProven && "Repaired · "}
                       {p.wcagCriterion}
                     </span>
                     <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
@@ -539,7 +531,7 @@ export function A2UIRenderer({
                           onClick={() => onReplayAudio(p.stepId)}
                         >
                           <Volume2 size={13} aria-hidden="true" />
-                          <span>Say it again</span>
+                          <span>Hear it again</span>
                         </button>
                       )}
                     </div>

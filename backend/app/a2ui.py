@@ -247,6 +247,18 @@ def compile_inspector_surface(
             )
         )
 
+        components.append(
+            A2UIComponent(
+                id="code-pr-card",
+                component="CodePRCard",
+                props={
+                    "prTitle": patch.pr_title or "fix(a11y): resolve WCAG 2.2 barriers detected by Wayfinder",
+                    "barriersCount": len(patch.barriers),
+                    "prUrl": pr_url,
+                },
+            )
+        )
+
         for barrier in patch.barriers:
             components.append(
                 A2UIComponent(
@@ -264,20 +276,8 @@ def compile_inspector_surface(
                 )
             )
 
-        components.append(
-            A2UIComponent(
-                id="code-pr-card",
-                component="CodePRCard",
-                props={
-                    "prTitle": patch.pr_title or "fix(a11y): resolve WCAG 2.2 barriers detected by Wayfinder",
-                    "barriersCount": len(patch.barriers),
-                    "prUrl": pr_url,
-                },
-            )
-        )
-
-    # Newest steps first inside the live feed section (still ordered cleanly by phase)
-    for step in reversed(steps):
+    # During the audit the newest step is at the top. Then the result shows the story from the start
+    for step in steps if summary else reversed(steps):
         components.append(
             A2UIComponent(
                 id=f"step-{step.step_id}",

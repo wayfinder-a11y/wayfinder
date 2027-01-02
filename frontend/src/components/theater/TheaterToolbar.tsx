@@ -24,6 +24,9 @@ interface TheaterToolbarProps {
   takeControl: boolean;
   controlButtonRef: Ref<HTMLButtonElement>;
   onToggleControl: () => void;
+  /** After an audit: which version of the live page is open, or null when there is no choice. */
+  pageVersion: "broken" | "repaired" | null;
+  onChangePageVersion: (repaired: boolean) => void;
 }
 
 const PHASE_ORDER: { id: PhaseId; num: string; label: string }[] = [
@@ -61,6 +64,8 @@ export function TheaterToolbar({
   takeControl,
   controlButtonRef,
   onToggleControl,
+  pageVersion,
+  onChangePageVersion,
 }: TheaterToolbarProps) {
   const currentRank = phaseRank(phase);
 
@@ -71,6 +76,17 @@ export function TheaterToolbar({
           <Eye size={12} aria-hidden="true" />
           TRY THE LENS
         </span>
+      ) : pageVersion ? (
+        <div className="segmented-toggle mobile-perspective-toggle" role="group" aria-label="Version of the live page">
+          <button type="button" aria-pressed={pageVersion === "broken"} onClick={() => onChangePageVersion(false)}>
+            <XCircle size={13} aria-hidden="true" />
+            <span>Broken page</span>
+          </button>
+          <button type="button" aria-pressed={pageVersion === "repaired"} onClick={() => onChangePageVersion(true)}>
+            <CheckCircle2 size={13} aria-hidden="true" />
+            <span>Repaired page</span>
+          </button>
+        </div>
       ) : phase === "complete" ? (
         <span className="status-chip success">
           <CheckCircle2 size={12} aria-hidden="true" />

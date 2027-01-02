@@ -1367,6 +1367,7 @@ code,
 .a2ui-card.barrier-card {
   border-left: 3px solid var(--accent-danger);
 }
+.a2ui-card.barrier-card.repaired { border-left-color: var(--accent-emerald); }
 
 .empathy-guide-card {
   gap: 10px;
@@ -3349,11 +3350,11 @@ dialog.auth-modal {
 .stage-band.good { background: #047857; }
 .stage-band.info { background: #1e3a8a; }
 
-.stage-result { gap: 6px; padding-right: 56px; background: #064e3b; }
+.stage-result { gap: 6px; padding-right: 56px; background: #064e3b; container-type: inline-size; }
 .stage-result.open { background: #7c2d12; }
-.stage-result.with-lists { inset: 0; align-content: start; overflow: auto; }
-.stage-result h2 { margin: 0; font-size: clamp(20px, 2.4vw, 28px); font-weight: 800; line-height: 1.2; }
-.stage-result p { margin: 0; font-size: 13.5px; line-height: 1.45; }
+.stage-result.with-lists { inset: 0; align-content: safe center; gap: clamp(6px, 1.4cqi, 18px); overflow: auto; }
+.stage-result h2 { margin: 0; font-size: clamp(20px, 3.8cqi, 46px); font-weight: 800; line-height: 1.2; }
+.stage-result p { margin: 0; font-size: clamp(13.5px, 1.6cqi, 19px); line-height: 1.45; }
 
 .stage-result button {
   display: inline-flex;
@@ -3380,8 +3381,8 @@ dialog.auth-modal {
 .stop-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; }
 .stop-list { padding: 10px 14px; border-radius: 8px; background: rgba(0, 0, 0, 0.32); }
 .stop-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.stage-result .stop-list h3 { margin: 0; font-size: 13px; font-weight: 700; }
-.stop-list ol { margin: 6px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.5; }
+.stage-result .stop-list h3 { margin: 0; font-size: clamp(13px, 1.5cqi, 18px); font-weight: 700; }
+.stop-list ol { margin: 6px 0 0; padding-left: 1.6em; font-size: clamp(13px, 1.6cqi, 20px); line-height: 1.5; }
 .stop-list-head button { min-height: 28px; padding: 0 10px; flex-shrink: 0; }
 
 .story-start { display: grid; gap: 5px; }

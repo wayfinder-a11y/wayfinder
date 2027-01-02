@@ -310,7 +310,7 @@ export function PullRequestDialog({
             onClick={() => { setMode("demo"); setError(null); }}
           >
             <FileCode2 size={13} aria-hidden="true" />
-            <span>Demo Source</span>
+            <span>Demo page</span>
           </button>
           <button
             type="button"
@@ -318,7 +318,7 @@ export function PullRequestDialog({
             onClick={() => { setMode("paste"); setError(null); }}
           >
             <Code2 size={13} aria-hidden="true" />
-            <span>Paste Code</span>
+            <span>Paste code</span>
           </button>
           {user && (
             <button
@@ -327,7 +327,7 @@ export function PullRequestDialog({
               onClick={() => { setMode("connected"); setError(null); }}
             >
               <GitBranch size={13} aria-hidden="true" />
-              <span>Connected Repo</span>
+              <span>Connected repository</span>
             </button>
           )}
           <button
@@ -336,7 +336,7 @@ export function PullRequestDialog({
             onClick={() => { setMode("github"); setError(null); }}
           >
             <GitPullRequest size={13} aria-hidden="true" />
-            <span>GitHub Repo</span>
+            <span>GitHub repository</span>
           </button>
         </div>
 
@@ -391,8 +391,8 @@ export function PullRequestDialog({
 
         {mode === "demo" && (
           <p className="card-body">
-            Generate a line-accurate unified <code>git diff</code> against the current demo source file (
-            <code>{demoId || "checkout"}</code>) using Gemini 4 Neon.
+            Gemini 4 Neon writes the same repair into the source file of this demo page (<code>{demoId || "checkout"}</code>). Then
+            Wayfinder opens the changed file and checks it again.
           </p>
         )}
 
@@ -466,7 +466,7 @@ export function PullRequestDialog({
             aria-disabled={loadingDiff || undefined}
             onClick={handleGenerateSourceDiff}
           >
-            {loadingDiff ? <Loader2 size={15} aria-hidden="true" /> : <GitPullRequest size={15} aria-hidden="true" />}
+            {loadingDiff ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <GitPullRequest size={15} aria-hidden="true" />}
             <span>{loadingDiff ? "Gemini 4 Neon writes the change…" : "Write the source change"}</span>
           </button>
 
@@ -576,7 +576,7 @@ export function PullRequestDialog({
                 aria-disabled={creatingPR || undefined}
                 onClick={handleCreatePR}
               >
-                {creatingPR ? <Loader2 size={14} aria-hidden="true" /> : <GitPullRequest size={14} aria-hidden="true" />}
+                {creatingPR ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <GitPullRequest size={14} aria-hidden="true" />}
                 <span>{creatingPR ? "Creating Branch & PR/MR…" : `Open PR/MR on ${repo}`}</span>
               </button>
             </div>

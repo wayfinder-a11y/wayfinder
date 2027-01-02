@@ -4,6 +4,8 @@ import { PERSONA_SHORT } from "./personaNames";
 interface BezelBarProps {
   studioMode: StudioMode;
   finished: boolean;
+  /** After an audit: the version of the live page on the screen. */
+  version: string | null;
   recorded: boolean;
   persona: PersonaId;
   severity: number;
@@ -23,6 +25,7 @@ interface BezelBarProps {
 export function BezelBar({
   studioMode,
   finished,
+  version,
   recorded,
   persona,
   severity,
@@ -42,7 +45,7 @@ export function BezelBar({
       <div className="bezel-left">
         {!finished && !recorded && <span className="live-rec-dot" aria-hidden="true" />}
         <span className="mono bezel-status">
-          {scrubLabel !== null ? "TIMELINE FRAME" : mobileSize ? "PHONE PAGE" : studioMode === "feel" ? "LIVE PAGE" : recorded ? "RECORDED AUDIT" : finished ? "RESULT" : "LIVE AUDIT"}
+          {scrubLabel !== null ? "TIMELINE FRAME" : version ? version : mobileSize ? "PHONE PAGE" : studioMode === "feel" ? "LIVE PAGE" : recorded ? "RECORDED AUDIT" : finished ? "RESULT" : "LIVE AUDIT"}
         </span>
         <span className="bezel-sep" aria-hidden="true">·</span>
         <span className="bezel-lens">

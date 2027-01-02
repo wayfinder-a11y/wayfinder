@@ -16,7 +16,7 @@ Wayfinder shows where a web page stops people with disabilities, repairs it live
 2. Give the command `Click Accept`. The cookie notice closes.
 3. Give the command `Click Workspace`. Nothing happens, because in the code this menu is only a box.
 4. Press **Run the audit**. Gemini gets the same limits and a task. It gets stuck, repairs the page, and tries again. This takes about 70 seconds. If the free AI budget of the day is used up, the home page plays a recorded audit.
-5. Press **Try the repaired page** and give the command `Click Workspace` again. The menu opens. Switch **Repair** off and on to compare.
+5. Press **Repaired page** and give the command `Click Workspace` again. The menu opens. Press **Broken page** and give the command again: nothing happens.
 
 Then try a public page that you know.
 
