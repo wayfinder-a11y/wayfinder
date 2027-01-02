@@ -5,6 +5,7 @@ import html
 import re
 
 SITE_URL = "https://wayfinder.cloud.run"
+PRIVATE_ROUTES = {"/cabinet"}  # needs a login, so it has no content for a search engine
 
 # route -> (title, description, share image path)
 ROUTE_META: dict[str, tuple[str, str, str]] = {
@@ -47,8 +48,9 @@ ROUTE_META: dict[str, tuple[str, str, str]] = {
 
 
 def render_route_meta(index_html: str, route: str) -> str:
-    """Return index_html with the title and share tags of the route (unknown routes use the home tags)."""
+    """Return index_html with the title and share tags of the route (an unknown route gets the home tags and noindex)."""
     key = route if route in ROUTE_META else "/"
+    hidden = route not in ROUTE_META or route in PRIVATE_ROUTES
     title, description, image = ROUTE_META[key]
     values = {
         "description": description,
@@ -66,4 +68,16 @@ def render_route_meta(index_html: str, route: str) -> str:
         return match[0] if value is None else f'{match["head"]}{html.escape(value)}"'
 
     page = re.sub(r"<title>.*?</title>", lambda _: f"<title>{html.escape(title)}</title>", index_html, count=1, flags=re.S)
+    page = re.sub(r"<noscript>\s*<h1>.*?</h1>\s*<p>.*?</p>", lambda _: f"<noscript><h1>{html.escape(title)}</h1><p>{html.escape(description)}</p>", page, count=1, flags=re.S)
+    link = '<meta name="robots" content="noindex" />' if hidden else f'<link rel="canonical" href="{SITE_URL}{key}" />'
+    page = re.sub(r'<link rel="canonical"[^>]*>', lambda _: link, page, count=1)
     return re.sub(r'(?P<head><meta (?:name|property)="(?P<key>[^"]+)" content=")[^"]*"', fill, page)
+
+
+def robots_txt() -> str:
+    return f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n"
+
+
+def sitemap_xml() -> str:
+    urls = "".join(f"  <url><loc>{SITE_URL}{route}</loc></url>\n" for route in ROUTE_META if route not in PRIVATE_ROUTES)
+    return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n'

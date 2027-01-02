@@ -6,11 +6,13 @@ import sys
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.route_meta import ROUTE_META, SITE_URL, render_route_meta
+from app.main import app
+from app.route_meta import PRIVATE_ROUTES, ROUTE_META, SITE_URL, render_route_meta
 
 INDEX = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
 
@@ -34,5 +36,21 @@ def test_each_route_gets_its_own_share_metadata(route: str) -> None:
     assert _meta(page, "property", "og:url") == f"{SITE_URL}{route}"
 
 
-def test_unknown_route_uses_home_metadata() -> None:
-    assert render_route_meta(INDEX, "/nope") == render_route_meta(INDEX, "/")
+@pytest.mark.parametrize("route", [*sorted(ROUTE_META), "/nope"])
+def test_a_search_engine_gets_one_address_or_noindex(route: str) -> None:
+    page = render_route_meta(INDEX, route)
+    hidden = route in PRIVATE_ROUTES or route not in ROUTE_META
+    assert ('name="robots" content="noindex"' in page) == hidden
+    assert page.count('rel="canonical"') == (0 if hidden else 1)
+    assert hidden or f'<link rel="canonical" href="{SITE_URL}{route}" />' in page
+    title, desc, _ = ROUTE_META.get(route, ROUTE_META["/"])
+    assert page.count("<h1>") == 1 and f"<h1>{html.escape(title)}</h1><p>{html.escape(desc)}</p>" in page
+
+
+def test_robots_sitemap_and_unknown_addresses() -> None:
+    client = TestClient(app)
+    robots = client.get("/robots.txt")
+    assert robots.headers["content-type"].startswith("text/plain") and f"Sitemap: {SITE_URL}/sitemap.xml" in robots.text
+    places = re.findall(r"<loc>(.*?)</loc>", client.get("/sitemap.xml").text)
+    assert set(places) == {f"{SITE_URL}{route}" for route in ROUTE_META if route not in PRIVATE_ROUTES}
+    assert client.get("/nope").status_code == 404

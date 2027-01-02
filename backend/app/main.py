@@ -17,7 +17,7 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
@@ -57,7 +57,7 @@ from app.models import (
 from app.orchestrator import WayfinderSessionController
 from app.personas import PERSONA_SPECS
 from app.presets import DEMO_PRESETS, get_preset_by_id
-from app.route_meta import render_route_meta
+from app.route_meta import ROUTE_META, render_route_meta, robots_txt, sitemap_xml
 from app.run_helpers import describe_bad_request, service_error
 from app.usage_guard import COST_CENTS, PaidLimitReached, PaidWork, extra_source_cents, service_guard
 from app.vault_crypto import EnvelopeCrypto
@@ -819,7 +819,8 @@ async def serve_demo(demo_id: str) -> HTMLResponse:
     file_path = DEMOS_DIR / preset.demo_file
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Demo source file missing.")
-    return HTMLResponse(content=file_path.read_text(encoding="utf-8"))
+    # The demo shops are not real, so a search engine must not list them
+    return HTMLResponse(content=file_path.read_text(encoding="utf-8"), headers={"X-Robots-Tag": "noindex"})
 
 
 # --- Bi-Directional WebSocket Studio Channel ---
@@ -958,6 +959,16 @@ async def redirect_showcase() -> RedirectResponse:
     return RedirectResponse(url="/", status_code=302)
 
 
+@app.get("/robots.txt")
+async def robots() -> PlainTextResponse:
+    return PlainTextResponse(robots_txt())
+
+
+@app.get("/sitemap.xml")
+async def sitemap() -> Response:
+    return Response(sitemap_xml(), media_type="application/xml")
+
+
 if STATIC_DIR.exists():
     assets_dir = STATIC_DIR / "assets"
     if assets_dir.exists():
@@ -975,5 +986,5 @@ if STATIC_DIR.exists():
             if route_key == "/showcase":
                 return RedirectResponse(url="/", status_code=302)
             html = render_route_meta(index_html.read_text(encoding="utf-8"), route_key)
-            return HTMLResponse(content=html)
+            return HTMLResponse(content=html, status_code=200 if route_key in ROUTE_META else 404)
         raise HTTPException(status_code=404, detail="Frontend build not found.")
