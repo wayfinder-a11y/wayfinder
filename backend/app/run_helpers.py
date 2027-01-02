@@ -1,0 +1,69 @@
+"""Decisions of a run that need no browser and no model: messages, order of findings, and repairs with one measured answer."""
+from __future__ import annotations
+
+import json
+from collections import Counter
+
+from app.models import AgentAction, DOMProbeFacts, DOMProbeIssue
+
+
+def infer_goal(probe: DOMProbeFacts) -> str:
+    """Fast deterministic 1-sentence suggested journey goal for arbitrary external URLs."""
+    text = (probe.aria_snapshot + " " + probe.visible_text_excerpt).lower()
+    title = (probe.title or "this page").strip()[:60]
+    if any(k in text for k in ("search", "searchbox", "query")):
+        return f"On {title}, focus the search input, enter a query, and inspect the main result or action button."
+    if any(k in text for k in ("sign in", "log in", "login", "email", "subscribe", "newsletter")):
+        return f"On {title}, navigate to the main form field, test keyboard labels and focus visibility, and reach the submit control."
+    if any(k in text for k in ("cookie", "accept", "consent", "privacy")):
+        return f"On {title}, dismiss any cookie/consent banner with the keyboard and reach the primary call-to-action."
+    return f"On {title}, tab through the primary navigation and activate the main link or button while checking focus and readability."
+
+
+def leave_flashing_page(rate: float) -> AgentAction:
+    """A person with photosensitive epilepsy cannot look at the page to do a task, so no model is necessary."""
+    return AgentAction(
+        kind="blocked",
+        name="blocked",
+        monologue=f"This page flashes {rate:g} times in one second. I must look away and close it now.",
+        summary="Left the page: dangerous flashes",
+    )
+
+
+def findings_to_show(probe: DOMProbeFacts) -> list[DOMProbeIssue]:
+    """The findings that are visible now, a different kind first, so that repeated items do not fill the time."""
+    seen: Counter[str] = Counter()
+    ranked = []
+    for issue in probe.issues:
+        r = issue.rect
+        if r and r.width > 0 and 0 <= r.x < 1280 and 0 <= r.y < 780 and r.width * r.height < 400_000:
+            ranked.append((seen[issue.kind], issue))
+            seen[issue.kind] += 1
+    return [issue for _, issue in sorted(ranked, key=lambda pair: pair[0])]
+
+
+def measured_repairs(probe: DOMProbeFacts) -> tuple[str, str]:
+    """CSS and JS for findings that have one measured answer: text color, hidden name, and heading level."""
+    css = [f"{i.selector} {{ color: {i.readable_color} !important; }}" for i in probe.issues if i.kind == "low_contrast" and i.readable_color]
+    if css:
+        css.insert(0, "/* Measured after the repair: nearest readable text colors (WCAG 1.4.3) */")
+    js = []
+    for issue in probe.issues:
+        found = f"document.querySelectorAll({json.dumps(issue.selector)}).forEach((el) => {{"
+        if issue.kind == "label_in_name":
+            js.append(f'{found} el.removeAttribute("aria-label"); el.removeAttribute("aria-labelledby"); }}); // the visible text is the name (WCAG 2.5.3)')
+        elif issue.kind == "heading_hierarchy" and issue.heading_level:
+            js.append(f'{found} el.setAttribute("aria-level", "{issue.heading_level}"); }}); // no gap in the heading levels (WCAG 1.3.1)')
+    return "\n".join(dict.fromkeys(css)), "\n".join(dict.fromkeys(js))
+
+
+def describe_run_error(exc: Exception) -> str:
+    """Plain message for a visitor. The technical cause goes to the server log."""
+    text = str(exc).lower()
+    if isinstance(exc, TimeoutError):
+        cause = "Gemini took too long to answer, so the audit stopped."
+    elif any(code in text for code in ("429", "503", "resource_exhausted", "overloaded", "unavailable")):
+        cause = "Gemini is busy right now, so the audit stopped."
+    else:
+        cause = "The audit could not finish on this page."
+    return f"{cause} Try again in a minute, or run Quick Scan, which needs no AI."

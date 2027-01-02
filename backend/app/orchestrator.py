@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import json
 import logging
 from collections import Counter
 from collections.abc import Coroutine
@@ -38,77 +37,16 @@ from app.presets import get_preset_by_url
 from app.protocols.agent import AgentEngine
 from app.protocols.browser import BrowserDriver, BrowserSession
 from app.protocols.channel import RealtimeSink
+from app.run_helpers import describe_run_error, findings_to_show, infer_goal, leave_flashing_page, measured_repairs
 from app.stop_rules import StopRules, out_of_steps
 
 
 logger = logging.getLogger(__name__)
 
 
-def _infer_goal_from_probe(probe: DOMProbeFacts) -> str:
-    """Fast deterministic 1-sentence suggested journey goal for arbitrary external URLs."""
-    text = (probe.aria_snapshot + " " + probe.visible_text_excerpt).lower()
-    title = (probe.title or "this page").strip()[:60]
-    if any(k in text for k in ("search", "searchbox", "query")):
-        return f"On {title}, focus the search input, enter a query, and inspect the main result or action button."
-    if any(k in text for k in ("sign in", "log in", "login", "email", "subscribe", "newsletter")):
-        return f"On {title}, navigate to the main form field, test keyboard labels and focus visibility, and reach the submit control."
-    if any(k in text for k in ("cookie", "accept", "consent", "privacy")):
-        return f"On {title}, dismiss any cookie/consent banner with the keyboard and reach the primary call-to-action."
-    return f"On {title}, tab through the primary navigation and activate the main link or button while checking focus and readability."
-
-
 # The slowest measured run, with a second repair, took about 160 s
 RUN_LIMIT_S = 420.0
 FINDING_SHOW_S = 3.0
-
-
-def leave_flashing_page(rate: float) -> AgentAction:
-    """A person with photosensitive epilepsy cannot look at the page to do a task, so no model is necessary."""
-    return AgentAction(
-        kind="blocked",
-        name="blocked",
-        monologue=f"This page flashes {rate:g} times in one second. I must look away and close it now.",
-        summary="Left the page: dangerous flashes",
-    )
-
-
-def findings_to_show(probe: DOMProbeFacts) -> list[DOMProbeIssue]:
-    """The findings that are visible now, a different kind first, so that repeated items do not fill the time."""
-    seen: Counter[str] = Counter()
-    ranked = []
-    for issue in probe.issues:
-        r = issue.rect
-        if r and r.width > 0 and 0 <= r.x < 1280 and 0 <= r.y < 780 and r.width * r.height < 400_000:
-            ranked.append((seen[issue.kind], issue))
-            seen[issue.kind] += 1
-    return [issue for _, issue in sorted(ranked, key=lambda pair: pair[0])]
-
-
-def measured_repairs(probe: DOMProbeFacts) -> tuple[str, str]:
-    """CSS and JS for findings that have one measured answer: text color, hidden name, and heading level."""
-    css = [f"{i.selector} {{ color: {i.readable_color} !important; }}" for i in probe.issues if i.kind == "low_contrast" and i.readable_color]
-    if css:
-        css.insert(0, "/* Measured after the repair: nearest readable text colors (WCAG 1.4.3) */")
-    js = []
-    for issue in probe.issues:
-        found = f"document.querySelectorAll({json.dumps(issue.selector)}).forEach((el) => {{"
-        if issue.kind == "label_in_name":
-            js.append(f'{found} el.removeAttribute("aria-label"); el.removeAttribute("aria-labelledby"); }}); // the visible text is the name (WCAG 2.5.3)')
-        elif issue.kind == "heading_hierarchy" and issue.heading_level:
-            js.append(f'{found} el.setAttribute("aria-level", "{issue.heading_level}"); }}); // no gap in the heading levels (WCAG 1.3.1)')
-    return "\n".join(dict.fromkeys(css)), "\n".join(dict.fromkeys(js))
-
-
-def describe_run_error(exc: Exception) -> str:
-    """Plain message for a visitor. The technical cause goes to the server log."""
-    text = str(exc).lower()
-    if isinstance(exc, TimeoutError):
-        cause = "Gemini took too long to answer, so the audit stopped."
-    elif any(code in text for code in ("429", "503", "resource_exhausted", "overloaded", "unavailable")):
-        cause = "Gemini is busy right now, so the audit stopped."
-    else:
-        cause = "The audit could not finish on this page."
-    return f"{cause} Try again in a minute, or run Quick Scan, which needs no AI."
 
 
 class WayfinderSessionController:
@@ -520,7 +458,7 @@ class WayfinderSessionController:
                 {
                     "type": "goal_suggestion",
                     "target_url": payload.target_url,
-                    "suggested_goal": _infer_goal_from_probe(probe),
+                    "suggested_goal": infer_goal(probe),
                 }
             )
         await self._sink.send_json(
@@ -814,46 +752,7 @@ class WayfinderSessionController:
                     started_at=t_start,
                     before_issues=before_total,
                 )
-                try:
-                    last_probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=12)
-                except Exception:
-                    pass
-                if payload.persona == PersonaId.VESTIBULAR_MOTION and hasattr(browser, "audit_reduced_motion"):
-                    try:
-                        motion_offenders = await browser.audit_reduced_motion()
-                        existing_keys = {(i.selector, i.kind) for i in last_probe.issues}
-                        for idx, off in enumerate(motion_offenders[:8]):
-                            sel = str(off.get("selector", "body"))
-                            if (sel, "uncontrolled_motion") not in existing_keys:
-                                last_probe.issues.append(
-                                    DOMProbeIssue(
-                                        wf_id=f"wf-rm-{idx+1}",
-                                        selector=sel,
-                                        tag="div",
-                                        kind="uncontrolled_motion",
-                                        detail=str(off.get("detail", "Ignores prefers-reduced-motion")),
-                                    )
-                                )
-                    except Exception:
-                        pass
-                if payload.persona == PersonaId.MAGNIFIER_REFLOW and hasattr(browser, "audit_reflow_overflow"):
-                    try:
-                        reflow_offenders = await browser.audit_reflow_overflow(narrow_width=640)
-                        existing_keys = {(i.selector, i.kind) for i in last_probe.issues}
-                        for idx, off in enumerate(reflow_offenders[:8]):
-                            sel = str(off.get("selector", "html"))
-                            if (sel, "reflow_or_zoom_lock") not in existing_keys:
-                                last_probe.issues.append(
-                                    DOMProbeIssue(
-                                        wf_id=f"wf-rf-{idx+1}",
-                                        selector=sel,
-                                        tag="html" if sel == "html" else "div",
-                                        kind="reflow_or_zoom_lock",
-                                        detail=str(off.get("detail", "Horizontal overflow at 200% zoom")),
-                                    )
-                                )
-                    except Exception:
-                        pass
+                await self._audit_for_persona(browser, payload.persona, last_probe)
                 failing_jpeg = await browser.capture_jpeg(quality=70)
                 self._before_wipe_b64 = base64.b64encode(failing_jpeg).decode("ascii")
 
@@ -1009,11 +908,11 @@ class WayfinderSessionController:
                     )
                     await self._set_phase(
                         PhaseId.HEAL,
-                        f"Repair Pass 2/2: fixing remaining barriers ({len(remaining_by_key)} findings)…",
+                        f"The user is still blocked. Gemini writes a second repair ({len(remaining_by_key)} findings)…",
                     )
                     await self._emit_progress(
                         stage="heal",
-                        substep=f"Repair Pass 2/2 ({len(remaining_by_key)} findings)…",
+                        substep=f"Gemini 4 Neon writes a second repair ({len(remaining_by_key)} findings)…",
                         percent=84,
                         started_at=t_start,
                         before_issues=before_total,
@@ -1055,7 +954,7 @@ class WayfinderSessionController:
                         )
                         await self._push_inspector()
 
-                        await self._set_phase(PhaseId.VERIFY, "Re-verifying clean page with Repair Pass 2 patch…")
+                        await self._set_phase(PhaseId.VERIFY, "The same user tries the task again with the second repair…")
                         self._focus_trail = []
                         await browser.navigate(payload.target_url)
                         self._patch_enabled, after_initial_probe = await self._apply_and_probe(browser, patch)
@@ -1080,60 +979,19 @@ class WayfinderSessionController:
                 after_initial_probe = initial_probe
                 repair_attempts = 0
 
-            # Wait briefly for any in-flight Decision 2 tasks (do not block on slow TTS)
-            total_s = time.perf_counter() - t_start
-            before_by_kind = dict(Counter(i.kind for i in initial_probe.issues))
-            after_by_kind = dict(Counter(i.kind for i in after_initial_probe.issues))
-            fixed = confirmed_fixes(self._patch.barriers if self._patch else [], after_by_kind)
-            before_count = len(initial_probe.issues)
-            after_count = len(after_initial_probe.issues)
-            self._summary = RunSummary(
-                before_status=before_status,  # type: ignore[arg-type]
-                after_status=after_status,  # type: ignore[arg-type]
+            self._summary = self._summarize_run(
+                initial_probe,
+                after_initial_probe,
+                before_status=before_status,
+                after_status=after_status,
                 before_steps=before_steps,
                 after_steps=after_steps,
-                before_note=self._stop_notes.get("before", ""),
-                after_note=self._stop_notes.get("after", ""),
-                barriers_fixed=len(fixed),
-                wcag_criteria_fixed=sorted({b.wcag_criterion for b in fixed}),
                 before_goal_confidence=before_goal_conf,
                 after_goal_confidence=after_goal_conf,
-                before_issues_count=before_count,
-                after_issues_count=after_count,
-                resolved_issues_count=max(0, before_count - after_count),
-                before_issues_by_kind=before_by_kind,
-                after_issues_by_kind=after_by_kind,
-                remaining_findings=[f"{i.kind}: {i.selector}" for i in after_initial_probe.issues[:20]],
                 repair_attempts=repair_attempts,
-                total_duration_s=total_s,
+                total_duration_s=time.perf_counter() - t_start,
             )
-            await self._emit_progress(
-                stage="complete",
-                substep=f"Complete · {before_count} → {after_count} findings",
-                percent=100,
-                started_at=t_start,
-                before_issues=before_count,
-                after_issues=after_count,
-                repair_attempt=repair_attempts,
-            )
-            await self._set_phase(PhaseId.COMPLETE, "Closed-loop verification complete. Toggle patch or take control to test live!")
-            await self._sink.send_json(
-                {
-                    "type": "run_complete",
-                    "summary": self._summary.model_dump(),
-                    "patch": self._patch.model_dump() if self._patch else None,
-                    "before_wipe_b64": self._before_wipe_b64,
-                    "after_wipe_b64": self._after_wipe_b64,
-                }
-            )
-            await self._push_inspector()
-            await self._persist_run_summary(
-                kind="audit",
-                persona=payload.persona.value,
-                device=payload.device,
-                summary=self._summary,
-                pr_url=self._pr_url or "",
-            )
+            await self._finish_run(payload, self._summary, started_at=t_start)
 
         except asyncio.CancelledError:
             await self._set_phase(PhaseId.IDLE, "Audit stopped.")
@@ -1148,6 +1006,84 @@ class WayfinderSessionController:
                 }
             )
             await self._set_phase(PhaseId.IDLE, "Error occurred.")
+
+    async def _audit_for_persona(self, browser: BrowserSession, persona: PersonaId, probe: DOMProbeFacts) -> None:
+        """Add the keyboard path and the findings that only this persona meets. The repair also works without them."""
+        try:
+            probe.keyboard_audit = await browser.audit_keyboard_navigation(max_tabs=12)
+        except Exception:
+            pass
+        try:
+            if persona == PersonaId.VESTIBULAR_MOTION and hasattr(browser, "audit_reduced_motion"):
+                found = await browser.audit_reduced_motion()
+                prefix, kind, default, detail = "wf-rm", "uncontrolled_motion", "body", "Ignores prefers-reduced-motion"
+            elif persona == PersonaId.MAGNIFIER_REFLOW and hasattr(browser, "audit_reflow_overflow"):
+                found = await browser.audit_reflow_overflow(narrow_width=640)
+                prefix, kind, default, detail = "wf-rf", "reflow_or_zoom_lock", "html", "Horizontal overflow at 200% zoom"
+            else:
+                return
+        except Exception:
+            return
+        known = {(i.selector, i.kind) for i in probe.issues}
+        for number, item in enumerate(found[:8], 1):
+            selector = str(item.get("selector", default))
+            if (selector, kind) not in known:
+                probe.issues.append(
+                    DOMProbeIssue(
+                        wf_id=f"{prefix}-{number}",
+                        selector=selector,
+                        tag="html" if selector == "html" else "div",
+                        kind=kind,
+                        detail=str(item.get("detail", detail)),
+                    )
+                )
+
+    def _summarize_run(self, before: DOMProbeFacts, after: DOMProbeFacts, **outcome: Any) -> RunSummary:
+        """Compare the findings of the first page with the findings of the repaired page."""
+        after_by_kind = dict(Counter(i.kind for i in after.issues))
+        fixed = confirmed_fixes(self._patch.barriers if self._patch else [], after_by_kind)
+        return RunSummary(
+            before_note=self._stop_notes.get("before", ""),
+            after_note=self._stop_notes.get("after", ""),
+            barriers_fixed=len(fixed),
+            wcag_criteria_fixed=sorted({b.wcag_criterion for b in fixed}),
+            before_issues_count=len(before.issues),
+            after_issues_count=len(after.issues),
+            resolved_issues_count=max(0, len(before.issues) - len(after.issues)),
+            before_issues_by_kind=dict(Counter(i.kind for i in before.issues)),
+            after_issues_by_kind=after_by_kind,
+            remaining_findings=[f"{i.kind}: {i.selector}" for i in after.issues[:20]],
+            **outcome,
+        )
+
+    async def _finish_run(self, payload: StartRunPayload, summary: RunSummary, *, started_at: float) -> None:
+        await self._emit_progress(
+            stage="complete",
+            substep=f"Complete · {summary.before_issues_count} → {summary.after_issues_count} findings",
+            percent=100,
+            started_at=started_at,
+            before_issues=summary.before_issues_count,
+            after_issues=summary.after_issues_count,
+            repair_attempt=summary.repair_attempts,
+        )
+        await self._set_phase(PhaseId.COMPLETE, "Finished. Turn the repair off and on, or use the page yourself.")
+        await self._sink.send_json(
+            {
+                "type": "run_complete",
+                "summary": summary.model_dump(),
+                "patch": self._patch.model_dump() if self._patch else None,
+                "before_wipe_b64": self._before_wipe_b64,
+                "after_wipe_b64": self._after_wipe_b64,
+            }
+        )
+        await self._push_inspector()
+        await self._persist_run_summary(
+            kind="audit",
+            persona=payload.persona.value,
+            device=payload.device,
+            summary=summary,
+            pr_url=self._pr_url or "",
+        )
 
     async def _show_findings_during(
         self, repair: Coroutine[Any, Any, PatchProposal], probe: DOMProbeFacts, *, persona: PersonaId, started_at: float, before_issues: int

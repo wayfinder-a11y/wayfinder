@@ -10,6 +10,7 @@ Compact 1-page reference for humans and AI coding agents. See [AGENTS.md](../AGE
 | `backend/app/config.py` | Pydantic `Settings` (Gemini models, Firebase Web config, Cloud KMS, GitHub App, GitLab OAuth) |
 | `backend/app/models.py` | Shared DTOs (`AuthConfig`, `PatchProposal`, `RunSummary`, `SavedSiteDTO`, `VCSConnectionDTO`, etc.) |
 | `backend/app/orchestrator.py` | Closed-loop run controller (Preview, Quick Scan, Phase 1 Before → Phase 2 Patch → Phase 3 Verify + Repair Pass 2) |
+| `backend/app/run_helpers.py` | Parts of a run without browser or model: messages, order of findings, repairs with one measured answer |
 | `backend/app/a2ui.py` | Compiles session state into declarative A2UI inspector cards |
 | `backend/app/drivers/playwright_cdp.py` | Headless Chromium singleton, screencast streaming, `390×844` mobile touch mode, Tab/motion/reflow audits |
 | `backend/app/drivers/page_scripts.py` | JavaScript for the audited page: DOM probe (22 checks + 4 mobile checks), code that adds and removes a repair |

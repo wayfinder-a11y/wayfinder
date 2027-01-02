@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.engines.direct_gemini import DirectGeminiEngine, _extract_json_block
-from app.orchestrator import describe_run_error
+from app.run_helpers import describe_run_error
 
 
 @pytest.mark.asyncio
