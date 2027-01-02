@@ -121,6 +121,7 @@ class DOMProbeFacts(BaseModel):
     active_tag: str = ""
     active_wf_id: str = ""
     active_selector: str = ""
+    active_many_stops: bool = False  # one element with several Tab stops, for example a video
     active_role: str = ""
     active_name: str = ""
     active_rect: Rect | None = None
@@ -129,6 +130,7 @@ class DOMProbeFacts(BaseModel):
     compact_html: str = ""
     visible_text_excerpt: str = ""
     issues: list[DOMProbeIssue] = Field(default_factory=list)
+    unlisted: list[DOMProbeIssue] = Field(default_factory=list)  # not in the short list, for the measured repairs only
     keyboard_audit: KeyboardAuditSummary | None = None
     is_bot_challenge: bool = False
     bot_challenge_reason: str = ""

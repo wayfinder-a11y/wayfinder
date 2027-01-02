@@ -8,6 +8,9 @@ from app.page_rules import PAGE_RULES_JS
 
 # Selector that still finds the element after a reload, so that patches and source diffs can use it
 STABLE_SELECTOR_JS = r"""
+  // A video, a frame, or a date field has several Tab stops, and document.activeElement stays the same
+  const hasManyStops = (el) => el.shadowRoot !== null ||
+    el.matches("video, audio, iframe, embed, object, input[type=date], input[type=time], input[type=datetime-local], input[type=month], input[type=week]");
   function selectorFor(el) {
     if (!el || el.nodeType !== 1) return "";
     const unique = (sel) => document.querySelectorAll(sel).length === 1;
@@ -205,6 +208,15 @@ DOM_PROBE_SCRIPT = r"""
         const total = lookCounts.get(look);
         return nth === 1 && total > 1 ? { ...issue, detail: `${issue.detail} The page has ${total} elements like this.` } : issue;
       });
+  }
+
+  // The findings that are not in the short list, when code can repair them without a model
+  function unlistedIssues(listed) {
+    const shown = new Set(listed.map((issue) => `${issue.wf_id}:${issue.kind}`));
+    return found
+      .filter((issue) => /^(tiny_target|low_contrast|label_in_name)$/.test(issue.kind) && !shown.has(`${issue.wf_id}:${issue.kind}`))
+      .slice(0, 200)
+      .map(({ look, nth, onScreen, ...issue }) => issue);
   }
 
   for (const el of all) {
@@ -606,7 +618,8 @@ DOM_PROBE_SCRIPT = r"""
   if (compactHtml.length > 7200) {
     compactHtml = compactHtml.slice(0, 7200) + "\n<!-- truncated -->";
   }
-  const issues = selectIssues().map((issue) => {
+  const listed = selectIssues();
+  const issues = listed.map((issue) => {
     // Gemini must see the code of an element that is not in the short copy of the page
     const el = document.querySelector(`[data-wf-id="${issue.wf_id}"]`);
     const code = el && !/^(html|body)$/.test(issue.tag) ? el.outerHTML.replace(/ data-wf-id="[^"]*"/g, "").replace(/\s+/g, " ") : "";
@@ -620,6 +633,7 @@ DOM_PROBE_SCRIPT = r"""
     active_tag: active ? active.tagName.toLowerCase() : "body",
     active_wf_id: active ? (active.getAttribute("data-wf-id") || "") : "",
     active_selector: active ? selectorFor(active) : "body",
+    active_many_stops: active ? hasManyStops(active) : false,
     active_role: active ? (active.getAttribute("role") || active.tagName.toLowerCase()) : "document",
     active_name: active ? accessibleName(active) : title,
     active_rect: activeRect,
@@ -627,6 +641,7 @@ DOM_PROBE_SCRIPT = r"""
     compact_html: compactHtml,
     visible_text_excerpt: bodyText.slice(0, 1600),
     issues,
+    unlisted: unlistedIssues(listed),
     is_bot_challenge: isBot,
     bot_challenge_reason: botReason,
   };

@@ -15,8 +15,10 @@ class StopRules:
         self._tab_stops: list[str] = []
         self._failed_tries = 0
 
-    def tab_stop(self, selector: str | None) -> None:
+    def tab_stop(self, selector: str | None, many_stops: bool = False) -> None:
         """Record where the focus is after one press of the Tab key. Typing in a field is not a Tab stop."""
+        if many_stops and self._tab_stops[-1:] == [selector]:
+            return  # the next part of the same video or date field
         self._tab_stops.append(selector or "body")
 
     def try_result(self, worked: bool) -> None:

@@ -187,3 +187,21 @@ async def test_the_simulated_user_hears_the_part_of_a_long_page_near_the_focus()
     assert "Topic number 100" not in middle and "[ref=" not in middle
     assert '"Topic number 199" [active]' in end and not end.endswith("more content below")
     assert all(len(text) < ARIA_LIMIT + 100 for text in (top, middle, end))
+
+
+@pytest.mark.asyncio
+async def test_the_parts_of_a_video_or_a_date_field_are_not_a_trap():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        ctx = await browser.new_context(viewport={"width": 1280, "height": 800})
+        page = await ctx.new_page()
+        session = PlaywrightCDPSession(ctx, page)
+        await page.set_content(
+            "<main><button>Start</button><label>Day <input type='datetime-local'></label><video controls width='400'></video>"
+            "<iframe title='Map' srcdoc='<button>1</button><button>2</button><button>3</button><button>4</button>'></iframe><button id='end'>End</button></main>"
+        )
+        probe = DOMProbeFacts()
+        await add_keyboard_trap(session, probe)
+        await browser.close()
+    assert not probe.issues, probe.issues
+    assert "#end" in probe.keyboard_audit.tab_order_selectors

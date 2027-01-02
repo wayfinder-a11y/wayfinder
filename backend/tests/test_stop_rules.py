@@ -27,3 +27,10 @@ def test_only_failed_tries_in_a_row_stop_the_user():
     assert rules.reason() is None
     rules.try_result(False)
     assert "3 tries" in (rules.reason() or "")
+
+
+def test_the_parts_of_a_date_field_are_not_a_trap():
+    rules = StopRules()
+    for selector in ("#from", "#from", "#from", "#from", "#to", "#to", "#to", "#to"):
+        rules.tab_stop(selector, many_stops=True)
+    assert rules.reason() is None

@@ -184,6 +184,7 @@ class SecretVault:
                 "compact_html": self.redact(probe.compact_html),
                 "visible_text_excerpt": self.redact(probe.visible_text_excerpt),
                 "issues": redacted_issues,
+                "unlisted": [],
             }
         )
 

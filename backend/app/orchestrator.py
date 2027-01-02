@@ -1348,7 +1348,7 @@ class WayfinderSessionController:
                 self._focus_trail = self._focus_trail[-8:]
 
             if action.kind == "keyboard" and "tab" in action.name.lower():
-                rules.tab_stop(probe.active_selector)
+                rules.tab_stop(probe.active_selector, probe.active_many_stops)
             rules.try_result(voice_worked and not target_slip)
 
             if payload.persona in (PersonaId.SCREEN_READER, PersonaId.SWITCH_ACCESS):
@@ -1461,7 +1461,7 @@ class WayfinderSessionController:
             probe = self._safe_redact_probe(await browser.probe_dom())
             heard.append(f"{probe.active_role} '{probe.active_name or 'UNLABELED'}'")
             if i < presses - 1 and "tab" in action.name.lower():  # the caller logs the last stop
-                rules.tab_stop(probe.active_selector)
+                rules.tab_stop(probe.active_selector, probe.active_many_stops)
             if probe.active_tag == "body":
                 break
         return f"Pressed {action.name} {len(heard)} times. Controls heard in order: {', '.join(heard)}."

@@ -52,12 +52,20 @@ def findings_to_show(probe: DOMProbeFacts) -> list[DOMProbeIssue]:
 
 
 def measured_repairs(probe: DOMProbeFacts) -> tuple[str, str]:
-    """CSS and JS for findings that have one measured answer: text color, hidden name, and heading level."""
-    css = [f"{i.selector} {{ color: {i.readable_color} !important; }}" for i in probe.issues if i.kind == "low_contrast" and i.readable_color]
+    """CSS and JS for findings that have one measured answer: text color, size, hidden name, and heading level."""
+    issues = [*probe.issues, *probe.unlisted]
+    css = [f"{i.selector} {{ color: {i.readable_color} !important; }}" for i in issues if i.kind == "low_contrast" and i.readable_color]
     if css:
         css.insert(0, "/* Measured after the repair: nearest readable text colors (WCAG 1.4.3) */")
     js = []
-    for issue in probe.issues:
+    small = ", ".join(dict.fromkeys(i.selector for i in issues if i.kind == "tiny_target"))
+    if small:
+        js.append(
+            f"document.querySelectorAll({json.dumps(small)}).forEach((el) => {{ "
+            'if (getComputedStyle(el).display === "inline") { el.style.display = "inline-block"; el.style.textAlign = "center"; } '
+            'el.style.minWidth = "24px"; el.style.minHeight = "24px"; }); // large enough for a shaking hand (WCAG 2.5.8)'
+        )
+    for issue in issues:
         found = f"document.querySelectorAll({json.dumps(issue.selector)}).forEach((el) => {{"
         if issue.kind == "label_in_name":
             js.append(f'{found} el.removeAttribute("aria-label"); el.removeAttribute("aria-labelledby"); }}); // the visible text is the name (WCAG 2.5.3)')

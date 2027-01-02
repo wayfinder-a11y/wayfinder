@@ -348,6 +348,7 @@ class PlaywrightCDPSession:
             aria = aria_near_focus(aria)
 
         issues = [DOMProbeIssue(**i) for i in raw.get("issues", [])]
+        unlisted = [DOMProbeIssue(**i) for i in raw.get("unlisted", [])]
         active_rect = Rect(**raw["active_rect"]) if raw.get("active_rect") else None
 
         return DOMProbeFacts(
@@ -356,6 +357,7 @@ class PlaywrightCDPSession:
             active_tag=raw.get("active_tag", ""),
             active_wf_id=raw.get("active_wf_id", ""),
             active_selector=raw.get("active_selector", ""),
+            active_many_stops=bool(raw.get("active_many_stops", False)),
             active_role=raw.get("active_role", ""),
             active_name=raw.get("active_name", ""),
             active_rect=active_rect,
@@ -364,6 +366,7 @@ class PlaywrightCDPSession:
             compact_html=raw.get("compact_html", ""),
             visible_text_excerpt=raw.get("visible_text_excerpt", ""),
             issues=issues,
+            unlisted=unlisted,
             is_bot_challenge=bool(raw.get("is_bot_challenge", False)),
             bot_challenge_reason=raw.get("bot_challenge_reason", ""),
         )
@@ -544,12 +547,15 @@ class PlaywrightCDPSession:
                     selector: sel,
                     visibleFocus: Boolean(hasOutline || hasShadow),
                     inDialog: el.closest('dialog[open], [aria-modal="true"]') !== null,
+                    manyStops: hasManyStops(el),
                     borderColor: st.borderColor,
                     backgroundColor: st.backgroundColor,
                   };
                 }"""
             )
             sel = str(info.get("selector", "body"))
+            if info.get("manyStops") and visited and sel == visited[-1]:
+                continue
             if visited and sel == visited[-1] and not info.get("isBody"):
                 consecutive_same += 1
             else:
@@ -583,7 +589,7 @@ class PlaywrightCDPSession:
                     break
 
         # When the key presses run out before the end of the page, an unvisited control is not a skipped control
-        reached_end = len(visited) < max_tabs or "body" in visited[1:]
+        reached_end = trap_detected or "body" in visited[1:]
         visited_set = set(visited)
         skipped_clickables: list[str] = []
         for c in candidates:
