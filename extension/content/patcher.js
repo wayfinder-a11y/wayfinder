@@ -754,6 +754,13 @@
     });
   }
 
+  // Only attributes that describe an element: a repair must never change a link, a form, or a script
+  const SAFE_ATTRIBUTES = new Set(["alt", "controls", "dir", "for", "lang", "role", "scope", "tabindex", "title"]);
+  function isSafeAttribute(el, fix) {
+    const attr = String(fix.attr || "").trim().toLowerCase();
+    return SAFE_ATTRIBUTES.has(attr) || attr.startsWith("aria-") || (attr === "content" && el.matches('meta[name="viewport"]'));
+  }
+
   async function applyDeclarativeFixBatch(fixes) {
     const BATCH = 15;
     for (let i = 0; i < fixes.length; i += BATCH) {
@@ -771,7 +778,7 @@
             for (const el of els) {
               switch (fix.action) {
                 case "set_attr":
-                  if (fix.attr && !fix.attr.toLowerCase().startsWith("on")) {
+                  if (isSafeAttribute(el, fix)) {
                     el.setAttribute(fix.attr, fix.value || "");
                   }
                   break;

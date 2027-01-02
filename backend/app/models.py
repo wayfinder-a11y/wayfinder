@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Literal
-from pydantic import BaseModel, Field
+from typing import Annotated, Any, Literal
+from pydantic import BaseModel, Field, StringConstraints
 
 
 class PersonaId(str, Enum):
@@ -44,6 +44,16 @@ VisionField = Literal["tunnel", "central"]  # tunnel: only the center is visible
 
 DeviceProfile = Literal["desktop", "mobile"]
 
+# A request can hold any text, and each character of it costs memory, and often Gemini tokens
+MAX_SOURCE_CHARS = 60_000
+WebAddress = Annotated[str, StringConstraints(max_length=4_000)]
+ShortText = Annotated[str, StringConstraints(max_length=1_000)]
+ModelText = Annotated[str, StringConstraints(max_length=10_000)]
+CodeText = Annotated[str, StringConstraints(max_length=70_000)]
+SourceText = Annotated[str, StringConstraints(max_length=MAX_SOURCE_CHARS)]
+FileText = Annotated[str, StringConstraints(max_length=500_000)]
+PictureText = Annotated[str, StringConstraints(max_length=7_000_000)]
+
 
 class AuthConfig(BaseModel):
     """Ephemeral session-only authentication & {{SECRET}} vault config (never persisted)."""
@@ -57,8 +67,8 @@ class AuthConfig(BaseModel):
 
 
 class StartRunPayload(BaseModel):
-    target_url: str
-    goal: str
+    target_url: WebAddress
+    goal: ShortText
     persona: PersonaId = PersonaId.SCREEN_READER
     severity: float = Field(default=0.7, ge=0.2, le=1.0)
     color_mode: ColorVisionMode = "deuteranopia"
@@ -71,7 +81,7 @@ class StartRunPayload(BaseModel):
 
 
 class PreviewRequestPayload(BaseModel):
-    target_url: str
+    target_url: WebAddress
     persona: PersonaId = PersonaId.SCREEN_READER
     severity: float = Field(default=0.7, ge=0.2, le=1.0)
     color_mode: ColorVisionMode = "deuteranopia"
@@ -219,12 +229,12 @@ class PatchAnswer(BaseModel):
 
 class PatchProposal(PatchAnswer):
     barriers: list[BarrierItem] = Field(default_factory=list)
-    css_patch: str = ""
-    js_patch: str = ""
-    unified_diff: str = ""
-    pr_body: str = ""
+    css_patch: CodeText = ""
+    js_patch: CodeText = ""
+    unified_diff: FileText = ""
+    pr_body: CodeText = ""
     self_check_passed: bool = False
-    self_check_notes: str = ""
+    self_check_notes: ModelText = ""
 
     def followed_by(self, repair: PatchProposal) -> PatchProposal:
         """Return one patch that applies this patch first and the repair after it."""
@@ -274,12 +284,12 @@ class RunSummary(BaseModel):
 
 
 class SourceDiffRequest(BaseModel):
-    demo_id: str | None = None
-    repo: str | None = None  # owner/repo
-    file_path: str | None = None
-    source_code: str | None = None
-    vcs_connection_id: str | None = None
-    base_branch: str = ""
+    demo_id: ShortText | None = None
+    repo: ShortText | None = None  # owner/repo
+    file_path: ShortText | None = None
+    source_code: SourceText | None = None
+    vcs_connection_id: ShortText | None = None
+    base_branch: ShortText = ""
     patch: PatchProposal
     summary: RunSummary | None = None
 
@@ -303,15 +313,15 @@ class SourceDiffResponse(BaseModel):
 
 
 class CreatePRRequest(BaseModel):
-    repo: str  # owner/repo
-    github_token: str = ""
-    vcs_connection_id: str | None = None
-    base_branch: str = "main"
-    file_path: str
-    patched_content: str
-    commit_message: str
-    pr_title: str
-    pr_body: str
+    repo: ShortText  # owner/repo
+    github_token: ShortText = ""
+    vcs_connection_id: ShortText | None = None
+    base_branch: ShortText = "main"
+    file_path: ShortText
+    patched_content: FileText
+    commit_message: ModelText
+    pr_title: ModelText
+    pr_body: CodeText
 
 
 class CreatePRResponse(BaseModel):
@@ -365,10 +375,10 @@ class TabDomFix(BaseModel):
 
 
 class TabHealRequest(BaseModel):
-    url: str
-    title: str = ""
+    url: WebAddress
+    title: ModelText = ""
     issues: list[dict[str, Any]] = Field(default_factory=list)
-    html_excerpt: str = ""
+    html_excerpt: FileText = ""
     profiles: list[str] = Field(default_factory=list)
     color_vision_mode: ColorVisionMode = "deuteranopia"
 
@@ -392,10 +402,10 @@ class AssistDescribeItem(BaseModel):
 
 
 class AssistDescribeRequest(BaseModel):
-    url: str
-    title: str = ""
+    url: WebAddress
+    title: ModelText = ""
     items: list[AssistDescribeItem] = Field(default_factory=list)
-    screenshot_b64: str | None = None
+    screenshot_b64: PictureText | None = None
     profiles: list[str] = Field(default_factory=list)
 
 
@@ -413,11 +423,11 @@ class AssistDescribeResponse(BaseModel):
 
 
 class AssistSimplifyRequest(BaseModel):
-    url: str
-    title: str = ""
-    selected_text: str = ""
+    url: WebAddress
+    title: ModelText = ""
+    selected_text: FileText = ""
     form_fields: list[dict[str, Any]] = Field(default_factory=list)
-    page_excerpt: str = ""
+    page_excerpt: FileText = ""
     reading_level: Literal["simple", "standard"] = "simple"
 
 
@@ -442,7 +452,7 @@ VCSProviderType = Literal["github", "gitlab", "bitbucket"]
 class SavedSiteCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     url: str = Field(min_length=1, max_length=500)
-    default_goal: str = ""
+    default_goal: ShortText = ""
     default_device: DeviceProfile = "desktop"
     default_persona: PersonaId = PersonaId.COLOR_BLIND
     vcs_connection_id: str | None = None

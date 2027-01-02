@@ -9,6 +9,7 @@ import httpx
 
 from app.config import DEMOS_DIR
 from app.models import (
+    MAX_SOURCE_CHARS,
     CreatePRRequest,
     CreatePRResponse,
     FileCheck,
@@ -182,6 +183,8 @@ async def build_source_diff(
     else:
         raise ValueError("Provide demo_id, repo ('owner/repo'), or source_code to generate a source diff.")
 
+    if len(source_code) > MAX_SOURCE_CHARS:
+        raise ValueError(f"{file_path} is too large: the limit is {MAX_SOURCE_CHARS:,} characters. Use the file of one component.")
     patched_content, unified_diff, commit_message = await engine.generate_source_patch(
         file_path=file_path,
         source_code=source_code,

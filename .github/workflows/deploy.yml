@@ -69,6 +69,7 @@ jobs:
             --source . \
             --region "${GCP_REGION}" \
             --project "${GCP_PROJECT}" \
+            --max-instances 5 \
             --quiet
 
       - name: Set up uv & Playwright for post-deploy smoke test

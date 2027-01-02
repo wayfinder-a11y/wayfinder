@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import ipaddress
 import logging
 import os
 import secrets
@@ -84,6 +85,13 @@ class UsageGuard:
     def visitor_key(self, headers: Mapping[str, str]) -> str:
         """Cloud Run adds the real address at the end. A visitor can write all entries before it."""
         address = headers.get("x-forwarded-for", "").rsplit(",", 1)[-1].strip()
+        try:
+            ip = ipaddress.ip_address(address)
+            if ip.version == 6 and ip.ipv4_mapped is None:
+                # One connection gets a whole /64 network, so all its addresses are one visitor
+                address = str(ipaddress.ip_network((ip, 64), strict=False))
+        except ValueError:
+            pass
         return hashlib.sha256(self._salt + address.encode()).hexdigest()[:24] if address else ""
 
     async def _spent_today(self, day: str) -> int:

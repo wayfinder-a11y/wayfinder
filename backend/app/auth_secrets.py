@@ -38,6 +38,14 @@ def origin_string(url: str) -> str:
     return f"{scheme}://{host}:{port}"
 
 
+def is_same_site(url: str, site: str) -> bool:
+    """The same scheme or https, and the same host, a part of it, or the host above it."""
+    (scheme, host, _), (site_scheme, site_host, _) = origin_tuple(url), origin_tuple(site)
+    if not host or not site_host or scheme not in (site_scheme, "https"):
+        return False
+    return host == site_host or host.endswith("." + site_host) or (site_host.endswith("." + host) and "." in host)
+
+
 class SecretVault:
     """In-memory ephemeral secret & auth store. Never logs or exposes raw values to Gemini."""
 

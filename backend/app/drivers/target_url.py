@@ -1,7 +1,7 @@
 """SSRF guard: only public web addresses and the built-in demo pages can be audited.
 
-The address is checked three times: before the visit, in Chromium for each request (also for redirects, frames, and
-images), and after the visit, when the address of the server that answered is known.
+The address is checked before the visit. After that, egress_proxy.py checks each connection of Chromium (also for
+redirects, frames, and images). The rules for Chromium below are a second barrier.
 """
 from __future__ import annotations
 
@@ -32,7 +32,8 @@ def is_public_ip(address: str) -> bool:
     ip = ipaddress.ip_address(address.strip("[]").split("%", 1)[0])
     mapped = getattr(ip, "ipv4_mapped", None)
     ip = mapped or ip
-    return not (
+    # is_global is also False for shared addresses such as 100.64.0.0/10
+    return ip.is_global and not (
         ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified
     )
 

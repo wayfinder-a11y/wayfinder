@@ -54,6 +54,7 @@ from app.run_helpers import (
 )
 from app.stop_rules import StopRules, out_of_steps
 from app.usage_guard import PaidLimitReached
+from app.visitor_limits import Visit
 
 
 logger = logging.getLogger(__name__)
@@ -82,6 +83,7 @@ class WayfinderSessionController:
         cabinet_store: Any = None,
         vault_crypto: Any = None,
         charge_run: Callable[[], Awaitable[None]] | None = None,
+        visit: Visit | None = None,
     ) -> None:
         self.session_id = session_id
         self._sink = sink
@@ -91,6 +93,7 @@ class WayfinderSessionController:
         self._cabinet_store = cabinet_store
         self._vault_crypto = vault_crypto
         self._charge_run = charge_run
+        self._visit = visit
         self._user_uid: str | None = None
         self._active_site_id: str | None = None
 
@@ -160,6 +163,12 @@ class WayfinderSessionController:
         if self._semaphore_acquired:
             self._semaphore.release()
             self._semaphore_acquired = False
+        if self._visit:
+            self._visit.return_browser()
+
+    def _count_page(self) -> None:
+        if self._visit:
+            self._visit.open_page()
 
     def _track_bg(self, coro: Any) -> asyncio.Task[Any]:
         task = asyncio.create_task(coro)
@@ -413,6 +422,7 @@ class WayfinderSessionController:
         self._focus_trail = []
         self._take_control = True
         try:
+            self._count_page()
             await asyncio.to_thread(validate_and_resolve_url, payload.target_url)
             browser = await self._ensure_browser(device=payload.device, target_url=payload.target_url)
             async with asyncio.timeout(PREVIEW_LIMIT_S):
@@ -499,6 +509,7 @@ class WayfinderSessionController:
             browser = await self._ensure_browser(device=payload.device, target_url=payload.target_url)
             current_url = getattr(browser, "_current_url", "")
             if current_url != resolved_url:
+                self._count_page()
                 await browser.navigate(payload.target_url)
             probe = self._safe_redact_probe(await browser.probe_dom())
             if probe.is_bot_challenge:
@@ -655,6 +666,8 @@ class WayfinderSessionController:
             self._browser = None
 
         if self._browser is None:
+            if self._visit:
+                self._visit.take_browser()
             if not self._semaphore_acquired:
                 if self._semaphore.locked():
                     await self._sink.send_json(
@@ -732,6 +745,7 @@ class WayfinderSessionController:
                 }
             )
 
+            self._count_page()
             browser = await self._ensure_browser(device=payload.device, target_url=payload.target_url)
             await self._set_phase(PhaseId.EXPERIENCE, "Opening the page in a clean browser…")
             await self._emit_progress(stage="experience", substep="Loading target page…", percent=5, started_at=t_start)

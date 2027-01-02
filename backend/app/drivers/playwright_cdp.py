@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
 import re
 import time
 from collections.abc import Awaitable
@@ -13,9 +14,10 @@ from typing import Any
 from playwright.async_api import Browser, BrowserContext, CDPSession, Page, Playwright, Response, async_playwright
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
-from app.auth_secrets import SecretVault, origin_string, origin_tuple
+from app.auth_secrets import SecretVault, is_same_site, origin_string, origin_tuple
 from app.config import settings
 from app.drivers.page_scripts import DOM_PROBE_SCRIPT, INJECT_PATCH_JS, PATCH_OFF_JS, STABLE_SELECTOR_JS
+from app.drivers.egress_proxy import BLOCKED_HEADER, EgressProxy
 from app.drivers.target_url import BLOCK_INTERNAL_HOSTS_ARG, PageLoadError, is_public_ip, validate_and_resolve_url
 from app.flash_guard import FLASH_GUARD_JS
 from app.models import DOMProbeFacts, DOMProbeIssue, DeviceProfile, KeyboardAuditSummary, PersonaId, Point, Rect
@@ -32,6 +34,7 @@ PAGE_SCRIPT_LIMIT_S = 8.0
 VOICE_LIMIT_S = 12.0
 AXE_FILE = Path(__file__).resolve().parents[1] / "vendor" / "axe.min.js"
 AXE_LIMIT_S = 6.0
+BROWSER_ENV = {"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "FONTCONFIG_PATH"}
 # At most 25 pictures in one second, for a page with an animation
 FRAME_GAP_S = 0.04
 SPOKEN_STOPS = 10
@@ -124,6 +127,8 @@ class PlaywrightCDPSession:
         viewport_height: int | None = None,
         is_mobile: bool = False,
         auth_vault: SecretVault | None = None,
+        login_site: str = "",
+        behind_proxy: bool = False,
     ) -> None:
         self._context = context
         self._page = page
@@ -132,6 +137,8 @@ class PlaywrightCDPSession:
         self.viewport_height: int = viewport_height or (844 if device == "mobile" else settings.viewport_height)
         self.is_mobile: bool = is_mobile or device == "mobile"
         self._vault: SecretVault | None = auth_vault
+        self._login_site = login_site
+        self._behind_proxy = behind_proxy
         self._cdp: CDPSession | None = None
         self._streaming = False
         self._frame_inflight = False
@@ -211,12 +218,23 @@ class PlaywrightCDPSession:
                 raise PageLoadError("Could not resolve target hostname (ERR_NAME_NOT_RESOLVED).") from exc
             if "err_connection_refused" in low:
                 raise PageLoadError("Target host refused the connection (ERR_CONNECTION_REFUSED).") from exc
+            if "err_tunnel_connection_failed" in low:
+                raise PageLoadError("The site does not answer, or it leads to an internal network address.") from exc
             if "download is starting" in low:
                 raise PageLoadError("Target URL triggers a file download instead of an HTML web page.") from exc
             raise
 
         # A public address can redirect to an internal one. Only a demo page starts at 127.0.0.1.
-        if response is not None and not resolved.startswith("http://127.0.0.1:") and not await self._is_answer_public(response):
+        refused = ""
+        if response is not None and not resolved.startswith("http://127.0.0.1:"):
+            if self._behind_proxy:
+                refused = response.headers.get(BLOCKED_HEADER, "")
+            elif not await self._is_answer_public(response):
+                refused = "internal"
+        if refused == "unreachable":
+            await self._page.goto("about:blank", wait_until="domcontentloaded", timeout=2000)
+            raise PageLoadError("The site does not answer. Check the address.")
+        if refused:
             await self._page.goto("about:blank", wait_until="domcontentloaded", timeout=2000)
             raise PageLoadError("The target site leads to an internal network address, which is blocked for security.")
 
@@ -233,6 +251,13 @@ class PlaywrightCDPSession:
         except Exception:
             pass
         await self._settle_spa_if_sparse()
+
+    def _resolve_secrets(self, text: str) -> tuple[str, bool, str]:
+        """A page can lead the model to another site. A login value is typed only on the site it belongs to."""
+        assert self._vault is not None
+        if self._login_site and not is_same_site(self._page.url, self._login_site):
+            return text, False, text
+        return self._vault.resolve_text(text)
 
     async def _is_answer_public(self, response: Response) -> bool:
         """Check the server that answered. When Chromium does not name it in 2 s, look up the final address again."""
@@ -809,7 +834,7 @@ class PlaywrightCDPSession:
                         await self._input(self._page.keyboard.press("Backspace"))
                 raw_text = str(arguments.get("text", ""))
                 if self._vault is not None:
-                    resolved_text, _had_secret, display_text = self._vault.resolve_text(raw_text)
+                    resolved_text, _had_secret, display_text = self._resolve_secrets(raw_text)
                 else:
                     resolved_text, display_text = raw_text, raw_text
                 if resolved_text:
@@ -861,7 +886,7 @@ class PlaywrightCDPSession:
         lower = act.lower()
         if lower == "type_text":
             if self._vault is not None:
-                resolved_text, _had_secret, display_text = self._vault.resolve_text(text)
+                resolved_text, _had_secret, display_text = self._resolve_secrets(text)
             else:
                 resolved_text, display_text = text, text
             if resolved_text:
@@ -1078,6 +1103,7 @@ class PlaywrightCDPDriver:
         self._browser: Browser | None = None
         self._lock = asyncio.Lock()
         self._check_slots = asyncio.Semaphore(2)
+        self.proxy = EgressProxy()
 
     @property
     def is_ready(self) -> bool:
@@ -1090,10 +1116,15 @@ class PlaywrightCDPDriver:
             if self._pw is None:
                 self._pw = await async_playwright().start()
             exe = settings.resolved_chromium_path()
+            await self.proxy.start()
             launch_kwargs: dict[str, Any] = {
                 "headless": True,
+                # A page that breaks out of its process must find no keys
+                "env": {k: v for k, v in os.environ.items() if k in BROWSER_ENV},
                 "args": [
-                    "--no-sandbox",
+                    f"--proxy-server={self.proxy.address}",
+                    "--proxy-bypass-list=<-loopback>",
+                    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
                     "--disable-dev-shm-usage",
                     "--disable-gpu",
                     "--disable-background-timer-throttling",
@@ -1103,10 +1134,30 @@ class PlaywrightCDPDriver:
             }
             if exe:
                 launch_kwargs["executable_path"] = exe
-            self._browser = await self._pw.chromium.launch(**launch_kwargs)
+            self._browser = await self._launch(launch_kwargs)
+
+    async def _launch(self, options: dict[str, Any]) -> Browser:
+        """Use the sandbox of Chromium where the host permits it."""
+        assert self._pw is not None
+        if os.geteuid() != 0:
+            browser = None
+            try:
+                browser = await self._pw.chromium.launch(**options, chromium_sandbox=True, timeout=10_000)
+                page = await browser.new_page()
+                await asyncio.wait_for(page.goto("data:text/html,<p>ok"), 5)
+                await page.close()
+                logger.info("Chromium runs with its sandbox")
+                return browser
+            except Exception as exc:
+                logger.warning("Chromium runs without its sandbox: %s", str(exc).splitlines()[0][:200] if str(exc) else type(exc).__name__)
+                if browser is not None:
+                    with contextlib.suppress(Exception):
+                        await browser.close()
+        return await self._pw.chromium.launch(**options, chromium_sandbox=False)
 
     async def stop(self) -> None:
         async with self._lock:
+            await self.proxy.stop()
             if self._browser:
                 try:
                     await self._browser.close()
@@ -1222,4 +1273,6 @@ class PlaywrightCDPDriver:
             viewport_height=prof["height"],
             is_mobile=bool(prof["is_mobile"]),
             auth_vault=auth_vault,
+            login_site=canonical_origin,
+            behind_proxy=True,
         )

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import ctypes
 import hashlib
 import json
 import logging
+import os
 import secrets
 import time
 import uuid
@@ -58,6 +60,7 @@ from app.run_helpers import describe_bad_request, service_error
 from app.usage_guard import PaidLimitReached, PaidWork, service_guard
 from app.vault_crypto import EnvelopeCrypto
 from app.vcs import get_vcs_provider
+from app.visitor_limits import RequestGuard, TooMuchWork, Visit, VisitorLimits
 from app.vcs.oauth import (
     build_gitlab_authorize_url,
     exchange_gitlab_code,
@@ -78,6 +81,7 @@ session_semaphore = asyncio.Semaphore(settings.max_concurrent_sessions)
 cabinet_store: CabinetStore = FirestoreCabinetStore()
 vault_crypto = EnvelopeCrypto()
 usage_guard = service_guard()
+visitor_limits = VisitorLimits()
 
 
 def paid(work: PaidWork) -> Any:
@@ -92,6 +96,13 @@ def paid(work: PaidWork) -> Any:
             raise HTTPException(status_code=429, detail=limit.message) from limit
 
     return Depends(check)
+
+
+async def count_pull_request(request: Request) -> None:
+    try:
+        visitor_limits.count("pull_request", usage_guard.visitor_key(request.headers))
+    except TooMuchWork as limit:
+        raise HTTPException(status_code=429, detail=str(limit)) from limit
 
 
 def _site_to_dto(doc: dict[str, Any]) -> SavedSiteDTO:
@@ -196,8 +207,22 @@ async def _load_vcs_provider(uid: str, conn_id: str) -> tuple[dict[str, Any], An
     return doc, provider
 
 
+def hide_keys() -> None:
+    """On Cloud Run, the keys stay only in this process, and no other process of the same user can read its memory."""
+    if not os.environ.get("K_SERVICE"):
+        return
+    for name in type(settings).model_fields:
+        if any(word in name for word in ("key", "secret")):
+            os.environ.pop(name.upper(), None)
+    try:
+        ctypes.CDLL(None, use_errno=True).prctl(4, 0, 0, 0, 0)  # PR_SET_DUMPABLE = 0
+    except (OSError, AttributeError):
+        logger.warning("The process memory is not protected")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    hide_keys()
     # Warm up Chromium singleton so first judge session starts in ~40ms
     await browser_driver.start()
     try:
@@ -219,6 +244,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+app.add_middleware(RequestGuard)
 
 
 class WebSocketRealtimeSink:
@@ -699,7 +727,7 @@ async def generate_pr_diff(
         raise service_error("The source change", exc) from exc
 
 
-@app.post("/api/pr/create", response_model=CreatePRResponse)
+@app.post("/api/pr/create", response_model=CreatePRResponse, dependencies=[Depends(count_pull_request)])
 async def create_pr(
     req: CreatePRRequest,
     user: FirebaseUser | None = Depends(get_optional_user),
@@ -769,6 +797,12 @@ async def serve_demo(demo_id: str) -> HTMLResponse:
 async def session_websocket(ws: WebSocket, session_id: str) -> None:
     await ws.accept()
     sink = WebSocketRealtimeSink(ws)
+    visitor = usage_guard.visitor_key(ws.headers)
+    if not visitor_limits.enter("socket", visitor):
+        message = "You have too many Wayfinder tabs open. Close one, and load this page again."
+        await sink.send_json({"type": "error", "code": "too_many_tabs", "message": message})
+        await ws.close(code=1008)
+        return
     controller = WayfinderSessionController(
         session_id=session_id,
         sink=sink,
@@ -777,7 +811,8 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
         semaphore=session_semaphore,
         cabinet_store=cabinet_store,
         vault_crypto=vault_crypto,
-        charge_run=lambda: usage_guard.charge("run", usage_guard.visitor_key(ws.headers)),
+        charge_run=lambda: usage_guard.charge("run", visitor),
+        visit=Visit(visitor_limits, visitor),
     )
 
     async def heartbeat() -> None:
@@ -864,6 +899,7 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
     except Exception as exc:
         logger.warning("Session ended by an error: %s", type(exc).__name__)
     finally:
+        visitor_limits.leave("socket", visitor)
         hb_task.cancel()
         await controller.close()
 

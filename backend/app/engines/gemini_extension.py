@@ -10,16 +10,27 @@ from typing import Any
 from google.genai import types
 
 from app.config import settings
-from app.engines.gemini_client import GeminiClient, _extract_json_block
+from app.engines.gemini_client import PAGE_IS_DATA, GeminiClient, _extract_json_block
 from app.models import (
     AssistDescribeRequest,
     AssistDescribeResponse,
     AssistSimplifyRequest,
     AssistSimplifyResponse,
     BarrierItem,
+    TabDomFix,
     TabHealRequest,
     TabHealResponse,
 )
+
+
+SAFE_ATTRIBUTES = {"alt", "controls", "dir", "for", "lang", "role", "scope", "tabindex", "title"}
+
+
+def is_safe_attribute(fix: TabDomFix) -> bool:
+    """A page can try to make Gemini change a link or a form. Only attributes that describe an element pass."""
+    attr = fix.attr.strip().lower()
+    zoom = attr == "content" and "viewport" in fix.selector.lower() and fix.value.lower().startswith("width=device-width")
+    return attr in SAFE_ATTRIBUTES or attr.startswith("aria-") or zoom
 
 
 class ExtensionEngine(GeminiClient):
@@ -73,6 +84,7 @@ Return JSON matching the schema with:
                 model=settings.model_healer,
                 contents=prompt,
                 config=types.GenerateContentConfig(
+                    system_instruction=PAGE_IS_DATA,
                     response_mime_type="application/json",
                     response_schema=TabHealResponse,
                     thinking_config=types.ThinkingConfig(thinking_level="low"),
@@ -88,11 +100,7 @@ Return JSON matching the schema with:
         if not safe_ok:
             result.css_patch = ""
             result.summary = f"{result.summary} (CSS dropped by safety guard: {'; '.join(safe_violations)})"
-        # Strip any unsafe inline event-handler attributes from declarative DOM fixes
-        result.dom_fixes = [
-            f for f in result.dom_fixes
-            if not (f.action == "set_attr" and (f.attr or "").lower().startswith("on"))
-        ]
+        result.dom_fixes = [f for f in result.dom_fixes if f.action != "set_attr" or is_safe_attribute(f)]
         result.latency_ms = int((time.perf_counter() - t0) * 1000)
         return result
 
@@ -133,6 +141,7 @@ Use the attached screenshot (if provided) together with `nearby_text`, `src`, `r
                 model=settings.model_healer,
                 contents=contents,
                 config=types.GenerateContentConfig(
+                    system_instruction=PAGE_IS_DATA,
                     response_mime_type="application/json",
                     response_schema=AssistDescribeResponse,
                     thinking_config=types.ThinkingConfig(thinking_level="low"),
@@ -183,6 +192,7 @@ Return JSON matching the schema with:
                 model=settings.model_healer,
                 contents=prompt,
                 config=types.GenerateContentConfig(
+                    system_instruction=PAGE_IS_DATA,
                     response_mime_type="application/json",
                     response_schema=AssistSimplifyResponse,
                     thinking_config=types.ThinkingConfig(thinking_level="low"),

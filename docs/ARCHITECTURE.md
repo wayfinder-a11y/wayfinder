@@ -20,6 +20,9 @@ One page about the modules, the API, and the data. See also [all features](FEATU
 | `backend/app/engines/direct_gemini.py` | `google-genai` engine, one file for each part (`gemini_navigation`, `gemini_decisions`, `gemini_repair`, `gemini_speech`, `gemini_extension`, shared `gemini_client`): `gemini-helium`, `gemini-decision-2`, `gemini-4-neon`, `gemini-3.8-flash-tts`, unified diff normalizer |
 | `backend/app/protocols/` | Provider-agnostic interfaces: `AgentEngine`, `BrowserDriver`, `RealtimeSink` |
 | `backend/app/patch_safety.py` | Static CSS/JS sanitizer & visibility rollback guard (also protects `/api/heal/tab`) |
+| `backend/app/usage_guard.py` | AI budget for each day (shared in Firestore) and for each visitor |
+| `backend/app/visitor_limits.py` | Limits for pages, live browsers, tabs, and pull requests of one visitor; request size; security headers |
+| `backend/app/drivers/egress_proxy.py` | The only way from Chromium to the network: looks up each name and refuses internal addresses |
 | `backend/app/auth_secrets.py` | In-memory, origin-scoped `SecretVault`, `{{SECRET}}` resolution, `redact_probe()` |
 | `backend/app/auth_firebase.py` | Firebase ID token verification (`get_current_user`, `get_optional_user`) |
 | `backend/app/cabinet_store.py` | `FirestoreCabinetStore` (scoped under `users/{uid}/...`) + `InMemoryCabinetStore` |

@@ -162,7 +162,8 @@ def _start_capture_server(captured: list[dict], third_party_url: str = "", host:
 
 
 @pytest.mark.asyncio
-async def test_origin_scoped_auth_never_leaks_to_third_party_origin():
+async def test_origin_scoped_auth_never_leaks_to_third_party_origin(monkeypatch):
+    monkeypatch.setattr("app.drivers.egress_proxy.is_public_ip", lambda _address: True)  # both test servers are local
     target_hits: list[dict] = []
     third_party_hits: list[dict] = []
     # Use distinct hostnames (127.0.0.1 vs localhost) so browser cookie domain isolation (RFC 6265) is tested authentically

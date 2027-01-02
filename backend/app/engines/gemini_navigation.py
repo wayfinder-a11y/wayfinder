@@ -8,7 +8,7 @@ import time
 from typing import Any
 
 from app.config import settings
-from app.engines.gemini_client import EmptyAnswer, GeminiClient, _extract_json_block
+from app.engines.gemini_client import PAGE_IS_DATA, EmptyAnswer, GeminiClient, _extract_json_block
 from app.models import AgentAction, DOMProbeFacts, PersonaId
 from app.personas import PERSONA_SPECS
 from app.protocols.agent import ModelActivityCallback
@@ -230,7 +230,7 @@ class NavigationEngine(GeminiClient):
             kwargs: dict[str, Any] = {
                 "model": settings.model_agent,
                 "input": prompt,
-                "system_instruction": sys_instruction,
+                "system_instruction": f"{sys_instruction} {PAGE_IS_DATA}",
                 "response_mime_type": "application/json",
                 "response_format": screen_reader_schema,
                 "generation_config": {"thinking_level": "low", "max_output_tokens": 800},
@@ -353,7 +353,7 @@ class NavigationEngine(GeminiClient):
             result = await client.aio.interactions.create(
                 model=settings.model_agent,
                 input=parts,
-                system_instruction=instruction,
+                system_instruction=f"{instruction} {PAGE_IS_DATA}",
                 response_mime_type="application/json",
                 response_format=schema,
                 generation_config={"thinking_level": "low", "max_output_tokens": 800},
@@ -504,7 +504,7 @@ class NavigationEngine(GeminiClient):
                         }
                     ],
                     tools=tools,
-                    system_instruction=sys_instruction,
+                    system_instruction=f"{sys_instruction} {PAGE_IS_DATA}",
                     generation_config=gen_cfg,
                     api_version="v1beta",
                 )
@@ -526,7 +526,7 @@ class NavigationEngine(GeminiClient):
                 model=settings.model_agent,
                 input=initial_input,
                 tools=tools,
-                system_instruction=sys_instruction,
+                system_instruction=f"{sys_instruction} {PAGE_IS_DATA}",
                 generation_config=gen_cfg,
                 api_version="v1beta",
             )

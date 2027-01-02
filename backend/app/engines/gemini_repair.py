@@ -10,7 +10,7 @@ from typing import Any
 from google.genai import types
 
 from app.config import settings
-from app.engines.gemini_client import EmptyAnswer, GeminiClient, _extract_json_block
+from app.engines.gemini_client import PAGE_IS_DATA, EmptyAnswer, GeminiClient, _extract_json_block
 from app.models import DOMProbeFacts, PatchAnswer, PatchProposal, PersonaId, StepRecord
 from app.observer_guard import guard_observers
 from app.personas import PERSONA_SPECS
@@ -131,6 +131,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
                 model=model,
                 contents=[prompt, *picture],
                 config=types.GenerateContentConfig(
+                    system_instruction=PAGE_IS_DATA,
                     response_mime_type="application/json",
                     response_schema=PatchAnswer,
                     thinking_config=types.ThinkingConfig(thinking_level="low"),
@@ -167,7 +168,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
 
         barriers_text = "\n".join(
             f"- [{b.wcag_criterion}] {b.title} ({b.selector}): {b.explanation}" for b in patch.barriers
-        )
+        )[:20_000]
         prompt = f"""You are updating a real source file `{file_path}` to permanently fix verified WCAG 2.2 accessibility barriers.
 
 ### Verified Barriers & Runtime Patch
@@ -199,6 +200,7 @@ Return JSON with keys:
                 model=settings.model_healer,
                 contents=prompt,
                 config=types.GenerateContentConfig(
+                    system_instruction=PAGE_IS_DATA,
                     response_mime_type="application/json",
                     thinking_config=types.ThinkingConfig(thinking_level="low"),
                 ),
