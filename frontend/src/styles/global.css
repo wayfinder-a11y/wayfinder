@@ -965,6 +965,34 @@ button {
   animation: pulseDot 1.1s ease-in-out infinite;
 }
 
+.key-exit-hint {
+  display: none;
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 40;
+  max-width: calc(100% - 20px);
+  transform: translateX(-50%);
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: #0b1220;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.key-exit-hint kbd {
+  font: inherit;
+  padding: 1px 6px;
+  border: 1px solid #94a3b8;
+  border-radius: 4px;
+}
+
+.stage-frame-box:focus-visible > .key-exit-hint {
+  display: block;
+}
+
 .stage-frame-box {
   position: relative;
   width: 100%;

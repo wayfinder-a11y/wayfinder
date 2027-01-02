@@ -106,6 +106,7 @@ export function BrowserTheater({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const frameBoxRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const controlButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const [mouseLocal, setMouseLocal] = useState<{ x: number; y: number; bx: number; by: number; w: number; h: number } | null>(null);
   const [tremorOffset, setTremorOffset] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
@@ -249,7 +250,11 @@ export function BrowserTheater({
     if (!takeControl) return;
     if ((e.target as HTMLElement).tagName === "INPUT" || (e.target as HTMLElement).tagName === "BUTTON") return;
     if (e.key === "Escape" && e.shiftKey) {
+      e.preventDefault();
       onToggleControl(false);
+      // Leave at once. The server answers later, and the next key must not go to the page.
+      if (controlButtonRef.current?.offsetParent) controlButtonRef.current.focus();
+      else stageRef.current?.blur();
       return;
     }
     if (persona === "switch_access" && e.key === " ") {
@@ -439,6 +444,7 @@ export function BrowserTheater({
 
           {frameSrc && (phase === "complete" || studioMode === "feel") && (
             <button
+              ref={controlButtonRef}
               type="button"
               className="icon-btn compact-btn mobile-hide"
               aria-pressed={takeControl}
@@ -535,6 +541,12 @@ export function BrowserTheater({
               onMouseLeave={() => setMouseLocal(null)}
               onKeyDown={handleStageKeyDown}
             >
+              {/* The label of the stage says the same to a screen reader */}
+              {takeControl && (
+                <span className="key-exit-hint" aria-hidden="true">
+                  Keys go to the page. Press <kbd>Shift</kbd> + <kbd>Esc</kbd> to leave.
+                </span>
+              )}
               {wipeOpen && beforeWipeSrc && afterWipeSrc ? (
                 <div className="wipe-container">
                   <img src={afterWipeSrc} alt="Healed page after Wayfinder live patch" className="wipe-layer" />

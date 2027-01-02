@@ -509,7 +509,7 @@ export default function App() {
             visionField={visionField}
             onChangeVisionField={setVisionField}
             takeControl={session.takeControl}
-            onToggleControl={(enabled) => session.sendA2UIAction("set_control_mode", { enabled })}
+            onToggleControl={session.setControlMode}
             isRunning={session.isRunning}
             connected={session.connected}
             onSelectPreset={handleSelectPreset}
@@ -575,7 +575,7 @@ export default function App() {
               progress={session.progress}
               scrubStep={scrubStep}
               onExitScrub={() => setScrubStepId(null)}
-              onToggleControl={(enabled) => session.sendA2UIAction("set_control_mode", { enabled })}
+              onToggleControl={session.setControlMode}
               onBrowserInput={session.sendBrowserInput}
               onReplayAudio={session.replayStepAudio}
             />

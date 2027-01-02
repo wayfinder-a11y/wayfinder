@@ -291,6 +291,17 @@ async def main() -> int:
                         print(f"ISSUE quick_scan@{theme}: {qs_viol}")
                     interactive_checks.append(f"quick_scan_media_hub@{theme} (viol={len(qs_viol)})")
 
+                    # 2b. A keyboard user can enter the live page, sees how to leave, and leaves at once (WCAG 2.1.2)
+                    stage = page.locator(".stage-frame-box")
+                    await stage.focus()
+                    await page.keyboard.press("Tab")
+                    assert await page.locator(".key-exit-hint").is_visible(), "No visible way out of the live page"
+                    await page.keyboard.press("Shift+Escape")
+                    await page.keyboard.press("Tab")
+                    assert not await stage.evaluate("el => el === document.activeElement"), "Keyboard trap in the live page"
+                    await page.get_by_role("button", name="Take Control").first.click()
+                    interactive_checks.append(f"keyboard_exit@{theme}")
+
                     # 3. Cycle all Empathy Picker disability lenses + Color Vision sub-modes
                     lens_btns = page.locator("div.empathy-ribbon button.persona-pill[role='radio']")
                     count = await lens_btns.count()

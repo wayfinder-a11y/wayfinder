@@ -550,6 +550,15 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     [sendWS],
   );
 
+  // Change the page at once: until the server answers, a key must not go to the live page.
+  const setControlMode = useCallback(
+    (enabled: boolean) => {
+      setTakeControl(enabled);
+      sendA2UIAction("set_control_mode", { enabled });
+    },
+    [sendA2UIAction],
+  );
+
   const sendBrowserInput = useCallback(
     (payload: Record<string, unknown>) => {
       sendWS({ type: "browser_input", payload });
@@ -605,6 +614,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     startRun,
     stopRun,
     sendA2UIAction,
+    setControlMode,
     sendBrowserInput,
   };
 }
