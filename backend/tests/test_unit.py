@@ -13,7 +13,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.a2ui import compile_inspector_surface
-from app.drivers.playwright_cdp import validate_and_resolve_url
+from app.drivers.target_url import validate_and_resolve_url
 from app.main import app
 from app.models import (
     BarrierItem,
@@ -332,7 +332,7 @@ async def test_fastapi_http_endpoints():
 @pytest.mark.asyncio
 async def test_dom_probe_extended_checks():
     from playwright.async_api import async_playwright
-    from app.drivers.playwright_cdp import DOM_PROBE_SCRIPT
+    from app.drivers.page_scripts import DOM_PROBE_SCRIPT
 
     html = """<!doctype html><html><body>
       <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="80" height="80" />

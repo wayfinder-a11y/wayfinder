@@ -454,7 +454,7 @@ class WayfinderSessionController:
         self._focus_trail = []
         self._take_control = True
         try:
-            from app.drivers.playwright_cdp import validate_and_resolve_url
+            from app.drivers.target_url import validate_and_resolve_url
             validate_and_resolve_url(payload.target_url)
             browser = await self._ensure_browser(device=payload.device, target_url=payload.target_url)
             await browser.navigate(payload.target_url)
@@ -544,7 +544,7 @@ class WayfinderSessionController:
             )
             return
         try:
-            from app.drivers.playwright_cdp import validate_and_resolve_url
+            from app.drivers.target_url import validate_and_resolve_url
 
             resolved_url = validate_and_resolve_url(payload.target_url)
         except ValueError as exc:
@@ -668,7 +668,7 @@ class WayfinderSessionController:
         target_origin = ""
         if target_url:
             try:
-                from app.drivers.playwright_cdp import validate_and_resolve_url
+                from app.drivers.target_url import validate_and_resolve_url
                 target_origin = origin_string(validate_and_resolve_url(target_url))
             except Exception:
                 target_origin = ""

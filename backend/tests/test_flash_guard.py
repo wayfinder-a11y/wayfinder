@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from playwright.async_api import async_playwright
 
-from app.drivers.playwright_cdp import DOM_PROBE_SCRIPT
+from app.drivers.page_scripts import DOM_PROBE_SCRIPT
 from app.flash_guard import FLASH_GUARD_JS, FLASH_JS
 
 PAGE = """<!doctype html><html lang="en"><head><title>Flash</title><style>

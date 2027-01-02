@@ -11,7 +11,9 @@ Compact 1-page reference for humans and AI coding agents. See [AGENTS.md](../AGE
 | `backend/app/models.py` | Shared DTOs (`AuthConfig`, `PatchProposal`, `RunSummary`, `SavedSiteDTO`, `VCSConnectionDTO`, etc.) |
 | `backend/app/orchestrator.py` | Closed-loop run controller (Preview, Quick Scan, Phase 1 Before → Phase 2 Patch → Phase 3 Verify + Repair Pass 2) |
 | `backend/app/a2ui.py` | Compiles session state into declarative A2UI inspector cards |
-| `backend/app/drivers/playwright_cdp.py` | Headless Chromium singleton, screencast streaming, `390×844` mobile touch mode, 20+4 DOM probes, Tab/motion/reflow audits, SSRF guard |
+| `backend/app/drivers/playwright_cdp.py` | Headless Chromium singleton, screencast streaming, `390×844` mobile touch mode, Tab/motion/reflow audits |
+| `backend/app/drivers/page_scripts.py` | JavaScript for the audited page: DOM probe (22 checks + 4 mobile checks), code that adds and removes a repair |
+| `backend/app/drivers/target_url.py` | SSRF guard for the audited address |
 | `backend/app/engines/direct_gemini.py` | `google-genai` engine: `gemini-helium`, `gemini-decision-2`, `gemini-4-neon`, `gemini-3.8-flash-tts`, unified diff normalizer |
 | `backend/app/protocols/` | Provider-agnostic interfaces: `AgentEngine`, `BrowserDriver`, `RealtimeSink` |
 | `backend/app/patch_safety.py` | Static CSS/JS sanitizer & visibility rollback guard (also protects `/api/heal/tab`) |

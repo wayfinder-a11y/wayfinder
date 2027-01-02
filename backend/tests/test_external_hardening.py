@@ -15,7 +15,8 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 import app.drivers.playwright_cdp as pcdp
-from app.drivers.playwright_cdp import DOM_PROBE_SCRIPT, PlaywrightCDPSession
+from app.drivers.page_scripts import DOM_PROBE_SCRIPT
+from app.drivers.playwright_cdp import PlaywrightCDPSession
 
 
 class _HardeningHandler(http.server.BaseHTTPRequestHandler):

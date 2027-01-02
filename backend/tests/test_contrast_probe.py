@@ -10,7 +10,7 @@ from playwright.async_api import async_playwright
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.drivers.playwright_cdp import DOM_PROBE_SCRIPT
+from app.drivers.page_scripts import DOM_PROBE_SCRIPT
 
 AXE_JS = ROOT / "frontend" / "node_modules" / "axe-core" / "axe.min.js"
 

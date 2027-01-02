@@ -2,7 +2,7 @@
 import pytest
 from playwright.async_api import async_playwright
 
-from app.drivers.playwright_cdp import INJECT_PATCH_JS
+from app.drivers.page_scripts import INJECT_PATCH_JS
 from app.observer_guard import guard_observers
 from app.patch_safety import validate_patch_safety
 

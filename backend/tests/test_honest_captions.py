@@ -10,7 +10,7 @@ from playwright.async_api import async_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.a2ui import confirmed_fixes
-from app.drivers.playwright_cdp import DOM_PROBE_SCRIPT
+from app.drivers.page_scripts import DOM_PROBE_SCRIPT
 from app.models import BarrierItem
 from app.patch_safety import validate_patch_safety
 

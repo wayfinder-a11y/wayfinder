@@ -11,7 +11,7 @@ from playwright.async_api import async_playwright
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.drivers.playwright_cdp import DOM_PROBE_SCRIPT
+from app.drivers.page_scripts import DOM_PROBE_SCRIPT
 
 PAGE = """<!doctype html><html lang="en"><head><title>Shop</title></head><body><main><h1>Shop</h1>
 <div id="buy" style="cursor:pointer;width:120px;height:40px"><span id="inner">Buy now</span></div>

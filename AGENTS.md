@@ -12,7 +12,7 @@ Universal instructions for any AI coding agent working on **Wayfinder** (`https:
 - **License:** GNU AGPLv3 (`LICENSE`). Never alter `LICENSE` or add incompatible dependencies.
 - **No leaked secrets:** Never commit `.env`, `.pem`, or credentials, and never print secret values (`GEMINI_API_KEY`, `GITHUB_APP_*`, user tokens) in logs, tests, or responses.
 - **Auth & Cabinet isolation:** All Cabinet Firestore data is scoped strictly under `users/{uid}/...` and encrypted with Cloud KMS AES-256-GCM (`AAD = uid:resource_id`). Browser session auth (`auth_secrets.py`) must remain in-memory, origin-scoped, redacted from DOM probes, and never sent to Gemini.
-- **Safety guards:** Preserve SSRF validation (`drivers/playwright_cdp.py`), patch static/runtime sanitization (`patch_safety.py`), and GitHub App installation ownership verification (`/user/installations`).
+- **Safety guards:** Preserve SSRF validation (`drivers/target_url.py`), patch static/runtime sanitization (`patch_safety.py`), and GitHub App installation ownership verification (`/user/installations`).
 - **Architecture map:** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module paths, WebSocket events, REST routes, and Firestore/KMS schemas.
 - **Public access:** Keep `/`, `/studio`, `/impact`, `/how-it-works`, `/extension`, and `/brand` 100% open without sign-in or paywall.
 

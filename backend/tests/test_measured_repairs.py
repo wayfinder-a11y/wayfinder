@@ -2,7 +2,7 @@
 import pytest
 from playwright.async_api import async_playwright
 
-from app.drivers.playwright_cdp import DOM_PROBE_SCRIPT, INJECT_PATCH_JS
+from app.drivers.page_scripts import DOM_PROBE_SCRIPT, INJECT_PATCH_JS
 from app.models import DOMProbeFacts, DOMProbeIssue
 from app.orchestrator import measured_repairs
 from app.patch_safety import validate_patch_safety
