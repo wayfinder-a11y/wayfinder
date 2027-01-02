@@ -8,25 +8,40 @@ interface BrandPageProps {
   onNavigate: (path: RoutePath) => void;
 }
 
+const CANVAS = "#0E1116";
+const BONE = "#F4F6F8";
+
+// "on" is the color of the text or of the background that we use with this color
 const SWATCHES = [
-  { name: "Studio Canvas", hex: "#0E1116", role: "Dark mode canvas", contrast: "16.6:1 w/ bone ink" },
-  { name: "Instrument Surface", hex: "#161B22", role: "Panels, header, cards", contrast: "14.5:1 w/ bone ink" },
-  { name: "Daylight Paper", hex: "#F8F7F4", role: "Light mode canvas", contrast: "16.4:1 w/ deep ink" },
-  { name: "Signal Cobalt", hex: "#2563EB", role: "Primary action & focus beam", contrast: "5.2:1 w/ white" },
-  { name: "Precision Emerald", hex: "#10B981", role: "Live surgery & verified pass", contrast: "8.2:1 on dark" },
-  { name: "Instrument Amber", hex: "#F59E0B", role: "Decision 2 ms telemetry", contrast: "9.8:1 on dark" },
-  { name: "Vermilion Signal", hex: "#EF4444", role: "Barriers & tremor slips", contrast: "5.4:1 on dark" },
-  { name: "Bone White Ink", hex: "#F4F6F8", role: "Primary dark-mode text", contrast: "16.6:1 on canvas" },
+  { name: "Studio Canvas", hex: CANVAS, role: "Dark background", on: BONE, pair: "with light text" },
+  { name: "Instrument Surface", hex: "#161B22", role: "Panels, header, cards", on: BONE, pair: "with light text" },
+  { name: "Daylight Paper", hex: "#F8F7F4", role: "Light background", on: "#14171C", pair: "with dark text" },
+  { name: "Signal Cobalt", hex: "#2563EB", role: "Main buttons and keyboard focus", on: "#FFFFFF", pair: "with white text" },
+  { name: "Precision Emerald", hex: "#10B981", role: "Repairs and passed checks", on: CANVAS, pair: "on dark" },
+  { name: "Instrument Amber", hex: "#F59E0B", role: "Warnings and answer times", on: CANVAS, pair: "on dark" },
+  { name: "Vermilion Signal", hex: "#EF4444", role: "Barriers", on: CANVAS, pair: "on dark" },
+  { name: "Bone White Ink", hex: BONE, role: "Main text on dark", on: CANVAS, pair: "on dark" },
 ];
+
+/** The WCAG contrast of two colors, rounded down so that the page never claims too much */
+function contrast(a: string, b: string): string {
+  const light = (hex: string) =>
+    [1, 3, 5]
+      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+  const [low, high] = [light(a), light(b)].sort((x, y) => x - y);
+  return `${(Math.floor((high / low) * 10) / 10).toFixed(1)}:1`;
+}
 
 const SHARE_BLURBS = [
   {
-    title: "Launch Post (X / LinkedIn)",
-    text: "My entry for Build the future with the Gemini API: Wayfinder — a live accessibility simulator and DOM auto-healer. Experience any site through 12 real disability lenses (Screen Reader, Low Vision, Deuteranopia/Protanopia/Tritanopia, Tunnel Vision, 200% Reflow, Deaf/HoH, Motor Tremor, Switch Access, Dyslexia, Motion Sensitivity), run a 0-AI Quick WCAG 2.2 Scan, watch Gemini Decision 2 score barriers and Gemini 4 Neon heal the live DOM, and open a verified GitHub PR. Try it live: https://wayfinder.cloud.run/",
+    title: "Launch post (X or LinkedIn)",
+    text: "Wayfinder is my entry for Build the future with the Gemini API. It opens a web page and lets you use it the way people with 12 kinds of disability do: with a screen reader, low vision, color blindness, a tremor, one switch, and more. Gemini tries a task on the page, says where it gets stuck, repairs the live page, and tries again. Then you can send the change as a GitHub pull request. Try it: https://wayfinder.cloud.run/",
   },
   {
-    title: "One-Line Pitch (137 chars)",
-    text: "Experience any website through 12 disability lenses, score barriers with Gemini, heal the live DOM safely, and open a verified GitHub PR.",
+    title: "One sentence",
+    text: "Use any public web page through 12 disability lenses, see where a person gets stuck, and let Gemini repair the page and prove that it works.",
   },
 ];
 
@@ -34,21 +49,28 @@ export function BrandPage({ onNavigate }: BrandPageProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const copy = async (id: string, text: string) => {
-    await navigator.clipboard.writeText(text);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      return; // The browser refused. Do not say that the text was copied
+    }
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 1800);
   };
 
   return (
     <div className="promo-page">
+      <div role="status" className="visually-hidden">
+        {copiedId && "Copied"}
+      </div>
       <main id="main-stage" tabIndex={-1}>
         <section className="promo-subhero">
           <div className="promo-container">
-            <span className="status-chip cobalt">BRAND &amp; DESIGN LANGUAGE</span>
+            <span className="status-chip cobalt">BRAND</span>
             <h1 className="promo-h1">Optical Broadcast Studio</h1>
             <p className="promo-lead">
-              Precision optical instrument aesthetics paired with WCAG 2.2 AA/AAA engineering — no purple AI
-              gradients, no decorative clutter, and zero color-only indicators.
+              Wayfinder looks like a precise optical instrument. It has no purple gradients and no decoration without a
+              purpose. A color never carries a meaning alone.
             </p>
           </div>
         </section>
@@ -58,7 +80,7 @@ export function BrandPage({ onNavigate }: BrandPageProps) {
           <div className="promo-container">
             <div className="promo-section-head">
               <h2>The Wayfinder Mark</h2>
-              <p>An optical reticle ring with cardinal ticks guiding a dual-tone pathway needle — emerald north, clear path forward.</p>
+              <p>A compass ring with a needle in two colors. The green half points to the clear path.</p>
             </div>
 
             <div className="three-col-grid">
@@ -67,7 +89,7 @@ export function BrandPage({ onNavigate }: BrandPageProps) {
                   <WayfinderLogo size={48} variant="color" />
                   <span className="lockup-wordmark light-ink">Wayfinder</span>
                 </div>
-                <span className="mono stage-caption">Primary Color · Dark Surface</span>
+                <span className="mono stage-caption">Color, on dark</span>
               </div>
 
               <div className="logo-stage light-stage">
@@ -75,7 +97,7 @@ export function BrandPage({ onNavigate }: BrandPageProps) {
                   <WayfinderLogo size={48} variant="color" />
                   <span className="lockup-wordmark dark-ink">Wayfinder</span>
                 </div>
-                <span className="mono stage-caption">Primary Color · Daylight Paper</span>
+                <span className="mono stage-caption">Color, on light</span>
               </div>
 
               <div className="logo-stage dark-stage">
@@ -83,18 +105,18 @@ export function BrandPage({ onNavigate }: BrandPageProps) {
                   <WayfinderLogo size={48} variant="mono-light" />
                   <span className="lockup-wordmark light-ink">Wayfinder</span>
                 </div>
-                <span className="mono stage-caption">Monochrome · Print / Overlay</span>
+                <span className="mono stage-caption">One color, for print</span>
               </div>
             </div>
 
             <div className="promo-cta-row" style={{ marginTop: 16 }}>
               <a href="/brand/wayfinder-logo.svg" download="wayfinder-logo.svg" className="btn-secondary" style={{ textDecoration: "none" }}>
                 <Download size={14} aria-hidden="true" />
-                <span>Download Logo SVG</span>
+                <span>Download the logo (SVG)</span>
               </a>
               <a href="/brand/og-card.png" download="wayfinder-og-card.png" className="btn-secondary" style={{ textDecoration: "none" }}>
                 <Download size={14} aria-hidden="true" />
-                <span>Download OG Card (PNG)</span>
+                <span>Download the preview card (PNG)</span>
               </a>
             </div>
           </div>
@@ -104,8 +126,8 @@ export function BrandPage({ onNavigate }: BrandPageProps) {
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>WCAG-verified color tokens</h2>
-              <p>Click any swatch to copy its hex token. Every semantic status is paired with an icon and text label.</p>
+              <h2>Colors and their contrast</h2>
+              <p>Press a color to copy its code. WCAG AA asks for a contrast of 4.5:1 for normal text.</p>
             </div>
 
             <div className="swatch-grid">
@@ -125,7 +147,7 @@ export function BrandPage({ onNavigate }: BrandPageProps) {
                       {copiedId === s.hex ? "Copied!" : s.hex}
                     </span>
                     <span className="swatch-role">{s.role}</span>
-                    <span className="mono swatch-cr">{s.contrast}</span>
+                    <span className="mono swatch-cr">{contrast(s.hex, s.on)} {s.pair}</span>
                   </div>
                 </button>
               ))}
@@ -138,14 +160,14 @@ export function BrandPage({ onNavigate }: BrandPageProps) {
           <div className="promo-container">
             <div className="two-col-grid">
               <article className="promo-card">
-                <span className="status-chip cobalt">DISPLAY &amp; UI</span>
+                <span className="status-chip cobalt">TEXT</span>
                 <p className="type-specimen-sans">Plus Jakarta Sans</p>
-                <p>Geometric clarity with tight <code>-0.02em</code> headings, generous line-height, and instant legibility inside 1080p demo videos and live captions.</p>
+                <p>For headings, text, and buttons. The lines have much space between them, so long text stays easy to read.</p>
               </article>
               <article className="promo-card">
-                <span className="status-chip amber">TELEMETRY &amp; DIFF</span>
+                <span className="status-chip amber">NUMBERS AND CODE</span>
                 <p className="type-specimen-mono mono">JetBrains Mono · 4.5:1</p>
-                <p>Tabular numerals keep Decision 2 latency badges, WCAG 2.2 success criteria, CSS selectors, and unified git diffs razor-aligned.</p>
+                <p>For times, WCAG numbers, and code changes. All digits have the same width, so columns stay aligned.</p>
               </article>
             </div>
           </div>
@@ -155,14 +177,14 @@ export function BrandPage({ onNavigate }: BrandPageProps) {
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Social preview card &amp; launch copy</h2>
-              <p>Automatically served via OpenGraph &amp; Twitter Card meta tags across every Wayfinder route (plain-English disclosure, zero hashtags).</p>
+              <h2>Preview card and text to share</h2>
+              <p>Social networks show this card when someone shares a link to Wayfinder.</p>
             </div>
 
             <div className="og-preview-wrap">
               <img
                 src="/brand/og-card.png"
-                alt="Wayfinder OpenGraph social sharing preview banner"
+                alt="Preview card: the Wayfinder logo, a camera lens, and the text: See where people get stuck. Repair it live. 12 disability lenses for any public web page, with the Gemini API."
                 className="og-preview-img"
               />
             </div>
