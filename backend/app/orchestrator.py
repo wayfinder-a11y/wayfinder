@@ -1498,6 +1498,9 @@ class WayfinderSessionController:
             desired = bool(ctx.get("enabled", not self._patch_enabled))
             self._patch_enabled = await self._browser.toggle_patch(desired)
             await self._sink.send_json({"type": "patch_toggled", "enabled": self._patch_enabled})
+            # The boxes on the page belong to the other version of the page
+            persona = self._payload.persona if self._payload else self._preview_persona
+            await self._sink.send_json({"type": "overlay", "overlay": OverlayTelemetry(persona=persona, phase=self._phase).model_dump()})
             await self._push_inspector()
 
         elif name == "highlight_selector" and self._browser:

@@ -29,6 +29,8 @@ logger = logging.getLogger(__name__)
 # A script that we run in a page normally ends in less than a second
 PAGE_SCRIPT_LIMIT_S = 8.0
 VOICE_LIMIT_S = 12.0
+# At most 25 pictures in one second, for a page with an animation
+FRAME_GAP_S = 0.04
 
 DEVICE_PROFILES: dict[str, dict[str, Any]] = {
     "desktop": {
@@ -129,6 +131,7 @@ class PlaywrightCDPSession:
         self._streaming = False
         self._frame_inflight = False
         self._on_frame: FrameCallback | None = None
+        self._next_frame: dict[str, Any] | None = None
         self._last_css_patch: str = ""
         self._last_js_patch: str = ""
         self._patch_enabled: bool = False
@@ -277,7 +280,7 @@ class PlaywrightCDPSession:
                     "quality": 62,
                     "maxWidth": self.viewport_width,
                     "maxHeight": self.viewport_height,
-                    "everyNthFrame": 2,
+                    "everyNthFrame": 1,  # a click can cause only one new picture, so none may be skipped
                 },
             )
 
@@ -293,16 +296,21 @@ class PlaywrightCDPSession:
         except Exception:
             return
 
+        # A slow connection skips pictures, but never the newest one
+        self._next_frame = params
         if self._frame_inflight or self._on_frame is None:
             return
         self._frame_inflight = True
         try:
-            data = params.get("data", "")
-            meta = params.get("metadata") or {}
-            w = int(meta.get("deviceWidth") or self.viewport_width)
-            h = int(meta.get("deviceHeight") or self.viewport_height)
-            if data:
-                await self._on_frame(data, w, h)
+            while self._next_frame and self._streaming:
+                params, self._next_frame = self._next_frame, None
+                data = params.get("data", "")
+                meta = params.get("metadata") or {}
+                w = int(meta.get("deviceWidth") or self.viewport_width)
+                h = int(meta.get("deviceHeight") or self.viewport_height)
+                if data:
+                    await self._on_frame(data, w, h)
+                    await asyncio.sleep(FRAME_GAP_S)
         except Exception:
             pass
         finally:
