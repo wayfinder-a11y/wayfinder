@@ -543,9 +543,9 @@ async def test_quick_scan_runs_zero_ai_calls_and_emits_wcag_levels():
     assert len(complete_events) == 1
     ev = complete_events[0]
     assert ev["issues_count"] == 5  # 2 static + 1 motion + 1 reflow + 1 keyboard trap
-    assert ev["by_level"]["A"] == 2  # missing_alt + focus_trap
+    assert ev["by_level"]["A"] == 3  # missing_alt + focus_trap + uncontrolled_motion
     assert ev["by_level"]["AA"] == 2  # low_contrast + reflow_or_zoom_lock
-    assert ev["by_level"]["AAA"] == 1  # uncontrolled_motion
+    assert ev["by_level"]["AAA"] == 0
     assert ev["focus_trap_detected"] is True
     assert sink.last_surface is not None and sink.last_surface.components[0].component == "QuickScanSummaryCard"
 

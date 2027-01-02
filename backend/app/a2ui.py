@@ -34,11 +34,17 @@ WCAG_KIND_META: dict[str, tuple[str, str, str]] = {
     "tiny_target": ("2.5.8 Target Size (Minimum)", "AA", "serious"),
     "focus_outline_hidden": ("2.4.7 Focus Visible", "AA", "critical"),
     "reflow_or_zoom_lock": ("1.4.10 Reflow / 1.4.4 Resize", "AA", "serious"),
-    "hover_only_content": ("1.4.13 Content on Hover/Focus", "AA", "serious"),
+    "hover_only_content": ("2.1.1 Keyboard", "A", "serious"),
     "flash_hazard": ("2.3.1 Three Flashes or Below Threshold", "A", "critical"),
-    "uncontrolled_motion": ("2.3.3 Animation from Interactions", "AAA", "serious"),
+    "uncontrolled_motion": ("2.2.2 Pause, Stop, Hide", "A", "serious"),
 }
 
+
+# What a repair cannot do alone
+FIX_LABELS: dict[str, str] = {
+    "uncaptioned_media": "A person must write the captions",
+    "missing_alt": "Gemini suggests a text. Check it",
+}
 
 # Short plain names for the labels on the live page
 FINDING_NAMES: dict[str, str] = {
@@ -97,13 +103,13 @@ def compile_quick_scan_surface(
                 issue.selector,
                 {
                     "barrierId": f"qs-{idx + 1}",
-                    "title": issue.kind.replace("_", " ").title(),
+                    "title": FINDING_NAMES.get(issue.kind, "Barrier"),
                     "wcagCriterion": f"{criterion} (Level {level})",
                     "wcagLevel": level,
                     "severity": sev,
                     "selector": issue.selector,
                     "explanation": issue.detail,
-                    "fixLabel": "AI Heal Ready",
+                    "fixLabel": FIX_LABELS.get(issue.kind, "Gemini can repair this"),
                 },
             )
         )
@@ -119,13 +125,13 @@ def compile_quick_scan_surface(
                 (ka.trap_selectors[0] if ka.trap_selectors else "document"),
                 {
                     "barrierId": "qs-kb-trap",
-                    "title": "Active Keyboard Focus Trap",
+                    "title": FINDING_NAMES["keyboard_trap"],
                     "wcagCriterion": "2.1.2 No Keyboard Trap (Level A)",
                     "wcagLevel": "A",
                     "severity": "critical",
                     "selector": ", ".join(ka.trap_selectors[:3]) or "document",
-                    "explanation": f"Empirical Tab audit ({ka.tab_stops_visited} presses) detected a keyboard focus loop/stall.",
-                    "fixLabel": "Critical Trap",
+                    "explanation": f"The Tab key never leaves this part of the page ({ka.tab_stops_visited} presses).",
+                    "fixLabel": "Gemini can repair this",
                 },
             )
         )

@@ -189,7 +189,7 @@ export function buildMarkdownReport({
   components,
 }: ReportPayload): string {
   const lines: string[] = [
-    "# Wayfinder WCAG 2.2 Accessibility Audit Report",
+    "# Wayfinder report: one task, before and after the repair",
     "",
     `- **Target URL:** \`${targetUrl}\``,
     `- **Persona Lens:** ${persona ? persona.label : "Accessibility Persona"}`,
@@ -215,7 +215,7 @@ export function buildMarkdownReport({
       lines.push(`- **Targeted Repair Passes:** ${summary.repair_attempts}`);
     }
     if (summary.wcag_criteria_fixed.length) {
-      lines.push(`- **WCAG Criteria Resolved:** ${summary.wcag_criteria_fixed.join(", ")}`);
+      lines.push(`- **Rules with no open finding after the repair:** ${summary.wcag_criteria_fixed.join(", ")}`);
     }
   }
 
@@ -420,7 +420,8 @@ export function buildHtmlReport(payload: ReportPayload): string {
 <main class="wrap">
   <section class="card">
     <span class="badge ok">WAYFINDER AUDIT REPORT</span>
-    <h1>WCAG 2.2 Verification &amp; Live Surgery Summary</h1>
+    <h1>One task, before and after the repair</h1>
+    <p>This report shows what automatic checks and one simulated user found. It is not a statement of WCAG conformance.</p>
     <div class="muted">Generated ${escHtml(generatedAt)} · Target: <code>${escHtml(targetUrl)}</code> · Persona: <strong>${escHtml(persona?.label || "Accessibility Persona")}</strong></div>
     <p style="margin:10px 0 0"><strong>User Goal:</strong> ${escHtml(goal)}</p>
     ${summary ? `<div class="meta">

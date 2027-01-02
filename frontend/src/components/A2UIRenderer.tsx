@@ -213,7 +213,7 @@ export function A2UIRenderer({
                 <article key={item.id} className={`a2ui-card ${total === 0 ? "proof-pass" : ""}`}>
                   <div className="card-top-row">
                     <span className={`status-chip ${total === 0 ? "success" : "cobalt"}`}>
-                      {total === 0 ? "WCAG 2.2 CLEAN" : "QUICK SCAN · 0 AI TOKENS"}
+                      QUICK SCAN · NO AI
                     </span>
                     <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
                       {String(p.durationMs ?? 0)}ms
@@ -222,6 +222,9 @@ export function A2UIRenderer({
                   <h3 className="card-title">
                     {total === 0 ? "No findings" : `${total} WCAG 2.2 findings`}
                   </h3>
+                  {total === 0 && (
+                    <p className="card-body">Automatic checks find only a part of all problems. Test the page with people too.</p>
+                  )}
                   <div className="decision-row" aria-label="Issues by WCAG conformance level">
                     <span className={`status-chip ${(byLevel.A ?? 0) > 0 ? "danger" : "success"}`}>
                       Level A: {byLevel.A ?? 0}

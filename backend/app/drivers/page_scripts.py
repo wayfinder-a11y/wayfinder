@@ -430,7 +430,7 @@ DOM_PROBE_SCRIPT = r"""
       parseFloat(st.animationDuration || "0") > 0 &&
       !seenIssueKeys.has(`${el.getAttribute("data-wf-id")}:flash_hazard`)
     ) {
-      addIssue(el, "uncontrolled_motion", `Element ${selectorFor(el)} runs infinite animation "${st.animationName}" (${st.animationDuration}) without pause control (WCAG 2.2.2 / 2.3.3).`);
+      addIssue(el, "uncontrolled_motion", `Element ${selectorFor(el)} runs infinite animation "${st.animationName}" (${st.animationDuration}) without pause control (WCAG 2.2.2).`);
     }
   }
 
@@ -449,9 +449,9 @@ DOM_PROBE_SCRIPT = r"""
     );
   }
 
-  // 17. Content that only a mouse can open (WCAG 1.4.13 / 2.1.1)
+  // 17. Content that only a mouse can open (WCAG 2.1.1)
   for (const [trigger, rule] of hoverOnlyContent()) {
-    addIssue(trigger, "hover_only_content", `CSS rule "${rule.slice(0, 70)}" reveals content on :hover without a matching :focus/:focus-within rule (WCAG 1.4.13 / 2.1.1).`);
+    addIssue(trigger, "hover_only_content", `CSS rule "${rule.slice(0, 70)}" reveals content on :hover without a matching :focus/:focus-within rule (WCAG 2.1.1).`);
   }
 
   // 18. Visible <iframe> missing descriptive title (WCAG 4.1.2)
