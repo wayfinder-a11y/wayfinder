@@ -29,8 +29,8 @@ ROUTE_META: dict[str, tuple[str, str, str]] = {
         "/brand/og-card.png",
     ),
     "/how-it-works": (
-        "How Wayfinder Works — 4-Model Gemini API Architecture",
-        "Deep dive into Gemini Helium, Decision 2, 4 Neon, and 3.8 Flash TTS orchestrated behind provider-agnostic protocols, A2UI, and Cloud Run Gen2.",
+        "How Wayfinder Works: four Gemini models and one real browser",
+        "Gemini uses your page with the limits of a disability, repairs what stops it, and does the task again. Checks without AI measure the page before and after.",
         "/brand/og-card.png",
     ),
     "/extension": (

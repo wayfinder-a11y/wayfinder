@@ -6,92 +6,115 @@ interface HowItWorksPageProps {
   onNavigate: (path: RoutePath) => void;
 }
 
-const MODELS = [
+const STEPS = [
   {
-    name: "gemini-helium",
-    api: "Interactions API · computer_use & ARIA",
-    badge: "NAVIGATION",
-    tone: "cobalt",
-    desc: "Stateful multi-turn explorer using previous_interaction_id and thinking_level='low'. Drives Computer Use on visual personas and keyboard-only ARIA snapshots on Screen Reader / Switch Access.",
+    title: "Measure",
+    text: "22 checks without AI look at the live page: names, contrast, target size, focus, motion, flashes, and more. The same page always gives the same findings.",
   },
   {
-    name: "gemini-decision-2",
-    api: "Decisions API · zero output tokens",
-    badge: "~210ms CLASSIFIER",
-    tone: "amber",
-    desc: "Evaluates 6 typed WCAG barrier and goal-completion questions in a single prefill pass (focus traps, unlabeled controls, color-only UI, cognitive overload, severity rubric, completion probability).",
+    title: "Try the task",
+    text: "Gemini Helium gets the task, for example “place the order”, and only what the user can perceive. After each action, Gemini Decision 2 says how near the goal is.",
   },
   {
-    name: "gemini-4-neon",
-    api: "GenerateContent · JSON Schema",
-    badge: "LIVE SURGERY + PR",
-    tone: "success",
-    desc: "Diagnoses tagged DOM probe findings + failing trace to emit idempotent live CSS/ARIA/JS patches (50ms JS error self-check + auto-retry) and line-accurate unified git diffs for GitHub PRs.",
+    title: "Write the repair",
+    text: "Gemini 4 Neon gets the findings, the page, and the steps that failed. It writes a small patch of CSS and JavaScript. A safety filter checks the patch before it goes into the page.",
   },
   {
-    name: "gemini-3.8-flash-tts",
-    api: "GenerateContent · 24kHz WAV",
-    badge: "VOICE NARRATION",
-    tone: "cobalt",
-    desc: "Non-blocking first-person inner monologue with one prebuilt voice for each persona, inline prosody cues (<sigh>, <short pause>), and in-memory caching so audio never stalls navigation.",
+    title: "Prove it",
+    text: "A fresh page loads with the patch. The checks run again, and the same user tries the same task with the same rules and the same number of steps.",
+  },
+  {
+    title: "Ship it",
+    text: "Gemini 4 Neon changes your source file. Wayfinder opens a changed HTML file in a browser, checks it again, and can open the pull request.",
   },
 ];
 
-const PHYSICS_ROWS = [
+const MODELS = [
+  {
+    name: "gemini-helium",
+    api: "Interactions API · Computer Use",
+    badge: "THE USER",
+    tone: "cobalt",
+    desc: "Plays the user over many turns. With a visual lens it gets the changed picture and uses Computer Use. With the screen reader and switch lenses it gets no picture, only the accessibility tree and a keyboard.",
+  },
+  {
+    name: "gemini-decision-2",
+    api: "Decisions API · no output tokens",
+    badge: "THE JUDGE",
+    tone: "amber",
+    desc: "Answers six fixed questions after each step, for example: is the goal reached, is the focus trapped, how severe is the barrier? In our 39 runs, the fastest answer of each run took 0.2 to 0.6 seconds.",
+  },
+  {
+    name: "gemini-4-neon",
+    api: "GenerateContent · JSON schema",
+    badge: "THE ENGINEER",
+    tone: "success",
+    desc: "Writes the live repair and, later, the change in your source file. If the page reports an error, Neon gets the error and writes the repair again.",
+  },
+  {
+    name: "gemini-3.8-flash-tts",
+    api: "GenerateContent · 24 kHz audio",
+    badge: "THE VOICE",
+    tone: "cobalt",
+    desc: "Speaks the thoughts of the user. The audio is made in parallel, so the run does not wait for it.",
+  },
+];
+
+const LENS_ROWS = [
   {
     lens: "Screen Reader & Switch Access",
-    aiInput: "Zero pixels — aria_snapshot() + active element only",
-    clientFeel: "Blindfold spotlight + live SR/SCAN bezel + Web Speech API + Auto-Scan bar",
+    gemini: "No picture. Only the accessibility tree, the focused element, and keys",
+    you: "A dark page with a light on the focused element, spoken names, and an automatic scan for the switch",
   },
   {
     lens: "Low Vision",
-    aiInput: "Pillow Gaussian blur (2–4.5px) + contrast wash (0.73–0.44)",
-    clientFeel: "Live CSS blur/contrast + 200% cursor-following Optical Magnifier Loupe",
+    gemini: "A blurred picture (2 to 4.5 px) with less contrast",
+    you: "The same blur, and a 200% magnifier that follows your pointer",
   },
   {
     lens: "Color Blindness (Deut / Prot / Trit)",
-    aiInput: "Machado 2009 matrices in linear RGB, one per deficiency",
-    clientFeel: "GPU SVG <feColorMatrix> sub-mode toggle + live Split Peek curtain",
+    gemini: "Colors from the published Machado 2009 model, one for each type",
+    you: "The same colors, and a curtain that you drag to compare",
   },
   {
     lens: "200% Magnifier & Reflow",
-    aiInput: "1.35×–2.2× crop with remapped click coords + 640px overflow audit",
-    clientFeel: "Cursor-panned 200% zoom viewport + clipped-edge inspection HUD",
+    gemini: "An enlarged part of the page. Clicks go to the matching point. The page is also measured at a width of 640 px",
+    you: "An enlarged page that moves with your pointer",
   },
   {
     lens: "Deaf / Hard of Hearing",
-    aiInput: "Muted media context + uncaptioned <video>/<audio> probe",
-    clientFeel: "MUTED bezel HUD + caption/transcript/visual-alert verification",
+    gemini: "No sound, and a list of videos and audio without captions",
+    you: "No sound, and a sign that shows it",
   },
   {
     lens: "Tunnel Vision & Center Loss",
-    aiInput: "A mask around the last click: a clear circle in the dark (tunnel), or a gray patch on the page (center loss)",
-    clientFeel: "The same mask follows your pointer",
+    gemini: "A mask around the last click: a clear circle in the dark, or a gray patch on the page",
+    you: "The same mask follows your pointer",
   },
   {
     lens: "Motor Tremor",
-    aiInput: "Deterministic ±5px..±15px click deflection + <24px hit check",
-    clientFeel: "60 FPS oscillating cursor sending real deflected clicks to Playwright",
+    gemini: "Each click lands up to 15 px beside the aim, and can miss a small button",
+    you: "Your pointer shakes, and your real clicks miss too",
   },
   {
     lens: "Voice Control",
-    aiInput: "Screenshot only; each spoken command must match a control role and accessible name",
-    clientFeel: "Microphone or typed commands, sent to the live page",
+    gemini: "A picture. Each spoken command must match the name of a control",
+    you: "Your microphone or typed commands, sent to the live page",
   },
   {
     lens: "Cognitive & Dyslexia Load",
-    aiInput: "Horizontal visual-crowding ghosting + contrast fatigue",
-    clientFeel: "SVG offset ghost filter + toggleable Focus Ruler reading guide",
+    gemini: "Letters that crowd together, with less contrast",
+    you: "The same crowded letters, and a reading ruler that can help",
   },
   {
     lens: "Photosensitive Epilepsy",
-    aiInput: "Flash meter on CSS and Web Animations; the AI cannot start while the page flashes",
-    clientFeel: "A cover with the flash rate. The live browser holds each dangerous animation",
+    gemini: "Cannot start while the page flashes",
+    you: "A cover with the flash rate. The live browser holds each dangerous animation",
   },
   {
     lens: "Vestibular & Motion Sensitivity",
-    aiInput: "emulate_media(reduced_motion='reduce') ignoring-animation audit",
-    clientFeel: "MOTION bezel HUD + reduced-motion CSS healing verification",
+    gemini: "The system setting for less motion is on, and Gemini gets a list of what still moves",
+    you: "A list of the animations that ignore the setting",
   },
 ];
 
@@ -101,12 +124,30 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
       <main id="main-stage" tabIndex={-1}>
         <section className="promo-subhero">
           <div className="promo-container">
-            <span className="status-chip amber">TECHNICAL ARCHITECTURE</span>
-            <h1 className="promo-h1">Four Gemini models. Real browser physics. Zero bloat.</h1>
+            <span className="status-chip amber">HOW IT WORKS</span>
+            <h1 className="promo-h1">Four Gemini models, one real browser, and proof at the end</h1>
             <p className="promo-lead">
-              Wayfinder pairs direct <code>google-genai</code> 3.12.0 calls with a warm headless Chromium CDP
-              screencast over bi-directional WebSockets and a declarative A2UI inspector catalog.
+              Gemini uses your page with the limits of a disability, repairs what stops it, and does the task again. Checks without
+              AI measure the page before and after, so the number of findings never depends on the opinion of a model.
             </p>
+          </div>
+        </section>
+
+        {/* One run */}
+        <section className="promo-section promo-section-alt">
+          <div className="promo-container">
+            <div className="promo-section-head">
+              <h2>One run, step by step</h2>
+            </div>
+            <ol className="run-steps">
+              {STEPS.map((step, n) => (
+                <li key={step.title} className="promo-card">
+                  <span className="mono run-step-number" aria-hidden="true">{n + 1}</span>
+                  <h3>{step.title}</h3>
+                  <p>{step.text}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
 
@@ -114,8 +155,8 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
         <section className="promo-section">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>The 2026 Gemini orchestration stack</h2>
-              <p>Each model executes strictly where it excels — never sending heavy reasoning models to do fast classification.</p>
+              <h2>What each Gemini model does</h2>
+              <p>Fast questions go to a fast model. Only the repair needs the strongest one.</p>
             </div>
 
             <div className="two-col-grid">
@@ -133,73 +174,73 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
           </div>
         </section>
 
-        {/* Provider-Agnostic Protocol Architecture */}
+        {/* Safety */}
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Provider-agnostic boundaries &amp; real-time transport</h2>
-              <p>Clean Python Protocols keep the orchestrator decoupled from Gemini, Playwright, and WebSockets.</p>
+              <h2>What keeps it safe and honest</h2>
+              <p>A generated patch runs in a real page, so Wayfinder does not trust it.</p>
             </div>
 
             <div className="three-col-grid">
               <article className="promo-card">
-                <Cpu size={20} className="cobalt-icon" aria-hidden="true" />
-                <h3>AgentEngine Protocol</h3>
-                <p>Default: <code>DirectGeminiEngine</code>. Swappable to Google ADK, Vertex AI, or hybrid Gemma 4 offline routing without touching session logic.</p>
-              </article>
-              <article className="promo-card">
-                <Layers size={20} className="emerald-icon" aria-hidden="true" />
-                <h3>BrowserDriver Protocol</h3>
-                <p>Default: <code>PlaywrightCDPDriver</code> (warm Chromium singleton, ~40ms contexts, <code>Page.startScreencast</code>). Mirrors our MV3 Extension driver.</p>
-              </article>
-              <article className="promo-card">
-                <Radio size={20} className="amber-icon" aria-hidden="true" />
-                <h3>RealtimeSink + A2UI</h3>
-                <p>Streams JPEG frames alongside declarative A2UI JSON surfaces rendered against a strict WCAG-accessible React Component Catalog.</p>
+                <ShieldCheck size={20} className="emerald-icon" aria-hidden="true" />
+                <h3>A filter for each patch</h3>
+                <p>The patch cannot load files, send data, change the address, or write raw HTML. If it hides the page or breaks the buttons, Wayfinder takes it out.</p>
               </article>
               <article className="promo-card">
                 <Zap size={20} className="cobalt-icon" aria-hidden="true" />
-                <h3>Deterministic WCAG 2.2 Probe</h3>
-                <p>22 zero-AI checks (including nested <code>@media</code> hover rules, open Shadow DOM, <code>&lt;iframe&gt;</code> titles, and <code>aria-hidden</code> focusables) + empirical Tab-order, reduced-motion, and 640px reflow audits powering instant Quick Scan.</p>
+                <h3>No endless scripts</h3>
+                <p>A page or a patch that never stops is ended after 8 seconds. A patch cannot react to its own changes.</p>
               </article>
               <article className="promo-card">
-                <ShieldCheck size={20} className="emerald-icon" aria-hidden="true" />
-                <h3>Patch Safety &amp; Recovery</h3>
-                <p>Static CSS/JS sanitizer blocks destructive rules &amp; sinks, rolls back visibility regressions automatically, and runs capped Repair Pass 2 when needed.</p>
+                <Cpu size={20} className="amber-icon" aria-hidden="true" />
+                <h3>The same rules, twice</h3>
+                <p>The user has 11 steps before the repair and 11 steps after it. A run stops only when the user gives up, the Tab key is trapped, or three tries fail.</p>
+              </article>
+              <article className="promo-card">
+                <Layers size={20} className="emerald-icon" aria-hidden="true" />
+                <h3>No invented captions</h3>
+                <p>Gemini did not hear the audio. So missing captions stay open in the report until a person writes them.</p>
+              </article>
+              <article className="promo-card">
+                <Radio size={20} className="cobalt-icon" aria-hidden="true" />
+                <h3>A live stream</h3>
+                <p>One warm Chromium sends its picture over a WebSocket. Your clicks and keys go back to the same page.</p>
               </article>
               <article className="promo-card">
                 <Volume2 size={20} className="amber-icon" aria-hidden="true" />
-                <h3>Cloud Run Gen2</h3>
-                <p>Single container on <code>us-central1</code> with <code>--no-cpu-throttling</code>, 4 vCPU, 4Gi RAM, <code>--min-instances=1</code>, and <code>--session-affinity</code> for smooth <code>wss://</code>.</p>
+                <h3>Secrets stay out</h3>
+                <p>Passwords for pages with a login go from the session vault to the browser. Gemini sees only a placeholder.</p>
               </article>
             </div>
           </div>
         </section>
 
-        {/* Sensory Physics Table */}
+        {/* Lens table */}
         <section className="promo-section">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Real sensory &amp; motor physics — never prompt-only roleplay</h2>
-              <p>Every disability transforms the actual pixels, accessibility tree, or click coordinates seen by both you and Gemini.</p>
+              <h2>Gemini gets the real limits, not only a description</h2>
+              <p>Each lens changes the picture, the accessibility tree, or the place of the click. You can feel the same limits in the studio.</p>
             </div>
 
-            <div className="table-scroll" tabIndex={0} role="region" aria-label="Sensory and motor physics comparison table">
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="What Gemini gets and what you get in each lens">
               <table className="arch-table">
-                <caption>How Wayfinder transforms input for AI agents and the live interactive viewport</caption>
+                <caption>What changes in each lens</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Disability Lens</th>
-                    <th scope="col">Server-Side AI Constraint</th>
-                    <th scope="col">Live 60 FPS Client Experience</th>
+                    <th scope="col">Lens</th>
+                    <th scope="col">What Gemini gets</th>
+                    <th scope="col">What you get</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {PHYSICS_ROWS.map((row) => (
+                  {LENS_ROWS.map((row) => (
                     <tr key={row.lens}>
                       <th scope="row">{row.lens}</th>
-                      <td>{row.aiInput}</td>
-                      <td>{row.clientFeel}</td>
+                      <td>{row.gemini}</td>
+                      <td>{row.you}</td>
                     </tr>
                   ))}
                 </tbody>

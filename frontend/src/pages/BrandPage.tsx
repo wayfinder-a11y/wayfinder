@@ -144,7 +144,7 @@ export function BrandPage({ onNavigate }: BrandPageProps) {
               </article>
               <article className="promo-card">
                 <span className="status-chip amber">TELEMETRY &amp; DIFF</span>
-                <p className="type-specimen-mono mono">JetBrains Mono · 210ms</p>
+                <p className="type-specimen-mono mono">JetBrains Mono · 4.5:1</p>
                 <p>Tabular numerals keep Decision 2 latency badges, WCAG 2.2 success criteria, CSS selectors, and unified git diffs razor-aligned.</p>
               </article>
             </div>

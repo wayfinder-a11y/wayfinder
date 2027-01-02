@@ -201,7 +201,7 @@ const ROUTE_TITLES: Record<RoutePath, string> = {
   "/studio": "Wayfinder Studio — Live Accessibility Simulator & Auto-Heal",
   "/cabinet": "Private Cabinet | Wayfinder — Saved Sites & Source Code Connections",
   "/impact": "Why It Matters | Wayfinder — Business Case, Legal Deadlines & Fix Guide",
-  "/how-it-works": "How It Works | Wayfinder — 4-Model Gemini Architecture",
+  "/how-it-works": "How It Works | Wayfinder: four Gemini models and one real browser",
   "/extension": "Chrome Extension | Wayfinder Accessibility Shield v2.0",
   "/brand": "Brand & Design Language | Wayfinder",
 };
