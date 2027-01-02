@@ -1,6 +1,7 @@
 """Custom controls must be found on any site, without class names from the demos."""
 from __future__ import annotations
 
+import inspect
 import re
 import sys
 from pathlib import Path
@@ -12,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.drivers.page_scripts import DOM_PROBE_SCRIPT
+from app.engines.direct_gemini import DirectGeminiEngine
 
 PAGE = """<!doctype html><html lang="en"><head><title>Shop</title></head><body><main><h1>Shop</h1>
 <div id="buy" style="cursor:pointer;width:120px;height:40px"><span id="inner">Buy now</span></div>
@@ -47,8 +49,7 @@ def test_checks_do_not_name_demo_classes():
 
 
 def test_heal_prompt_does_not_name_demo_parts():
-    source = (ROOT / "backend" / "app" / "engines" / "direct_gemini.py").read_text(encoding="utf-8")
-    prompt = source[source.index("async def synthesize_patch(") : source.index("async def synthesize_speech(")]
+    prompt = inspect.getsource(DirectGeminiEngine.synthesize_patch)
     for demo in (ROOT / "backend" / "app" / "demos").glob("*.html"):
         for name in re.findall(r'\bid="([a-z]+-[a-z-]+)"', demo.read_text(encoding="utf-8")):
             assert f"#{name}" not in prompt, f"{name} from {demo.name}"

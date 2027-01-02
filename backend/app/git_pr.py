@@ -185,6 +185,8 @@ async def build_source_diff(
         source_code=source_code,
         patch=req.patch,
     )
+    if not unified_diff.strip():
+        raise ValueError(f"Gemini found nothing to change in {file_path}. Check that this file makes the page that you audited.")
     pr_title = req.patch.pr_title or commit_message
     file_check = await check_changed_file(driver, file_path, source_code, patched_content)
     pr_body = _build_pr_body(req, file_check)

@@ -24,7 +24,7 @@ from app.models import (
     Rect,
     StartRunPayload,
 )
-from app.engines.direct_gemini import describe_action
+from app.engines.gemini_navigation import describe_action
 from app.orchestrator import WayfinderSessionController
 from app.stop_rules import StopRules
 
@@ -140,7 +140,7 @@ class FakeBrowserDriver:
     async def stop(self) -> None:
         pass
 
-    async def new_session(self) -> FakeBrowserSession:
+    async def new_session(self, **_kw: Any) -> FakeBrowserSession:
         self.new_calls += 1
         return self._session
 
@@ -470,7 +470,7 @@ async def test_quick_scan_runs_zero_ai_calls_and_emits_wcag_levels():
     class _ScanDriver:
         is_ready = True
 
-        async def new_session(self):
+        async def new_session(self, **_kw):
             return _ScanBrowser()
 
     class _NoCallEngine:

@@ -9,7 +9,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.engines.direct_gemini import DirectGeminiEngine, _extract_json_block
+from app.engines.direct_gemini import DirectGeminiEngine
+from app.engines.gemini_client import _extract_json_block
 from app.run_helpers import describe_run_error
 
 
@@ -159,6 +160,44 @@ async def test_repair_without_code_is_asked_again():
     patch = await engine.synthesize_patch(persona=PersonaId.VOICE_CONTROL, goal="g", probe=probe, steps=[], failing_jpeg=None)
     assert patch.css_patch == "a { color: #000; }"
     assert not answers
+
+
+@pytest.mark.asyncio
+async def test_a_part_of_a_source_file_never_becomes_a_source_change():
+    """A pull request replaces the whole file, so an empty or shortened answer would delete code."""
+    import json
+    from types import SimpleNamespace as NS
+
+    from app.git_pr import build_source_diff
+    from app.models import PatchProposal, SourceDiffRequest
+
+    source = "<main>\n" + "<p>Text that must stay.</p>\n" * 20 + "<div>Pay</div>\n</main>\n"
+    fixed = source.replace("<div>Pay</div>", "<button>Pay</button>")
+    full = json.dumps({"patched_content": fixed, "commit_message": "fix: pay button"})
+    short = json.dumps({"patched_content": "<main>\n<!-- the rest is the same -->\n<button>Pay</button>\n</main>"})
+    answers: list[str] = []
+
+    class Models:
+        async def generate_content(self, **_kwargs):
+            return NS(text=answers.pop(0))
+
+    engine = DirectGeminiEngine(api_key="test_key")
+    engine._client = NS(aio=NS(models=Models()))  # type: ignore[assignment]
+    patch = PatchProposal(summary="s", expected_impact="e", barriers=[], css_patch="a{}", js_patch="")
+    request = SourceDiffRequest(source_code=source, file_path="pay.tsx", patch=patch)
+
+    for bad in (short, "{}", full[:80]):
+        answers[:] = [bad, full]
+        result = await build_source_diff(request, engine)
+        assert result.patched_content == fixed and not answers
+        assert "+<button>Pay</button>" in result.unified_diff
+
+    answers[:] = [short, short]
+    with pytest.raises(Exception, match="only a part"):
+        await build_source_diff(request, engine)
+    answers[:] = [json.dumps({"patched_content": source})]
+    with pytest.raises(ValueError, match="nothing to change in pay.tsx"):
+        await build_source_diff(request, engine)
 
 
 def test_page_that_does_not_open_gives_a_plain_message():

@@ -38,7 +38,7 @@ class _CountingDriver:
         self.created = 0
         self.closed = 0
 
-    async def new_session(self):
+    async def new_session(self, **_kw):
         driver = self
 
         class _TrackedSession(FakeBrowserSession):
@@ -166,7 +166,7 @@ async def test_ensure_browser_releases_slot_if_new_session_fails():
     class _BoomDriver:
         is_ready = True
 
-        async def new_session(self):
+        async def new_session(self, **_kw):
             raise RuntimeError("Chromium launch OOM")
 
     sem = asyncio.Semaphore(1)

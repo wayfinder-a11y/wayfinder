@@ -15,7 +15,7 @@ Compact 1-page reference for humans and AI coding agents. See [AGENTS.md](../AGE
 | `backend/app/drivers/playwright_cdp.py` | Headless Chromium singleton, screencast streaming, `390×844` mobile touch mode, Tab/motion/reflow audits |
 | `backend/app/drivers/page_scripts.py` | JavaScript for the audited page: DOM probe (22 checks + 4 mobile checks), code that adds and removes a repair |
 | `backend/app/drivers/target_url.py` | SSRF guard for the audited address |
-| `backend/app/engines/direct_gemini.py` | `google-genai` engine: `gemini-helium`, `gemini-decision-2`, `gemini-4-neon`, `gemini-3.8-flash-tts`, unified diff normalizer |
+| `backend/app/engines/direct_gemini.py` | `google-genai` engine, one file for each part (`gemini_navigation`, `gemini_decisions`, `gemini_repair`, `gemini_speech`, `gemini_extension`, shared `gemini_client`): `gemini-helium`, `gemini-decision-2`, `gemini-4-neon`, `gemini-3.8-flash-tts`, unified diff normalizer |
 | `backend/app/protocols/` | Provider-agnostic interfaces: `AgentEngine`, `BrowserDriver`, `RealtimeSink` |
 | `backend/app/patch_safety.py` | Static CSS/JS sanitizer & visibility rollback guard (also protects `/api/heal/tab`) |
 | `backend/app/auth_secrets.py` | In-memory, origin-scoped `SecretVault`, `{{SECRET}}` resolution, `redact_probe()` |

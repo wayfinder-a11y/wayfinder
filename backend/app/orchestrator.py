@@ -617,14 +617,11 @@ class WayfinderSessionController:
                 await self._semaphore.acquire()
                 self._semaphore_acquired = True
             try:
-                try:
-                    browser = await self._driver.new_session(
-                        device=desired_device,
-                        auth_vault=vault,
-                        target_origin=target_origin,
-                    )
-                except TypeError:
-                    browser = await self._driver.new_session()
+                browser = await self._driver.new_session(
+                    device=desired_device,
+                    auth_vault=vault,
+                    target_origin=target_origin,
+                )
                 try:
                     await browser.start_stream(self._sink.send_frame)
                 except BaseException:
@@ -1196,23 +1193,16 @@ class WayfinderSessionController:
                 previous_call=prev_call,
                 action_feedback=self._safe_redact(action_feedback),
                 history=history,
+                device=payload.device,
+                secret_names=secret_names,
+                vision_field=payload.vision_field,
                 on_activity=self._emit_activity,
             )
-            if payload.device != "desktop" or secret_names:
-                next_kwargs["device"] = payload.device
-                next_kwargs["secret_names"] = secret_names
-            if payload.persona == PersonaId.TUNNEL_VISION and payload.vision_field == "central":
-                next_kwargs["vision_field"] = payload.vision_field
             flash_areas = probe.flash_areas()
             if payload.persona == PersonaId.PHOTOSENSITIVE_EPILEPSY and flash_areas:
                 action = leave_flashing_page(max(f["rate"] for f in flash_areas))
             else:
-                try:
-                    action = await self._engine.next_action(**next_kwargs)
-                except TypeError:
-                    next_kwargs.pop("device", None)
-                    next_kwargs.pop("secret_names", None)
-                    action = await self._engine.next_action(**next_kwargs)
+                action = await self._engine.next_action(**next_kwargs)
 
             action.monologue = self._safe_redact(action.monologue)
             action.summary = self._safe_redact(action.summary)
