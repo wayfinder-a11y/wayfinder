@@ -241,12 +241,6 @@ def test_assist_api_endpoints_with_mocked_engine(monkeypatch):
             latency_ms=180,
         )),
     )
-    monkeypatch.setattr(
-        main_mod.agent_engine,
-        "synthesize_speech",
-        AsyncMock(return_value="UklGRg=="),
-    )
-
     client = TestClient(main_mod.app)
     r_heal = client.post("/api/heal/tab", json={"url": "https://example.com", "profiles": ["motor_tremor", "color_blind"], "color_vision_mode": "protanopia"})
     assert r_heal.status_code == 200 and r_heal.json()["summary"] == "Profile-aware fix"
@@ -257,8 +251,9 @@ def test_assist_api_endpoints_with_mocked_engine(monkeypatch):
     r_simp = client.post("/api/assist/simplify", json={"url": "https://example.com", "selected_text": "Dense legal terms"})
     assert r_simp.status_code == 200 and r_simp.json()["headline"] == "Permit Form Summary"
 
-    r_tts = client.post("/api/assist/tts", json={"text": "Hello world"})
-    assert r_tts.status_code == 200 and r_tts.json()["audio_b64"] == "UklGRg=="
+    # Read Aloud uses the free voice of the device. No public address makes a paid voice
+    assert client.post("/api/assist/tts", json={"text": "Hello world"}).status_code in (404, 405)
+    assert "assist/tts" not in (EXT_DIR / "sidepanel" / "sidepanel.js").read_text(encoding="utf-8")
 
 
 CROWDED_PAGE = """<!doctype html><html lang="en"><head><title>Crowded</title><style>

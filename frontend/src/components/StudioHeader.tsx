@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Menu, Moon, Sun, Volume2, VolumeX, Wifi, WifiOff, X } from "lucide-react";
+import { Menu, Moon, Sun, Wifi, WifiOff, X } from "lucide-react";
+import type { VoiceMode } from "../hooks/useWayfinderSession";
 import type { ModelActivityState } from "../types";
 import { WayfinderLogo } from "./WayfinderLogo";
 
@@ -10,8 +11,8 @@ interface StudioHeaderProps {
   onNavigate: (path: RoutePath) => void;
   connected?: boolean;
   models?: ModelActivityState;
-  muted?: boolean;
-  onToggleMute?: () => void;
+  voice?: VoiceMode;
+  onVoiceChange?: (voice: VoiceMode) => void;
   resolvedTheme: "light" | "dark";
   onToggleTheme: () => void;
 }
@@ -31,8 +32,8 @@ export function StudioHeader({
   onNavigate,
   connected = false,
   models,
-  muted = false,
-  onToggleMute,
+  voice = "device",
+  onVoiceChange,
   resolvedTheme,
   onToggleTheme,
 }: StudioHeaderProps) {
@@ -146,18 +147,18 @@ export function StudioHeader({
             </span>
           </span>
         )}
-        {isStudio && onToggleMute && (
-          <button
-            type="button"
-            className="icon-btn"
-            aria-pressed={!muted}
-            aria-label="Voice narration"
-            title={muted ? "Voice is off" : "Voice is on"}
-            onClick={onToggleMute}
+        {isStudio && onVoiceChange && (
+          <select
+            className="icon-btn voice-select"
+            aria-label="Voice"
+            title="Who speaks the words of the simulated user. Select “Voice off” when you use a screen reader: it then reads the words."
+            value={voice}
+            onChange={(e) => onVoiceChange(e.target.value as VoiceMode)}
           >
-            {muted ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
-            <span className="btn-text">Voice</span>
-          </button>
+            <option value="device">Device voice</option>
+            <option value="gemini">Gemini voice</option>
+            <option value="off">Voice off</option>
+          </select>
         )}
 
         {!isStudio && (

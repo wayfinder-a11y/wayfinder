@@ -48,7 +48,6 @@ let currentHostname = null;
 let currentPatch = null;
 let patchActive = false;
 let lastReadAloudText = "";
-let activeAudio = null;
 
 function showAlert(msg) {
   alertBox.textContent = msg;
@@ -447,45 +446,22 @@ btnEscape.addEventListener("click", async () => {
   }
 });
 
-btnReadAloud.addEventListener("click", async () => {
+// The voice of the device is free and works without a server
+btnReadAloud.addEventListener("click", () => {
   if (!lastReadAloudText) return;
-  if (activeAudio) {
-    activeAudio.pause();
-    activeAudio = null;
+  if (!("speechSynthesis" in window)) {
+    showAlert("This browser has no voice.");
+    return;
   }
-  btnReadAloud.disabled = true;
-  btnReadAloud.textContent = "Speaking…";
-  try {
-    const resp = await fetch(`${getServerUrl()}/api/assist/tts`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: lastReadAloudText.slice(0, 800), persona: "cognitive_dyslexia" }),
-    });
-    const data = await resp.json();
-    if (resp.ok && data.audio_b64) {
-      activeAudio = new Audio(`data:${data.mime_type || "audio/wav"};base64,${data.audio_b64}`);
-      await activeAudio.play();
-      activeAudio.onended = () => {
-        btnReadAloud.textContent = "Read Aloud";
-        btnReadAloud.disabled = false;
-      };
-      return;
-    }
-    throw new Error("TTS fallback");
-  } catch {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(lastReadAloudText.slice(0, 800));
-      utter.onend = () => {
-        btnReadAloud.textContent = "Read Aloud";
-        btnReadAloud.disabled = false;
-      };
-      window.speechSynthesis.speak(utter);
-    } else {
-      btnReadAloud.textContent = "Read Aloud";
-      btnReadAloud.disabled = false;
-    }
-  }
+  const speaking = window.speechSynthesis.speaking;
+  window.speechSynthesis.cancel();
+  if (speaking) return; // the second press stops the voice
+  const utter = new SpeechSynthesisUtterance(lastReadAloudText.slice(0, 800));
+  utter.onend = utter.onerror = () => {
+    btnReadAloud.textContent = "Read Aloud";
+  };
+  btnReadAloud.textContent = "Stop Reading";
+  window.speechSynthesis.speak(utter);
 });
 
 btnToggle.addEventListener("click", async () => {

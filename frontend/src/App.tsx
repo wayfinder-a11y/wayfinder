@@ -425,7 +425,6 @@ export default function App() {
       colorMode,
       visionField,
       device,
-      enableTts: !session.muted,
     });
   };
 
@@ -474,8 +473,8 @@ export default function App() {
         onNavigate={navigate}
         connected={session.connected}
         models={session.models}
-        muted={session.muted}
-        onToggleMute={session.toggleMute}
+        voice={session.voice}
+        onVoiceChange={session.changeVoice}
         resolvedTheme={resolvedTheme}
         onToggleTheme={toggleTheme}
       />

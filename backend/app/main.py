@@ -32,8 +32,6 @@ from app.models import (
     AssistDescribeResponse,
     AssistSimplifyRequest,
     AssistSimplifyResponse,
-    AssistTTSRequest,
-    AssistTTSResponse,
     AuthConfig,
     CreatePRRequest,
     CreatePRResponse,
@@ -736,21 +734,6 @@ async def assist_simplify(req: AssistSimplifyRequest) -> AssistSimplifyResponse:
         return await agent_engine.assist_simplify_content(req)
     except Exception as exc:
         raise service_error("The simple text", exc) from exc
-
-
-@app.post("/api/assist/tts", response_model=AssistTTSResponse)
-async def assist_tts(req: AssistTTSRequest) -> AssistTTSResponse:
-    """Generate browser-playable WAV narration via Gemini 3.8 Flash TTS for Extension v2.0 Read Aloud."""
-    if not agent_engine.is_configured:
-        raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not configured on the server.")
-    clean = (req.text or "").strip()[:800]
-    if not clean:
-        raise HTTPException(status_code=400, detail="Text must not be empty.")
-    try:
-        audio_b64 = await agent_engine.synthesize_speech(persona=req.persona, text=clean, mood="neutral")
-        return AssistTTSResponse(audio_b64=audio_b64, mime_type="audio/wav")
-    except Exception as exc:
-        raise service_error("The voice", exc) from exc
 
 
 # --- Built-in Inaccessible Demo Web Apps ---

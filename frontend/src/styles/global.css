@@ -455,6 +455,12 @@ code,
   white-space: nowrap;
 }
 
+.icon-btn.voice-select { cursor: pointer; font-family: inherit; }
+
+@media (max-width: 360px) {
+  .icon-btn.voice-select { width: 97px; padding: 0; font-size: 11px; }
+}
+
 .icon-btn.compact-btn {
   min-height: 34px;
   padding: 0 9px;

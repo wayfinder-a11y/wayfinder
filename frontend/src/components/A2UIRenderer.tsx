@@ -467,6 +467,7 @@ export function A2UIRenderer({
               const isAfter = p.phase === "after";
               const hasFrame = Boolean(stepFrames?.[p.stepId]);
               const isScrubbed = scrubStepId === p.stepId;
+              const canSpeak = p.hasAudio || (Boolean(p.monologue) && "speechSynthesis" in window);
               return (
                 <article
                   key={item.id}
@@ -510,7 +511,7 @@ export function A2UIRenderer({
                     </div>
                   )}
 
-                  {(p.hasAudio || hasFrame) && (
+                  {(canSpeak || hasFrame) && (
                     <div className="card-actions">
                       {hasFrame && onSelectStep && (
                         <button
@@ -523,7 +524,7 @@ export function A2UIRenderer({
                           <span>{isScrubbed ? "Viewing Step" : "Inspect Frame"}</span>
                         </button>
                       )}
-                      {p.hasAudio && (
+                      {canSpeak && (
                         <button
                           type="button"
                           className="btn-secondary"

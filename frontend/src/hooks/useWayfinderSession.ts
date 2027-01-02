@@ -29,6 +29,19 @@ const INITIAL_MODELS: ModelActivityState = {
 /** Start of a queue item that the voice of the browser speaks. Other items are audio data. */
 const BROWSER_VOICE = "browser-voice:";
 
+export type VoiceMode = "off" | "device" | "gemini";
+
+const VOICE_KEY = "wayfinder-voice";
+const hasDeviceVoice = () => typeof window !== "undefined" && "speechSynthesis" in window;
+
+function savedVoice(): VoiceMode {
+  try {
+    return localStorage.getItem(VOICE_KEY) === "off" ? "off" : "device";
+  } catch {
+    return "device";
+  }
+}
+
 export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) => void, active = true) {
   const sessionIdRef = useRef<string>(makeSessionId());
   const wsRef = useRef<WebSocket | null>(null);
@@ -56,7 +69,6 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const [goalSuggestion, setGoalSuggestion] = useState<string | null>(null);
   const [stepFrames, setStepFrames] = useState<Record<string, string>>({});
   const [stepOverlays, setStepOverlays] = useState<Record<string, OverlayTelemetry>>({});
-  const [stepAudioMap, setStepAudioMap] = useState<Record<string, boolean>>({});
   const [progress, setProgress] = useState<ProgressUpdate | null>(null);
 
   const [inspectorComponents, setInspectorComponents] = useState<A2UIComponent[]>([]);
@@ -83,10 +95,11 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     repo_file_path: string;
   } | null>(null);
 
-  // Audio queue for Gemini 3.8 Flash TTS
-  const [muted, setMuted] = useState(false);
-  const mutedRef = useRef(false);
-  mutedRef.current = muted;
+  // The voice of the device is free. A Gemini voice costs money, so it speaks only when the person selects it.
+  const [voice, setVoice] = useState<VoiceMode>(savedVoice);
+  const voiceRef = useRef(voice);
+  voiceRef.current = voice;
+  const geminiRunRef = useRef(false); // the server makes a Gemini voice for this run
   const [isSpeaking, setIsSpeaking] = useState(false);
   const audioMapRef = useRef<Map<string, string>>(new Map());
   const audioQueueRef = useRef<string[]>([]);
@@ -95,12 +108,13 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const lastSpokenSRRef = useRef<string>("");
 
   const speakInstantSR = useCallback((text: string) => {
-    if (mutedRef.current || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (!hasDeviceVoice()) return;
     if (!text || text === lastSpokenSRRef.current) return;
     lastSpokenSRRef.current = text;
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "en-US";
       utter.rate = 1.12;
       window.speechSynthesis.speak(utter);
     } catch {
@@ -109,11 +123,6 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   }, []);
 
   const playNextAudio = useCallback(() => {
-    if (mutedRef.current) {
-      audioQueueRef.current = [];
-      setIsSpeaking(false);
-      return;
-    }
     if (currentAudioRef.current || browserVoiceRef.current) return;
     const nextSrc = audioQueueRef.current.shift();
     if (!nextSrc) {
@@ -124,6 +133,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     if (nextSrc.startsWith(BROWSER_VOICE)) {
       const text = nextSrc.slice(BROWSER_VOICE.length);
       const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "en-US";
       // Some browsers have no voice and never report the end, so a timer also ends the turn.
       const timer = window.setTimeout(() => finish(), 4000 + text.length * 90);
       const finish = () => {
@@ -171,22 +181,35 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       const src = audioMapRef.current.get(stepId);
       if (!src) return;
       stopAudio();
-      mutedRef.current = false;
-      setMuted(false);
       audioQueueRef.current.push(src);
       playNextAudio();
     },
     [playNextAudio, stopAudio],
   );
 
-  const toggleMute = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      mutedRef.current = next;
-      if (next) stopAudio();
-      return next;
-    });
-  }, [stopAudio]);
+  const queueAudio = useCallback(
+    (src: string) => {
+      if (audioQueueRef.current.length >= 2) audioQueueRef.current.shift();
+      audioQueueRef.current.push(src);
+      playNextAudio();
+    },
+    [playNextAudio],
+  );
+
+  const changeVoice = useCallback(
+    (next: VoiceMode) => {
+      voiceRef.current = next;
+      setVoice(next);
+      stopAudio();
+      try {
+        // A paid voice is a choice for this visit only
+        if (next !== "gemini") localStorage.setItem(VOICE_KEY, next);
+      } catch {
+        // Private windows can refuse storage
+      }
+    },
+    [stopAudio],
+  );
 
   const sendWS = useCallback((obj: Record<string, unknown>) => {
     const ws = wsRef.current;
@@ -297,8 +320,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setProgress({ stage: "experience", substep: "Starting live audit…", percent: 2, elapsed_ms: 0 });
             setStepFrames({});
             setStepOverlays({});
-            setStepAudioMap({});
-            setPatch(null);
+                  setPatch(null);
             setPatchEnabled(false);
             setSummary(null);
             setBeforeWipeSrc(null);
@@ -332,7 +354,8 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
               (ov.persona === "screen_reader" || ov.persona === "switch_access") &&
               ov.a11y_announcement
             ) {
-              speakInstantSR(ov.a11y_announcement);
+              if (voiceRef.current === "off") onAnnounce(ov.a11y_announcement);
+              else speakInstantSR(ov.a11y_announcement);
             }
             break;
           }
@@ -344,6 +367,12 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
               actionSummary: msg.action_summary,
               targetSlip: msg.target_slip,
             });
+            if (!msg.text) break;
+            if (hasDeviceVoice()) audioMapRef.current.set(msg.step_id, `${BROWSER_VOICE}${msg.text}`);
+            if (voiceRef.current === "off") onAnnounce(msg.text); // the screen reader of the person says it
+            else if (voiceRef.current === "device" || !geminiRunRef.current) {
+              if (hasDeviceVoice()) queueAudio(`${BROWSER_VOICE}${msg.text}`);
+            }
             break;
           case "step_frame":
             if (msg.step_id && msg.data) {
@@ -361,18 +390,11 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             break;
           case "step_speech": // Gemini has no voice for this step (daily limit or an error)
           case "step_audio": {
-            if (msg.type === "step_speech" && !("speechSynthesis" in window)) break;
+            if (msg.type === "step_speech" && !hasDeviceVoice()) break;
             const src =
               msg.type === "step_speech" ? `${BROWSER_VOICE}${msg.text}` : `data:audio/wav;base64,${msg.audio_b64}`;
             audioMapRef.current.set(msg.step_id, src);
-            setStepAudioMap((prev) => ({ ...prev, [msg.step_id]: true }));
-            if (!mutedRef.current) {
-              if (audioQueueRef.current.length >= 2) {
-                audioQueueRef.current.shift();
-              }
-              audioQueueRef.current.push(src);
-              playNextAudio();
-            }
+            if (voiceRef.current === "gemini" && geminiRunRef.current) queueAudio(src);
             break;
           }
           case "model_activity": {
@@ -437,7 +459,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       stopAudio();
       wsRef.current?.close();
     };
-  }, [active, onAnnounce, playNextAudio, speakInstantSR, stopAudio]);
+  }, [active, onAnnounce, queueAudio, speakInstantSR, stopAudio]);
 
   const updateLens = useCallback(
     (persona: PersonaId, severity: number) => {
@@ -503,7 +525,6 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       setPatch(null);
       setStepFrames({});
       setStepOverlays({});
-      setStepAudioMap({});
       setStudioMode("feel");
       const payload: Record<string, unknown> = {
         target_url: targetUrl,
@@ -531,12 +552,12 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       visionField?: "tunnel" | "central";
       device?: DeviceProfile;
       auth?: AuthConfig | null;
-      enableTts: boolean;
       maxSteps?: number;
     }) => {
       setErrorMessage(null);
       setPreviewSlipMessage(null);
       setStudioMode("audit");
+      geminiRunRef.current = voiceRef.current === "gemini";
       const payload: Record<string, unknown> = {
         target_url: opts.targetUrl,
         goal: opts.goal,
@@ -545,7 +566,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
         color_mode: opts.colorMode ?? "deuteranopia",
         vision_field: opts.visionField ?? "tunnel",
         device: opts.device ?? "desktop",
-        enable_tts: opts.enableTts,
+        enable_tts: geminiRunRef.current,
         max_steps: opts.maxSteps ?? 6,
         auto_heal: true,
       };
@@ -613,7 +634,6 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     progress,
     stepFrames,
     stepOverlays,
-    stepAudioMap,
     inspectorComponents,
     patch,
     patchEnabled,
@@ -629,9 +649,9 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     setAuth,
     authenticateWS,
     loadSavedSite,
-    muted,
+    voice,
     isSpeaking,
-    toggleMute,
+    changeVoice,
     replayStepAudio,
     updateLens,
     quickScan,

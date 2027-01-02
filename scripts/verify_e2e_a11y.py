@@ -145,10 +145,16 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     card = {"id": "patch", "component": "PatchDiffCard", "props": {"summary": patch["summary"], "cssPatch": patch["css_patch"]}}
     diff = {"file_path": "checkout.html", "unified_diff": "-<div>Pay</div>\n+<button>Pay</button>", "patched_content": "x"}
     sockets: list[WebSocketRoute] = []
+    runs: list[dict] = []
+
+    def on_message(raw: str | bytes) -> None:
+        msg = json.loads(raw)
+        if msg.get("type") == "start_run":
+            runs.append(msg["payload"])
 
     def on_socket(ws: WebSocketRoute) -> None:
         sockets.append(ws)
-        ws.on_message(lambda _: None)
+        ws.on_message(on_message)
         ws.send(json.dumps({"type": "connected", "gemini_configured": True}))
 
     def finish_audit(css: str) -> None:
@@ -183,13 +189,20 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     await open_button.wait_for(timeout=4000)
     assert await page.evaluate("document.activeElement.closest('.inspector-column') !== null"), "The start of an audit loses the focus"
 
-    # Without a Gemini voice, the browser speaks the words of the steps in order, and "mute" stops it
+    assert runs[-1]["enable_tts"] is False, "A run asks for the paid voice, and nobody selected it"
+
+    # The free voice of the device speaks the words of the steps in order. "Voice off" gives them to the screen reader
+    def say(step: str, text: str) -> None:
+        sockets[-1].send(json.dumps({"type": "caption", "step_id": step, "phase": "before", "text": text, "action_summary": "Tab"}))
+
     for step, text in (("s1", "I cannot find the button."), ("s2", "Now I hear it."), ("s3", "Never spoken.")):
-        sockets[-1].send(json.dumps({"type": "step_speech", "step_id": step, "text": text}))
+        say(step, text)
     await page.wait_for_function("spoken.length === 1", timeout=2000)
     await page.evaluate("endSpeech()")
-    await page.get_by_role("button", name="Voice narration").click()
+    await page.get_by_label("Voice", exact=True).select_option("off")
     await page.evaluate("endSpeech()")
+    say("s4", "Only for the screen reader.")
+    await page.locator("[aria-live]", has_text="Only for the screen reader.").wait_for(state="attached", timeout=2000)
     assert await page.evaluate("spoken") == ["I cannot find the button.", "Now I hear it."], await page.evaluate("spoken")
 
     # Before/after view: one slider for the keyboard, and no second control without a function

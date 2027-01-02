@@ -56,7 +56,7 @@ const MODELS = [
     api: "GenerateContent · 24 kHz audio",
     badge: "THE VOICE",
     tone: "cobalt",
-    desc: "Speaks the thoughts of the user. The audio is made in parallel, so the run does not wait for it.",
+    desc: "Speaks the thoughts of the user, but only when you select “Gemini voice”. Normally the free voice of your own computer speaks. With “Voice off”, your screen reader gets the words.",
   },
 ];
 

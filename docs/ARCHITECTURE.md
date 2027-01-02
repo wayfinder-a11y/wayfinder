@@ -36,7 +36,7 @@ Compact 1-page reference for humans and AI coding agents. See [AGENTS.md](../AGE
 ## 2. REST API Surface
 
 - **Public / Studio:** `GET /api/health`, `GET /api/presets`, `GET /api/firebase-config`, `GET /demo/{slug}`, `GET /downloads/wayfinder-extension.zip`
-- **Extension Assist AI:** `POST /api/heal/tab`, `POST /api/assist/describe`, `POST /api/assist/simplify`, `POST /api/assist/tts`
+- **Extension Assist AI:** `POST /api/heal/tab`, `POST /api/assist/describe`, `POST /api/assist/simplify`
 - **Source Diff & PR:** `POST /api/pr/diff`, `POST /api/pr/create` (supports demo, paste, direct GitHub PAT, or `vcs_connection_id`)
 - **Private Cabinet (Firebase Bearer required):**
   - `GET /api/cabinet/me`

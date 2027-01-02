@@ -65,7 +65,7 @@ class StartRunPayload(BaseModel):
     vision_field: VisionField = "tunnel"
     device: DeviceProfile = "desktop"
     auth: AuthConfig | None = None
-    enable_tts: bool = True
+    enable_tts: bool = False  # a Gemini voice costs money, so the person must select it
     max_steps: int = Field(default=6, ge=2, le=12)
     auto_heal: bool = True
 
@@ -422,16 +422,6 @@ class AssistSimplifyResponse(BaseModel):
     bullet_points: list[str] = Field(default_factory=list)
     form_guide: list[AssistFormFieldGuide] = Field(default_factory=list)
     latency_ms: int = 0
-
-
-class AssistTTSRequest(BaseModel):
-    text: str
-    persona: PersonaId = PersonaId.COGNITIVE_DYSLEXIA
-
-
-class AssistTTSResponse(BaseModel):
-    audio_b64: str | None = None
-    mime_type: str = "audio/wav"
 
 
 # --- Private Cabinet: Saved Sites, Encrypted Auth & Multi-Provider VCS ---

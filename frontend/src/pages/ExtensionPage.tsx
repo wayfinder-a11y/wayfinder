@@ -23,7 +23,7 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
                 Because <strong>95.9% of home pages still fail WCAG 2</strong>, Wayfinder Shield v2.0 is a{" "}
                 <strong>user-owned, opt-in assistive aid</strong> for everyday browsing — with instant offline
                 accommodations, profile-aware Gemini 4 Neon healing, image descriptions, plain-language form help,
-                and Gemini 3.8 Flash TTS read-aloud.
+                and read aloud with the voice of your own computer.
               </p>
 
               <div className="promo-cta-row">
@@ -99,14 +99,14 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
                 </div>
                 <h3>Profile-Aware Gemini Tools &amp; Empathy Simulators</h3>
                 <p>
-                  When a website is genuinely broken, trigger Gemini 4 Neon &amp; 3.8 Flash TTS directly from the
+                  When a website is genuinely broken, trigger Gemini directly from the
                   Side Panel or right-click menu:
                 </p>
                 <ul className="promo-list">
                   <li><strong>Heal This Page with Gemini:</strong> Sends your active profile(s) so patches fix what blocks <em>you</em>, synced across SPA updates.</li>
                   <li><strong>Describe Images &amp; Icons:</strong> Right-click or tap once to label missing <code>alt</code> text and cryptic icon buttons live.</li>
                   <li><strong>Simplify Selection / Form:</strong> Turns dense legal/civic copy and confusing forms into calm plain English.</li>
-                  <li><strong>Read Aloud (3.8 Flash TTS):</strong> Natural spoken audio for any simplified summary or description (with browser fallback).</li>
+                  <li><strong>Read Aloud:</strong> The voice of your own computer reads any simple summary or description. It is free and works without our server.</li>
                   <li><strong>Dev Simulator Tab:</strong> Preview Deuteranopia, Protanopia, Tritanopia, Low Vision, Tunnel Vision, Reduced Motion &amp; Focus Ruler on any tab.</li>
                 </ul>
               </article>
