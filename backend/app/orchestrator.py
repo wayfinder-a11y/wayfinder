@@ -13,6 +13,7 @@ from typing import Any
 from app.a2ui import FINDING_NAMES, compile_inspector_surface, compile_quick_scan_surface, confirmed_fixes
 from app.auth_secrets import SecretVault, origin_string
 from app.config import settings
+from app.drivers.target_url import validate_and_resolve_url
 from app.models import (
     A2UIUserAction,
     AgentAction,
@@ -37,7 +38,7 @@ from app.presets import get_preset_by_url
 from app.protocols.agent import AgentEngine
 from app.protocols.browser import BrowserDriver, BrowserSession
 from app.protocols.channel import RealtimeSink
-from app.run_helpers import describe_run_error, findings_to_show, infer_goal, leave_flashing_page, measured_repairs
+from app.run_helpers import describe_load_error, describe_run_error, findings_to_show, infer_goal, leave_flashing_page, measured_repairs
 from app.stop_rules import StopRules, out_of_steps
 
 
@@ -47,6 +48,8 @@ logger = logging.getLogger(__name__)
 # The slowest measured run, with a second repair, took about 160 s
 RUN_LIMIT_S = 420.0
 FINDING_SHOW_S = 3.0
+# Two attempts of 12 s to open the page, then the first picture and the scan
+PREVIEW_LIMIT_S = 45.0
 
 
 class WayfinderSessionController:
@@ -392,36 +395,22 @@ class WayfinderSessionController:
         self._focus_trail = []
         self._take_control = True
         try:
-            from app.drivers.target_url import validate_and_resolve_url
-            validate_and_resolve_url(payload.target_url)
+            await asyncio.to_thread(validate_and_resolve_url, payload.target_url)
             browser = await self._ensure_browser(device=payload.device, target_url=payload.target_url)
-            await browser.navigate(payload.target_url)
-            vw = getattr(browser, "viewport_width", settings.viewport_width)
-            vh = getattr(browser, "viewport_height", settings.viewport_height)
-            first_jpeg = await browser.capture_jpeg(quality=68)
-            await self._sink.send_frame(
-                base64.b64encode(first_jpeg).decode("ascii"),
-                vw,
-                vh,
-            )
-            probe = self._safe_redact_probe(await browser.probe_dom())
-        except ValueError as exc:
-            await self._sink.send_json(
-                {
-                    "type": "error",
-                    "code": "preview_failed",
-                    "message": str(exc),
-                }
-            )
-            return
+            async with asyncio.timeout(PREVIEW_LIMIT_S):
+                await browser.navigate(payload.target_url)
+                vw = getattr(browser, "viewport_width", settings.viewport_width)
+                vh = getattr(browser, "viewport_height", settings.viewport_height)
+                first_jpeg = await browser.capture_jpeg(quality=68)
+                await self._sink.send_frame(
+                    base64.b64encode(first_jpeg).decode("ascii"),
+                    vw,
+                    vh,
+                )
+                probe = self._safe_redact_probe(await browser.probe_dom())
         except Exception as exc:
-            await self._sink.send_json(
-                {
-                    "type": "error",
-                    "code": "preview_failed",
-                    "message": f"Could not load '{payload.target_url}': {exc}",
-                }
-            )
+            logger.warning("Preview failed: %s: %s", type(exc).__name__, self._safe_redact(str(exc)))
+            await self._sink.send_json({"type": "error", "code": "preview_failed", "message": describe_load_error(exc)})
             return
 
         if probe.is_bot_challenge:
@@ -482,9 +471,7 @@ class WayfinderSessionController:
             )
             return
         try:
-            from app.drivers.target_url import validate_and_resolve_url
-
-            resolved_url = validate_and_resolve_url(payload.target_url)
+            resolved_url = await asyncio.to_thread(validate_and_resolve_url, payload.target_url)
         except ValueError as exc:
             await self._sink.send_json({"type": "error", "code": "invalid_url", "message": str(exc)})
             return
@@ -568,7 +555,8 @@ class WayfinderSessionController:
         except ValueError as exc:
             await self._sink.send_json({"type": "error", "code": "scan_failed", "message": str(exc)})
         except Exception as exc:
-            await self._sink.send_json({"type": "error", "code": "scan_failed", "message": f"Quick WCAG scan failed: {exc}"})
+            logger.warning("Quick Scan failed: %s: %s", type(exc).__name__, self._safe_redact(str(exc)))
+            await self._sink.send_json({"type": "error", "code": "scan_failed", "message": describe_load_error(exc)})
 
     async def start_run(self, payload: StartRunPayload) -> None:
         await self.stop_run()
@@ -606,8 +594,7 @@ class WayfinderSessionController:
         target_origin = ""
         if target_url:
             try:
-                from app.drivers.target_url import validate_and_resolve_url
-                target_origin = origin_string(validate_and_resolve_url(target_url))
+                target_origin = origin_string(await asyncio.to_thread(validate_and_resolve_url, target_url))
             except Exception:
                 target_origin = ""
         vault = self._vault if (self._vault is not None and self._vault.has_any()) else None

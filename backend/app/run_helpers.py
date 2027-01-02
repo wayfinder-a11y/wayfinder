@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 
+from app.drivers.target_url import PageLoadError
 from app.models import AgentAction, DOMProbeFacts, DOMProbeIssue
 
 
@@ -57,8 +59,19 @@ def measured_repairs(probe: DOMProbeFacts) -> tuple[str, str]:
     return "\n".join(dict.fromkeys(css)), "\n".join(dict.fromkeys(js))
 
 
+def describe_load_error(exc: Exception) -> str:
+    """Plain message for a page that does not open. The technical cause goes to the server log."""
+    if isinstance(exc, PageLoadError):
+        return str(exc)
+    code = re.search(r"net::(ERR_[A-Z_]+)", str(exc))
+    cause = "The page took too long to open" if isinstance(exc, TimeoutError) else "The page did not open"
+    return f"{cause}{f' ({code[1]})' if code else ''}. Check the address, or try one of the demo pages."
+
+
 def describe_run_error(exc: Exception) -> str:
     """Plain message for a visitor. The technical cause goes to the server log."""
+    if isinstance(exc, PageLoadError):
+        return str(exc)
     text = str(exc).lower()
     if isinstance(exc, TimeoutError):
         cause = "Gemini took too long to answer, so the audit stopped."

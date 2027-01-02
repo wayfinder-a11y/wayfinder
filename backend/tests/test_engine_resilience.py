@@ -159,3 +159,15 @@ async def test_repair_without_code_is_asked_again():
     patch = await engine.synthesize_patch(persona=PersonaId.VOICE_CONTROL, goal="g", probe=probe, steps=[], failing_jpeg=None)
     assert patch.css_patch == "a { color: #000; }"
     assert not answers
+
+
+def test_page_that_does_not_open_gives_a_plain_message():
+    from app.drivers.target_url import PageLoadError
+    from app.run_helpers import describe_load_error
+
+    raw = RuntimeError("Page.goto: net::ERR_CERT_DATE_INVALID at https://x.test/\nCall log:\n  - navigating to \"https://x.test/\"")
+    message = describe_load_error(raw)
+    assert "did not open (ERR_CERT_DATE_INVALID)" in message and "Call log" not in message and "goto" not in message
+    assert "too long" in describe_load_error(TimeoutError())
+    own = PageLoadError("Could not resolve target hostname (ERR_NAME_NOT_RESOLVED).")
+    assert describe_load_error(own) == describe_run_error(own) == str(own)

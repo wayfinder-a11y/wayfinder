@@ -8,13 +8,13 @@ import time
 from collections.abc import Awaitable
 from typing import Any
 
-from playwright.async_api import Browser, BrowserContext, CDPSession, Page, Playwright, async_playwright
+from playwright.async_api import Browser, BrowserContext, CDPSession, Page, Playwright, Response, async_playwright
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from app.auth_secrets import SecretVault, origin_string, origin_tuple
 from app.config import settings
 from app.drivers.page_scripts import DOM_PROBE_SCRIPT, INJECT_PATCH_JS, PATCH_OFF_JS, STABLE_SELECTOR_JS
-from app.drivers.target_url import BLOCK_INTERNAL_HOSTS_ARG, is_public_ip, validate_and_resolve_url
+from app.drivers.target_url import BLOCK_INTERNAL_HOSTS_ARG, PageLoadError, is_public_ip, validate_and_resolve_url
 from app.flash_guard import FLASH_GUARD_JS
 from app.models import DOMProbeFacts, DOMProbeIssue, DeviceProfile, KeyboardAuditSummary, PersonaId, Point, Rect
 from app.patch_safety import validate_patch_safety
@@ -150,7 +150,7 @@ class PlaywrightCDPSession:
                 raise RuntimeError("The page is blocked by a script that does not end.") from exc
 
     async def navigate(self, url: str) -> None:
-        resolved = validate_and_resolve_url(url)
+        resolved = await asyncio.to_thread(validate_and_resolve_url, url)
         self._current_url = resolved
         try:
             try:
@@ -171,27 +171,26 @@ class PlaywrightCDPSession:
             msg = str(exc)
             low = msg.lower()
             if "err_too_many_redirects" in low:
-                raise ValueError("Target site entered a redirect loop (ERR_TOO_MANY_REDIRECTS).") from exc
+                raise PageLoadError("Target site entered a redirect loop (ERR_TOO_MANY_REDIRECTS).") from exc
             if "timeout" in low:
-                raise ValueError("Target site timed out after 12s while loading.") from exc
+                raise PageLoadError("Target site timed out after 12s while loading.") from exc
             if "err_name_not_resolved" in low:
-                raise ValueError("Could not resolve target hostname (ERR_NAME_NOT_RESOLVED).") from exc
+                raise PageLoadError("Could not resolve target hostname (ERR_NAME_NOT_RESOLVED).") from exc
             if "err_connection_refused" in low:
-                raise ValueError("Target host refused the connection (ERR_CONNECTION_REFUSED).") from exc
+                raise PageLoadError("Target host refused the connection (ERR_CONNECTION_REFUSED).") from exc
             if "download is starting" in low:
-                raise ValueError("Target URL triggers a file download instead of an HTML web page.") from exc
+                raise PageLoadError("Target URL triggers a file download instead of an HTML web page.") from exc
             raise
 
         # A public address can redirect to an internal one. Only a demo page starts at 127.0.0.1.
-        server = await response.server_addr() if response is not None else None
-        if server and not resolved.startswith("http://127.0.0.1:") and not is_public_ip(server["ipAddress"]):
+        if response is not None and not resolved.startswith("http://127.0.0.1:") and not await self._is_answer_public(response):
             await self._page.goto("about:blank", wait_until="domcontentloaded", timeout=2000)
-            raise ValueError("The target site leads to an internal network address, which is blocked for security.")
+            raise PageLoadError("The target site leads to an internal network address, which is blocked for security.")
 
         if response is not None:
             ctype = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
             if ctype and ctype not in ("text/html", "application/xhtml+xml"):
-                raise ValueError(
+                raise PageLoadError(
                     f"Target URL returned non-HTML content ({ctype}). Wayfinder audits HTML web pages (PDF, JSON, images, and binaries are unsupported)."
                 )
 
@@ -201,6 +200,20 @@ class PlaywrightCDPSession:
         except Exception:
             pass
         await self._settle_spa_if_sparse()
+
+    async def _is_answer_public(self, response: Response) -> bool:
+        """Check the server that answered. When Chromium does not name it in 2 s, look up the final address again."""
+        try:
+            server = await asyncio.wait_for(response.server_addr(), 2)
+        except Exception:
+            server = None
+        if server:
+            return is_public_ip(server["ipAddress"])
+        try:
+            await asyncio.to_thread(validate_and_resolve_url, response.url)
+        except ValueError:
+            return False
+        return True
 
     async def _settle_spa_if_sparse(self, max_wait_s: float = 2.0) -> None:
         """Wait briefly when an SPA root initially mounts empty/loading text, with ~0ms cost on normal pages."""

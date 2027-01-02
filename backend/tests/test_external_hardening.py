@@ -145,6 +145,19 @@ async def test_dom_probe_detects_unlabeled_iframe_and_open_shadow_dom_barriers()
     assert any(i["kind"] == "missing_alt" and "shadow dom" in i["detail"].lower() for i in issues), issues
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("address", "public"), [("http://10.0.0.1/", False), ("http://93.184.216.34/", True)])
+async def test_silent_browser_does_not_hang_the_address_check(address, public):
+    class SilentResponse:
+        url = address
+
+        async def server_addr(self):
+            await asyncio.sleep(60)
+
+    session = pcdp.PlaywrightCDPSession(None, None)  # type: ignore[arg-type]
+    assert await asyncio.wait_for(session._is_answer_public(SilentResponse()), 4) is public  # type: ignore[arg-type]
+
+
 def test_internal_addresses_are_not_public():
     from app.drivers.target_url import is_public_ip
 
