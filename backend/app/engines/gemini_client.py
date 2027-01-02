@@ -49,6 +49,7 @@ class GeminiClient:
         self._api_key = (api_key if api_key is not None else settings.gemini_api_key).strip()
         self._client: genai.Client | None = None
         self._tts_cache: dict[str, str] = {}
+        self._speech_paused_until = 0.0
 
     @property
     def is_configured(self) -> bool:

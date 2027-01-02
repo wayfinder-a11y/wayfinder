@@ -75,6 +75,10 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
 
     await page.route_web_socket("**/ws/session/**", on_socket)
     await page.route("**/api/pr/diff", on_diff)
+    await page.add_init_script("""
+        window.spoken = [];
+        speechSynthesis.speak = (u) => { spoken.push(u.text); window.endSpeech = () => u.onend?.(); };
+    """)
     await page.goto(f"{BASE}/studio", wait_until="networkidle")
     dialog = page.locator("dialog.pr-dialog")
     open_button = page.get_by_role("button", name="Source Diff")
@@ -96,6 +100,15 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     finish_audit(".pay { color: #111; }")
     await open_button.wait_for(timeout=4000)
     assert await page.evaluate("document.activeElement.closest('.inspector-column') !== null"), "The start of an audit loses the focus"
+
+    # Without a Gemini voice, the browser speaks the words of the steps in order, and "mute" stops it
+    for step, text in (("s1", "I cannot find the button."), ("s2", "Now I hear it."), ("s3", "Never spoken.")):
+        sockets[-1].send(json.dumps({"type": "step_speech", "step_id": step, "text": text}))
+    await page.wait_for_function("spoken.length === 1", timeout=2000)
+    await page.evaluate("endSpeech()")
+    await page.get_by_role("button", name="Voice narration").click()
+    await page.evaluate("endSpeech()")
+    assert await page.evaluate("spoken") == ["I cannot find the button.", "Now I hear it."], await page.evaluate("spoken")
 
     # Before/after view: one slider for the keyboard, and no second control without a function
     pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="

@@ -260,10 +260,12 @@ async def test_text_that_the_patch_left_faint_gets_the_measured_color():
     ctrl = WayfinderSessionController(
         session_id="t9", sink=sink, driver=FakeBrowserDriver(FaintHint()), engine=FakeAgentEngine(), semaphore=asyncio.Semaphore(1)
     )
-    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Place order", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Place order", persona=PersonaId.SCREEN_READER, enable_tts=True))
     await ctrl._run_task
     await ctrl.close()
     done = next(e for e in sink.events if e.get("type") == "run_complete")
+    spoken = [e["text"] for e in sink.events if e.get("type") == "step_speech"]
+    assert spoken[:1] == ["Stuck on modal."]  # no Gemini voice, so the browser gets the words
     assert done["summary"]["after_issues_count"] == 0
     assert ".hint { color: #64748b !important; }" in done["patch"]["css_patch"]
 

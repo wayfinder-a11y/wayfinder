@@ -1404,7 +1404,11 @@ class WayfinderSessionController:
             mood=mood,
             on_activity=self._emit_activity,
         )
-        if wav_b64 and not self._cancel_event.is_set():
+        if self._cancel_event.is_set():
+            return
+        if not wav_b64:
+            await self._sink.send_json({"type": "step_speech", "step_id": step_record.step_id, "text": text})
+        else:
             step_record.audio_b64 = wav_b64
             await self._sink.send_json(
                 {

@@ -6,6 +6,8 @@ import asyncio
 import base64
 import hashlib
 import io
+import logging
+import re
 import time
 import wave
 
@@ -16,6 +18,8 @@ from app.engines.gemini_client import GeminiClient
 from app.models import PersonaId
 from app.personas import PERSONA_SPECS
 from app.protocols.agent import ModelActivityCallback
+
+logger = logging.getLogger(__name__)
 
 
 def _pcm_to_wav_b64(pcm_bytes: bytes, channels: int = 1, rate: int = 24000, sample_width: int = 2) -> str:
@@ -29,6 +33,18 @@ def _pcm_to_wav_b64(pcm_bytes: bytes, channels: int = 1, rate: int = 24000, samp
         wf.setframerate(rate)
         wf.writeframes(pcm_bytes)
     return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+class SpeechLimitReached(Exception):
+    """The voice model has a limit for each day. More calls fail until the limit starts again."""
+
+
+def _wait_after_limit(exc: Exception) -> float:
+    """Seconds to wait that Gemini gives with a limit error, or 0."""
+    if getattr(exc, "code", None) != 429:
+        return 0.0
+    found = re.search(r"'retryDelay': '(\d+(?:\.\d+)?)s'", str(exc))
+    return float(found.group(1)) if found else 0.0
 
 
 class SpeechEngine(GeminiClient):
@@ -59,23 +75,34 @@ class SpeechEngine(GeminiClient):
         if cache_key in self._tts_cache:
             return self._tts_cache[cache_key]
 
+        if time.monotonic() < self._speech_paused_until:
+            return None
         client = self._get_client()
         t0 = time.perf_counter()
         await self._emit_activity(on_activity, "tts_38", "active")
 
         async def _call():
-            return await client.aio.models.generate_content(
-                model=settings.model_tts,
-                contents=styled,
-                config=types.GenerateContentConfig(
-                    response_modalities=["AUDIO"],
-                    speech_config=types.SpeechConfig(
-                        voice_config=types.VoiceConfig(
-                            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=spec.voice_name)
-                        )
+            try:
+                return await client.aio.models.generate_content(
+                    model=settings.model_tts,
+                    contents=styled,
+                    config=types.GenerateContentConfig(
+                        response_modalities=["AUDIO"],
+                        speech_config=types.SpeechConfig(
+                            voice_config=types.VoiceConfig(
+                                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=spec.voice_name)
+                            )
+                        ),
                     ),
-                ),
-            )
+                )
+            except Exception as exc:
+                wait = _wait_after_limit(exc)
+                if wait < settings.tts_timeout_seconds:
+                    raise
+                # Ask again after 10 minutes at the latest, because the limit can be raised at any time.
+                self._speech_paused_until = time.monotonic() + min(wait, 600.0)
+                logger.warning("Gemini voice limit reached, next try in %d s", min(wait, 600.0))
+                raise SpeechLimitReached from exc
 
         try:
             resp = await asyncio.wait_for(self._with_retry(_call, retries=2), timeout=settings.tts_timeout_seconds)
@@ -98,7 +125,7 @@ class SpeechEngine(GeminiClient):
                     return wav_b64
             return None
         except Exception:
-            # Never stall the browser run on TTS failure/timeout — degrade cleanly to captions
+            # A voice problem must not stop the audit. The browser of the visitor speaks the words.
             return None
         finally:
             ms = int((time.perf_counter() - t0) * 1000)

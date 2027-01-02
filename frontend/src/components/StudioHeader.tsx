@@ -151,11 +151,12 @@ export function StudioHeader({
             type="button"
             className="icon-btn"
             aria-pressed={!muted}
-            aria-label={muted ? "Unmute voice narration" : "Mute voice narration"}
+            aria-label="Voice narration"
+            title={muted ? "Voice is off" : "Voice is on"}
             onClick={onToggleMute}
           >
             {muted ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
-            <span className="btn-text">{muted ? "Muted" : "Voice"}</span>
+            <span className="btn-text">Voice</span>
           </button>
         )}
 

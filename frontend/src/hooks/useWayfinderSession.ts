@@ -26,6 +26,9 @@ const INITIAL_MODELS: ModelActivityState = {
   tts_38: { active: false, latencyMs: null },
 };
 
+/** Start of a queue item that the voice of the browser speaks. Other items are audio data. */
+const BROWSER_VOICE = "browser-voice:";
+
 export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) => void, active = true) {
   const sessionIdRef = useRef<string>(makeSessionId());
   const wsRef = useRef<WebSocket | null>(null);
@@ -88,6 +91,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const audioMapRef = useRef<Map<string, string>>(new Map());
   const audioQueueRef = useRef<string[]>([]);
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const browserVoiceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const lastSpokenSRRef = useRef<string>("");
 
   const speakInstantSR = useCallback((text: string) => {
@@ -110,15 +114,32 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       setIsSpeaking(false);
       return;
     }
-    if (currentAudioRef.current) return;
+    if (currentAudioRef.current || browserVoiceRef.current) return;
     const nextSrc = audioQueueRef.current.shift();
     if (!nextSrc) {
       setIsSpeaking(false);
       return;
     }
+    setIsSpeaking(true);
+    if (nextSrc.startsWith(BROWSER_VOICE)) {
+      const text = nextSrc.slice(BROWSER_VOICE.length);
+      const utter = new SpeechSynthesisUtterance(text);
+      // Some browsers have no voice and never report the end, so a timer also ends the turn.
+      const timer = window.setTimeout(() => finish(), 4000 + text.length * 90);
+      const finish = () => {
+        window.clearTimeout(timer);
+        if (browserVoiceRef.current !== utter) return;
+        browserVoiceRef.current = null;
+        playNextAudio();
+      };
+      browserVoiceRef.current = utter;
+      utter.onend = finish;
+      utter.onerror = finish;
+      window.speechSynthesis.speak(utter);
+      return;
+    }
     const audio = new Audio(nextSrc);
     currentAudioRef.current = audio;
-    setIsSpeaking(true);
     const done = () => {
       currentAudioRef.current = null;
       playNextAudio();
@@ -130,6 +151,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
 
   const stopAudio = useCallback(() => {
     audioQueueRef.current = [];
+    browserVoiceRef.current = null;
     if (currentAudioRef.current) {
       currentAudioRef.current.pause();
       currentAudioRef.current = null;
@@ -337,8 +359,11 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
               }
             }
             break;
+          case "step_speech": // Gemini has no voice for this step (daily limit or an error)
           case "step_audio": {
-            const src = `data:audio/wav;base64,${msg.audio_b64}`;
+            if (msg.type === "step_speech" && !("speechSynthesis" in window)) break;
+            const src =
+              msg.type === "step_speech" ? `${BROWSER_VOICE}${msg.text}` : `data:audio/wav;base64,${msg.audio_b64}`;
             audioMapRef.current.set(msg.step_id, src);
             setStepAudioMap((prev) => ({ ...prev, [msg.step_id]: true }));
             if (!mutedRef.current) {

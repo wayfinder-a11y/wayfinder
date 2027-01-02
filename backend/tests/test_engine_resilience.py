@@ -200,6 +200,35 @@ async def test_a_part_of_a_source_file_never_becomes_a_source_change():
         await build_source_diff(request, engine)
 
 
+@pytest.mark.asyncio
+async def test_voice_limit_stops_more_calls():
+    """The voice model has a limit for each day. After it, the audit was silent and each step called Gemini twice."""
+    from types import SimpleNamespace as NS
+
+    from google.genai.errors import ClientError
+
+    from app.models import PersonaId
+
+    calls: list[str] = []
+    wait = "7035s"
+
+    class Models:
+        async def generate_content(self, **kwargs):
+            calls.append(kwargs["contents"])
+            raise ClientError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "details": [{"retryDelay": wait}]}})
+
+    engine = DirectGeminiEngine(api_key="test_key")
+    engine._client = NS(aio=NS(models=Models()))  # type: ignore[assignment]
+    for text in ("One.", "Two."):
+        assert await engine.synthesize_speech(persona=PersonaId.COLOR_BLIND, text=text) is None
+    assert len(calls) == 1
+
+    wait = "1s"  # a short limit is only retried
+    engine._speech_paused_until = 0.0
+    assert await engine.synthesize_speech(persona=PersonaId.COLOR_BLIND, text="Three.") is None
+    assert len(calls) == 3 and engine._speech_paused_until == 0.0
+
+
 def test_page_that_does_not_open_gives_a_plain_message():
     from app.drivers.target_url import PageLoadError
     from app.run_helpers import describe_load_error
