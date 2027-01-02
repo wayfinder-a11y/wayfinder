@@ -327,7 +327,7 @@ class WayfinderSessionController:
         """Decrypt a user's saved website auth strictly into session RAM and open live preview."""
         if not self._user_uid or not self._cabinet_store:
             await self._sink.send_json(
-                {"type": "error", "code": "unauthorized", "message": "Sign in to load a saved Cabinet website."}
+                {"type": "error", "code": "unauthorized", "message": "Sign in to open a saved site."}
             )
             return
         site = await self._cabinet_store.get_site(self._user_uid, site_id)
@@ -345,7 +345,7 @@ class WayfinderSessionController:
                 decrypted_auth = AuthConfig.model_validate(raw_auth)
             except Exception:
                 await self._sink.send_json(
-                    {"type": "error", "code": "decrypt_failed", "message": "The saved sign-in data of this site cannot be read. Save it again in the Cabinet."}
+                    {"type": "error", "code": "decrypt_failed", "message": "The saved sign-in data of this site cannot be read. Save it again in My sites."}
                 )
                 return
 

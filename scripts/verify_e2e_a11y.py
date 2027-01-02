@@ -60,7 +60,7 @@ async def run_axe(page: Page) -> list[dict]:
 
 
 async def check_cabinet(page: Page, axe_source: str) -> list[dict]:
-    """Uses a simulated guest account and a simulated Cabinet API: no Firebase call and no stored data."""
+    """Uses a simulated guest account and a simulated API for saved sites: no Firebase call and no stored data."""
     def part(data: dict) -> str:
         return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
 
@@ -108,32 +108,32 @@ async def check_cabinet(page: Page, axe_source: str) -> list[dict]:
     await page.route("**identitytoolkit**", on_identity)
     await page.route("**/api/cabinet/**", on_cabinet)
     await page.goto(f"{BASE}/cabinet", wait_until="networkidle")
-    await page.get_by_role("button", name="Use the Cabinet as a guest").click()
+    await page.get_by_role("button", name="Continue as a guest").click()
     await page.get_by_role("button", name="Edit Staging shop").wait_for(timeout=8000)
     await page.add_script_tag(content=axe_source)
     violations = await run_axe(page)
     dialog = page.locator("dialog[open]")
 
     # The saved login data is never shown, so an empty form must not delete it
-    await page.get_by_role("button", name="Auth Vault for Staging shop").click()
+    await page.get_by_role("button", name="Login data for Staging shop").click()
     violations += await run_axe(page)
     await dialog.locator(".primary-cta, .btn-emerald").last.click()
     await dialog.wait_for(state="detached", timeout=2000)
     assert sent == [], sent
 
     # An error shows in the dialog, where the user is
-    await page.get_by_role("button", name="Add Website").click()
+    await page.get_by_role("button", name="Add a site").click()
     await dialog.get_by_label("Site Name").fill("Shop")
-    await dialog.get_by_role("button", name="Add Website").click()
+    await dialog.get_by_role("button", name="Add a site").click()
     await dialog.get_by_role("alert").get_by_text("url: This address does not work").wait_for(timeout=2000)
     violations += await run_axe(page)
     refuse = False
-    await dialog.get_by_role("button", name="Add Website").click()
+    await dialog.get_by_role("button", name="Add a site").click()
     await page.get_by_role("status").get_by_text('Saved "Shop"').wait_for(timeout=2000)
 
     sent.clear()
     await page.get_by_role("button", name="Delete Staging shop").click()
-    await page.get_by_role("heading", name="Saved Websites (0)").wait_for(timeout=2000)
+    await page.get_by_role("heading", name="Saved sites (0)").wait_for(timeout=2000)
     assert len(asked) == 1 and sent == ["DELETE /sites/s1"], (asked, sent)
     assert await page.evaluate("document.activeElement.tagName") == "H2", "A delete loses the keyboard focus"
     return violations

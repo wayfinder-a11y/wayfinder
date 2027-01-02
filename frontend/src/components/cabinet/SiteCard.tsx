@@ -1,4 +1,5 @@
 import { ArrowRight, GitBranch, History, KeyRound, Lock, Monitor, Smartphone, Trash2 } from "lucide-react";
+import { lensName } from "../../lib/lensNames";
 import type { SavedRunDTO, SavedSiteDTO } from "../../types";
 
 interface SiteCardProps {
@@ -23,10 +24,10 @@ export function SiteCard({ site, runs, onOpen, onEditAuth, onEdit, onToggleRuns,
         {site.has_auth ? (
           <span className="status-chip success">
             <Lock size={11} aria-hidden="true" />
-            {site.auth_summary || "Encrypted Auth"}
+            {site.auth_summary || "Encrypted login"}
           </span>
         ) : (
-          <span className="status-chip amber">No Auth</span>
+          <span className="status-chip amber">No login data</span>
         )}
       </div>
       <h3>{site.name}</h3>
@@ -39,7 +40,7 @@ export function SiteCard({ site, runs, onOpen, onEditAuth, onEdit, onToggleRuns,
       )}
       {site.last_before_issues !== null && (
         <p className="mono" style={{ fontSize: 12, color: "var(--accent-emerald)" }}>
-          Last run: {site.last_status} · DOM {site.last_before_issues} → {site.last_after_issues ?? 0}
+          Last run: {site.last_status} · findings {site.last_before_issues} → {site.last_after_issues ?? 0}
         </p>
       )}
       <div className="cabinet-card-actions">
@@ -57,14 +58,14 @@ export function SiteCard({ site, runs, onOpen, onEditAuth, onEdit, onToggleRuns,
         </a>
         <button type="button" className="btn-secondary" onClick={onEditAuth}>
           <KeyRound size={13} aria-hidden="true" />
-          <span>Auth Vault{" "}<span className="visually-hidden">for {site.name}</span></span>
+          <span>Login data{" "}<span className="visually-hidden">for {site.name}</span></span>
         </button>
         <button type="button" className="btn-secondary" onClick={onEdit}>
           <span>Edit{" "}<span className="visually-hidden">{site.name}</span></span>
         </button>
         <button type="button" className="btn-secondary" aria-expanded={Boolean(runs)} onClick={onToggleRuns}>
           <History size={13} aria-hidden="true" />
-          <span>Runs{" "}<span className="visually-hidden">of {site.name}</span></span>
+          <span>Results{" "}<span className="visually-hidden">of {site.name}</span></span>
         </button>
         <button
           type="button"
@@ -79,13 +80,13 @@ export function SiteCard({ site, runs, onOpen, onEditAuth, onEdit, onToggleRuns,
       {runs && (
         <div className="cabinet-runs-box">
           {runs.length === 0 ? (
-            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>No recorded runs yet.</span>
+            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>No audits yet.</span>
           ) : (
             runs.map((r) => (
               <div key={r.id} className="cabinet-run-row">
-                <span className="mono">{r.persona} · {r.device}</span>
+                <span className="mono">{lensName(r.persona)} · {r.device === "mobile" ? "Mobile" : "Desktop"}</span>
                 <span>{r.before_status} → <strong>{r.after_status}</strong></span>
-                <span className="mono">DOM {r.before_issues_count} → {r.after_issues_count}</span>
+                <span className="mono">Findings {r.before_issues_count} → {r.after_issues_count}</span>
               </div>
             ))
           )}

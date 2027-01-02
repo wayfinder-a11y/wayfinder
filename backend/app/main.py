@@ -57,7 +57,7 @@ from app.personas import PERSONA_SPECS
 from app.presets import DEMO_PRESETS, get_preset_by_id
 from app.route_meta import render_route_meta
 from app.run_helpers import describe_bad_request, service_error
-from app.usage_guard import PaidLimitReached, PaidWork, service_guard
+from app.usage_guard import PaidLimitReached, PaidWork, extra_source_cents, service_guard
 from app.vault_crypto import EnvelopeCrypto
 from app.vcs import get_vcs_provider
 from app.visitor_limits import RequestGuard, TooMuchWork, Visit, VisitorLimits
@@ -719,6 +719,7 @@ async def delete_vcs_connection(conn_id: str, user: FirebaseUser = Depends(get_c
 @app.post("/api/pr/diff", response_model=SourceDiffResponse, dependencies=[Depends(signed_in), paid("source_change")])
 async def generate_pr_diff(
     req: SourceDiffRequest,
+    request: Request,
     user: FirebaseUser | None = Depends(get_optional_user),
 ) -> SourceDiffResponse:
     if not agent_engine.is_configured:
@@ -728,8 +729,17 @@ async def generate_pr_diff(
         if user is None:
             raise HTTPException(status_code=401, detail="Sign in to use a connected source code account.")
         _doc, vcs_provider = await _load_vcs_provider(user.uid, req.vcs_connection_id)
+
+    async def charge_size(chars: int) -> None:
+        if extra := extra_source_cents(chars):
+            await usage_guard.charge("source_change", usage_guard.visitor_key(request.headers), account_of(user), cents=extra)
+
     try:
-        return await build_source_diff(req, agent_engine, vcs_provider=vcs_provider, driver=browser_driver)
+        return await build_source_diff(
+            req, agent_engine, vcs_provider=vcs_provider, driver=browser_driver, charge_size=charge_size
+        )
+    except PaidLimitReached as limit:
+        raise HTTPException(status_code=429, detail=limit.message) from limit
     except (json.JSONDecodeError, ValidationError) as exc:
         raise service_error("The source change", exc) from exc
     except ValueError as exc:

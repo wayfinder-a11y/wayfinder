@@ -22,7 +22,7 @@ const NAV_ITEMS: { path: RoutePath; label: string }[] = [
   { path: "/how-it-works", label: "How it works" },
   { path: "/impact", label: "Impact" },
   { path: "/extension", label: "Extension" },
-  { path: "/cabinet", label: "Cabinet" },
+  { path: "/cabinet", label: "My sites" },
 ];
 
 export function StudioHeader({

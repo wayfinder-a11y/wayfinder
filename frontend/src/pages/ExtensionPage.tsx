@@ -49,7 +49,7 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
                 <img
                   src="/brand/side-panel.webp"
                   width="800"
-                  height="1622"
+                  height="1658"
                   alt="The side panel in Chrome. Low Vision and Color Blind are selected. Below are five more settings, the button Repair this page with Gemini, and two more Gemini tools."
                 />
               </div>

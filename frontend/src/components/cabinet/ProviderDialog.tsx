@@ -116,7 +116,7 @@ export function ProviderDialog({ oauthProviders, authFetch, onClose, onConnected
               <span>{oauthBusy === "gitlab" ? "Redirecting to GitLab…" : "Connect GitLab (OAuth)"}</span>
             </button>
           </div>
-          {(!oauthProviders?.github_app.enabled || !oauthProviders?.gitlab_oauth.enabled) && (
+          {import.meta.env.DEV && (!oauthProviders?.github_app.enabled || !oauthProviders?.gitlab_oauth.enabled) && (
             <details className="vcs-setup-details">
               <summary>Admin setup: enable 1-click OAuth on this server</summary>
               <p className="card-body" style={{ marginTop: 6 }}>

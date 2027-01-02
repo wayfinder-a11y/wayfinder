@@ -2849,6 +2849,18 @@ dialog.auth-modal {
   to { transform: rotate(360deg); }
 }
 
+.promo-subhero.compact {
+  padding-block: 14px;
+}
+
+.promo-subhero.compact .cabinet-head-row {
+  align-items: center;
+}
+
+.promo-subhero.compact .promo-h1 {
+  margin: 0;
+}
+
 .cabinet-head-row {
   display: flex;
   align-items: flex-end;

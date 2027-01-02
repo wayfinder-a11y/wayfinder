@@ -130,7 +130,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
       <div className="dialog-body">
         <p className="card-body">
           With a <strong>Google account</strong>, you can use live audits with Gemini, and open your own pages. With any account,
-          you can save sites in the Cabinet.
+          you can save your sites and their results.
         </p>
 
         {!authEnabled && (
@@ -166,7 +166,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           onClick={() => void runAction(signInAsGuest)}
         >
           <Sparkles size={15} aria-hidden="true" />
-          <span>Use the Cabinet as a guest</span>
+          <span>Continue as a guest</span>
         </button>
 
         <div className="auth-divider"><span>or with email</span></div>

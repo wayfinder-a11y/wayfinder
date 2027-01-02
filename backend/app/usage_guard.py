@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import ipaddress
 import logging
+import math
 import os
 import secrets
 import time
@@ -22,6 +23,9 @@ PaidWork = Literal["run", "tab_repair", "source_change", "assist"]
 
 # Estimates in US cents. A run is 14 cents on average.
 COST_CENTS: dict[PaidWork, int] = {"run": 15, "tab_repair": 4, "source_change": 5, "assist": 1}
+# 5 cents pay for a source file of this size. Gemini reads and writes the complete file, so a longer file costs more.
+SOURCE_CHARS_IN_BASE = 11_000
+SOURCE_CHARS_PER_CENT = 2_200
 VISITOR_WINDOW_S = 3600.0
 STORE_LIMIT_S = 3.0
 MAX_VISITORS = 5000
@@ -40,6 +44,11 @@ ACCOUNT_LIMIT_TEXT = (
     "You used the AI work of your account for today. It starts again at 00:00 UTC. "
     "Quick Scan and the lenses still work, because they need no AI."
 )
+
+
+def extra_source_cents(chars: int) -> int:
+    """The cost of a long source file, above the base cost of a source change."""
+    return math.ceil(max(0, chars - SOURCE_CHARS_IN_BASE) / SOURCE_CHARS_PER_CENT)
 
 
 class PaidLimitReached(Exception):
@@ -120,9 +129,9 @@ class UsageGuard:
             used.popleft()
         return sum(cents for _, cents in used or ())
 
-    async def charge(self, work: PaidWork, visitor: str = "", account: str = "") -> None:
+    async def charge(self, work: PaidWork, visitor: str = "", account: str = "", *, cents: int | None = None) -> None:
         """Count the work, or raise PaidLimitReached before it costs money."""
-        cents = COST_CENTS[work]
+        cents = COST_CENTS[work] if cents is None else cents
         part = hashlib.sha256(account.encode()).hexdigest()[:32] if account else "open"
         part_limit = self._account_cents if account else self._open_cents
         async with self._lock:

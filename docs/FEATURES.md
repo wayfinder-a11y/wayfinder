@@ -19,7 +19,7 @@ The [README](../README.md) explains the main story. This page lists the rest.
 - **Source change.** Gemini 4 Neon changes a demo file, HTML or JSX that you paste, or a file in a repository. Wayfinder opens a complete HTML file in a browser without a network, runs the checks again, and writes the result into the pull request.
 - **Reports.** Save the result as HTML, Markdown, or JSON.
 
-## Cabinet (`/cabinet`), optional
+## My sites (`/cabinet`), optional
 
 On wayfinder.cloud.run, your own pages, source changes, and more than one live audit each day need a Google login. Each account has an AI budget for each day. The demo pages, their lenses, Quick Scan on them, and the recorded audit need no login. On your own server, no login is necessary. With an account, or as a guest, you can:
 

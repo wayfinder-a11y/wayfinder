@@ -311,3 +311,9 @@ async def test_low_vision_setting_enlarges_small_text_and_puts_it_back():
         await browser.close()
     assert before == after == [11, 12, 32, 11]
     assert during == [16, 16, 32, 16]
+
+
+def test_the_panel_has_no_text_under_12_px():
+    css = (EXT_DIR / "sidepanel" / "sidepanel.css").read_text(encoding="utf-8")
+    sizes = [float(size) for size in re.findall(r"font-size:\s*([\d.]+)px", css)]
+    assert sizes and min(sizes) >= 12

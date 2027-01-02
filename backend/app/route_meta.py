@@ -19,7 +19,7 @@ ROUTE_META: dict[str, tuple[str, str, str]] = {
         "/brand/og-card.png",
     ),
     "/cabinet": (
-        "Cabinet: saved sites and results | Wayfinder",
+        "My sites: saved pages and results | Wayfinder",
         "Save your web sites with encrypted login data, connect GitHub, GitLab, or Bitbucket, and see the results of your earlier audits.",
         "/brand/og-card.png",
     ),

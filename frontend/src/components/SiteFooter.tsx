@@ -29,7 +29,7 @@ export function SiteFooter({ onNavigate }: SiteFooterProps) {
           <a href="/how-it-works" onClick={(e) => go(e, "/how-it-works")}>How it works</a>
           <a href="/impact" onClick={(e) => go(e, "/impact")}>Impact</a>
           <a href="/extension" onClick={(e) => go(e, "/extension")}>Extension</a>
-          <a href="/cabinet" onClick={(e) => go(e, "/cabinet")}>Cabinet</a>
+          <a href="/cabinet" onClick={(e) => go(e, "/cabinet")}>My sites</a>
           <a href="/brand" onClick={(e) => go(e, "/brand")}>Brand</a>
           <a href="https://github.com/wayfinder-a11y/wayfinder" target="_blank" rel="noreferrer">Source code</a>
         </nav>

@@ -2,21 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { DeviceProfile, PersonaId, SavedSiteDTO, VCSConnectionDTO, VCSRepoItem } from "../../types";
 import { useModalDialog } from "./useModalDialog";
-
-const PERSONA_OPTIONS: { id: PersonaId; label: string }[] = [
-  { id: "color_blind", label: "Color Blindness" },
-  { id: "screen_reader", label: "Screen Reader" },
-  { id: "low_vision", label: "Low Vision" },
-  { id: "tunnel_vision", label: "Tunnel Vision" },
-  { id: "magnifier_reflow", label: "200% Magnifier & Reflow" },
-  { id: "deaf_hard_of_hearing", label: "Deaf / Hard of Hearing" },
-  { id: "motor_tremor", label: "Motor Tremor" },
-  { id: "switch_access", label: "Switch Access" },
-  { id: "voice_control", label: "Voice Control" },
-  { id: "cognitive_dyslexia", label: "Cognitive & Dyslexia" },
-  { id: "photosensitive_epilepsy", label: "Photosensitive Epilepsy" },
-  { id: "vestibular_motion", label: "Vestibular & Motion" },
-];
+import { LENS_NAMES } from "../../lib/lensNames";
 
 interface SiteDialogProps {
   /** The website to edit, or null for a new website. */
@@ -79,7 +65,7 @@ export function SiteDialog({ site, vcsList, authFetch, onClose, onSaved }: SiteD
         body: JSON.stringify(payload),
       });
       dialogRef.current?.close();
-      onSaved(site ? `Updated "${payload.name}".` : `Saved "${payload.name}" to your Private Cabinet.`);
+      onSaved(site ? `Updated "${payload.name}".` : `Saved "${payload.name}" .`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save website.");
       setSaving(false);
@@ -98,7 +84,7 @@ export function SiteDialog({ site, vcsList, authFetch, onClose, onSaved }: SiteD
       }}
     >
       <div className="dialog-head">
-        <h2 id={titleId}>{site ? "Edit Saved Website" : "Add Website to Cabinet"}</h2>
+        <h2 id={titleId}>{site ? "Edit the saved site" : "Add a site"}</h2>
         <button type="button" className="icon-btn" aria-label="Close site dialog" onClick={() => dialogRef.current?.close()}>
           <X size={16} aria-hidden="true" />
         </button>
@@ -110,7 +96,7 @@ export function SiteDialog({ site, vcsList, authFetch, onClose, onSaved }: SiteD
             <input id="cab-site-name" className="studio-input" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Staging Checkout" />
           </div>
           <div className="form-field">
-            <label htmlFor="cab-site-url">Website URL</label>
+            <label htmlFor="cab-site-url">Address</label>
             <input id="cab-site-url" className="studio-input" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://staging.example.com" />
           </div>
         </div>
@@ -129,7 +115,7 @@ export function SiteDialog({ site, vcsList, authFetch, onClose, onSaved }: SiteD
           <div className="form-field">
             <label htmlFor="cab-site-persona">Default Disability Lens</label>
             <select id="cab-site-persona" className="studio-input" value={persona} onChange={(e) => setPersona(e.target.value as PersonaId)}>
-              {PERSONA_OPTIONS.map((p) => (
+              {LENS_NAMES.map((p) => (
                 <option key={p.id} value={p.id}>{p.label}</option>
               ))}
             </select>
@@ -187,7 +173,7 @@ export function SiteDialog({ site, vcsList, authFetch, onClose, onSaved }: SiteD
         )}
         <div className="wcag-dialog-footer">
           <button type="button" className="btn-secondary" onClick={() => dialogRef.current?.close()}>Cancel</button>
-          <button type="submit" className="primary-cta" aria-disabled={saving || undefined}>{site ? "Save Changes" : "Add Website"}</button>
+          <button type="submit" className="primary-cta" aria-disabled={saving || undefined}>{site ? "Save Changes" : "Add a site"}</button>
         </div>
       </form>
     </dialog>

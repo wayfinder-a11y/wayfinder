@@ -89,7 +89,7 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
       setSites(s);
       setVcsList(v);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load cabinet.");
+      setError(err instanceof Error ? err.message : "Your saved sites did not load.");
     } finally {
       setBusy(false);
     }
@@ -215,27 +215,31 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
   return (
     <div className="promo-page">
       <main id="main-stage" tabIndex={-1}>
-        <section className="promo-subhero">
+        <section className={user ? "promo-subhero compact" : "promo-subhero"}>
           <div className="promo-container">
             <div className="cabinet-head-row">
               <div>
-                <span className="status-chip success promo-eyebrow">
-                  <ShieldCheck size={12} aria-hidden="true" />
-                  FIREBASE AUTH · CLOUD KMS ENVELOPE ENCRYPTION
-                </span>
-                <h1 className="promo-h1" style={{ fontSize: "clamp(28px, 4vw, 42px)" }}>
-                  Private Accessibility Cabinet
+                {!user && (
+                  <span className="status-chip success promo-eyebrow">
+                    <ShieldCheck size={12} aria-hidden="true" />
+                    Saved sites and results
+                  </span>
+                )}
+                <h1 className="promo-h1" style={{ fontSize: user ? "26px" : "clamp(28px, 4vw, 42px)" }}>
+                  My sites
                 </h1>
-                <p className="promo-lead" style={{ maxWidth: "66ch" }}>
-                  Save staging &amp; production websites, store <strong>write-only Cloud KMS–encrypted</strong> auth
-                  credentials, connect <strong>GitHub, GitLab, or Bitbucket</strong>, and track redacted audit runs.
-                </p>
+                {!user && (
+                  <p className="promo-lead" style={{ maxWidth: "66ch" }}>
+                    Save the pages that you test, with their login data. See the results of your earlier audits, and connect your code
+                    repository.
+                  </p>
+                )}
               </div>
               {user && (
                 <div className="cabinet-user-box">
                   <div>
                     <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                      {user.isAnonymous ? "GUEST DEMO SESSION" : "SIGNED IN"}
+                      {user.isAnonymous ? "Guest" : "Signed in"}
                     </span>
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>
                       {user.email || (user.isAnonymous ? `Guest (${user.uid.slice(0, 6)})` : user.displayName || user.uid.slice(0, 8))}
@@ -243,7 +247,7 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
                   </div>
                   <button type="button" className="btn-secondary" onClick={() => void signOut()}>
                     <LogOut size={14} aria-hidden="true" />
-                    <span>Sign Out</span>
+                    <span>Sign out</span>
                   </button>
                 </div>
               )}
@@ -254,29 +258,29 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
         {!authLoading && !user && (
           <section className="promo-section promo-section-alt">
             <div className="promo-container">
-              <h2 className="visually-hidden">Private Cabinet capabilities</h2>
+              <h2 className="visually-hidden">What you can save</h2>
               <div className="three-col-grid">
                 <article className="promo-card">
                   <Globe size={22} className="cobalt-icon" aria-hidden="true" />
-                  <h3>Saved Websites &amp; Profiles</h3>
-                  <p>Store your URLs, default goal, Desktop or Mobile 390×844 viewport, and disability lens for 1-click audits.</p>
+                  <h3>Saved sites</h3>
+                  <p>Save an address with its task, lens, and screen size. Then start an audit with one click.</p>
                 </article>
                 <article className="promo-card">
                   <Lock size={22} className="emerald-icon" aria-hidden="true" />
-                  <h3>Write-Only Encrypted Auth</h3>
-                  <p>Headers, Basic Auth, cookies, storage, and <code>{`{{SECRET}}`}</code> vault entries are AES-256-GCM encrypted with Cloud KMS &amp; never returned to the browser.</p>
+                  <h3>Encrypted login data</h3>
+                  <p>Passwords, headers, and cookies are encrypted with Cloud KMS. The server never sends them back to your browser.</p>
                 </article>
                 <article className="promo-card">
                   <GitBranch size={22} className="amber-icon" aria-hidden="true" />
-                  <h3>GitHub, GitLab &amp; Bitbucket</h3>
-                  <p>Connect your source code accounts once and open verified accessibility Pull / Merge Requests straight from Studio.</p>
+                  <h3>Your code repository</h3>
+                  <p>Connect GitHub, GitLab, or Bitbucket once. Then send a repair as a pull request from the studio.</p>
                 </article>
               </div>
 
               <div className="promo-cta-row" style={{ marginTop: 22 }}>
                 <button type="button" className="primary-cta promo-btn-lg" onClick={onOpenAuthModal}>
                   <Lock size={15} aria-hidden="true" />
-                  <span>Sign In or Create Account</span>
+                  <span>Sign in or create an account</span>
                 </button>
                 <button
                   type="button"
@@ -284,7 +288,7 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
                   onClick={() => void signInAsGuest().catch((e) => setError(String(e?.message || e)))}
                 >
                   <Sparkles size={15} aria-hidden="true" />
-                  <span>Use the Cabinet as a guest</span>
+                  <span>Continue as a guest</span>
                 </button>
               </div>
               {error && (
@@ -316,8 +320,8 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
 
                 <div className="cabinet-section-bar">
                   <div>
-                    <h2 ref={sitesHeadingRef} tabIndex={-1}>Saved Websites ({sites.length})</h2>
-                    <p>Launch any saved app straight into Studio with its encrypted auth decrypted in RAM only.</p>
+                    <h2 ref={sitesHeadingRef} tabIndex={-1}>Saved sites ({sites.length})</h2>
+                    <p>Open a saved page in the studio. Its login data is decrypted only in memory.</p>
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
                     <button type="button" className="btn-secondary" aria-disabled={busy || undefined} onClick={() => !busy && void refreshAll()}>
@@ -326,18 +330,18 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
                     </button>
                     <button type="button" className="primary-cta" onClick={() => setSiteForm({ site: null })}>
                       <Plus size={14} aria-hidden="true" />
-                      <span>Add Website</span>
+                      <span>Add a site</span>
                     </button>
                   </div>
                 </div>
 
                 {sites.length === 0 ? (
                   <article className="promo-card" style={{ alignItems: "flex-start" }}>
-                    <h3>No saved websites yet</h3>
-                    <p>Add a staging URL, client portal, or public site to store its encrypted credentials and link a repository.</p>
+                    <h3>Save a site to see its results over time</h3>
+                    <p>Add a public page or a test server. You can add login data and a repository later.</p>
                     <button type="button" className="primary-cta" onClick={() => setSiteForm({ site: null })}>
                       <Plus size={14} aria-hidden="true" />
-                      <span>Save Your First Website</span>
+                      <span>Add a site</span>
                     </button>
                   </article>
                 ) : (
@@ -364,8 +368,8 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
               <div className="promo-container">
                 <div className="cabinet-section-bar">
                   <div>
-                    <h2 ref={providersHeadingRef} tabIndex={-1}>Connected Source Code Systems ({vcsList.length})</h2>
-                    <p>Connect GitHub, GitLab (SaaS or self-hosted), or Bitbucket Cloud to open PRs/MRs without pasting tokens again.</p>
+                    <h2 ref={providersHeadingRef} tabIndex={-1}>Connected code repositories ({vcsList.length})</h2>
+                    <p>Connect GitHub, GitLab, or Bitbucket Cloud to send a repair as a pull request.</p>
                   </div>
                   <button
                     type="button"
@@ -373,14 +377,14 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
                     onClick={() => setProviderFormOpen(true)}
                   >
                     <GitBranch size={14} aria-hidden="true" />
-                    <span>Connect Provider</span>
+                    <span>Connect a repository</span>
                   </button>
                 </div>
 
                 {vcsList.length === 0 ? (
                   <article className="promo-card" style={{ alignItems: "flex-start" }}>
-                    <h3>No repositories connected yet</h3>
-                    <p>Connect via <strong>GitHub App (select only specific repos)</strong>, GitLab OAuth, or paste a Fine-Grained PAT / App Password (encrypted via Cloud KMS).</p>
+                    <h3>No repository connected</h3>
+                    <p>With the GitHub App you select the repositories that Wayfinder can use. You can also use GitLab, or save an access token with encryption.</p>
                   </article>
                 ) : (
                   <div className="three-col-grid">
@@ -419,7 +423,7 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
         />
       )}
 
-      {/* Write-Only Encrypted Auth Vault Dialog for a Saved Site */}
+      {/* Encrypted login data Vault Dialog for a Saved Site */}
       <AuthSecretsDialog
         open={Boolean(authSite)}
         onClose={() => setAuthSite(null)}

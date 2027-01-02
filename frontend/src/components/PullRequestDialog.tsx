@@ -361,7 +361,7 @@ export function PullRequestDialog({
                   value={selectedVcsId}
                   onChange={(e) => setSelectedVcsId(e.target.value)}
                 >
-                  {vcsList.length === 0 && <option value="">No accounts connected in Cabinet</option>}
+                  {vcsList.length === 0 && <option value="">No account connected. Connect one in My sites.</option>}
                   {vcsList.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.label} ({c.provider.toUpperCase()} · @{c.account_handle})

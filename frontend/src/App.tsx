@@ -71,7 +71,7 @@ const VALID_PERSONAS = new Set<PersonaId>(FALLBACK_PERSONAS.map((p) => p.id));
 const ROUTE_TITLES: Record<RoutePath, string> = {
   "/": "Wayfinder: see where people get stuck, repair it live",
   "/studio": "Wayfinder Studio: try a disability lens on a live page",
-  "/cabinet": "Cabinet: saved sites and results | Wayfinder",
+  "/cabinet": "My sites: saved pages and results | Wayfinder",
   "/impact": "Why accessible sites are good business | Wayfinder",
   "/how-it-works": "How Wayfinder works: four Gemini models and one real browser",
   "/extension": "Wayfinder for Chrome: make a web page work for you",

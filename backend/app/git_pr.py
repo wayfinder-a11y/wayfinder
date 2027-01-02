@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import httpx
@@ -161,6 +162,7 @@ async def build_source_diff(
     *,
     vcs_provider: object | None = None,
     driver: BrowserDriver | None = None,
+    charge_size: Callable[[int], Awaitable[None]] | None = None,
 ) -> SourceDiffResponse:
     """Resolve source file (local demo, pasted code, or connected GitHub/GitLab/Bitbucket repo) and produce a real git-applyable diff."""
     file_path = "index.html"
@@ -185,6 +187,8 @@ async def build_source_diff(
 
     if len(source_code) > MAX_SOURCE_CHARS:
         raise ValueError(f"{file_path} is too large: the limit is {MAX_SOURCE_CHARS:,} characters. Use the file of one component.")
+    if charge_size is not None:
+        await charge_size(len(source_code))
     patched_content, unified_diff, commit_message = await engine.generate_source_patch(
         file_path=file_path,
         source_code=source_code,

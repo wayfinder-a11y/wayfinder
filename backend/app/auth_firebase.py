@@ -99,7 +99,7 @@ async def get_current_user(authorization: str | None = Header(default=None)) -> 
     """Require a valid Firebase ID token via Authorization: Bearer <token>."""
     token = _extract_bearer(authorization)
     if not token:
-        raise HTTPException(status_code=401, detail="Authentication required. Sign in to access your Private Cabinet.")
+        raise HTTPException(status_code=401, detail="Sign in to see your saved sites.")
     try:
         return verify_firebase_token(token)
     except Exception as exc:

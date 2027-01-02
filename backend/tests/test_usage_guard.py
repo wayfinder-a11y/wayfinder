@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app import main, usage_guard
 from app.orchestrator import WayfinderSessionController
-from app.usage_guard import COST_CENTS, PaidLimitReached, UsageGuard
+from app.usage_guard import COST_CENTS, PaidLimitReached, UsageGuard, extra_source_cents
 
 
 class SharedNumber:
@@ -114,3 +114,24 @@ def test_each_paid_route_stops_at_the_limit(monkeypatch, path, body):
     answer = TestClient(main.app).post(path, json=body)
     assert answer.status_code == 429, answer.text
     assert "00:00 UTC" in answer.json()["detail"]
+
+
+def test_a_long_source_file_costs_more():
+    assert extra_source_cents(8_000) == 0
+    assert extra_source_cents(11_001) == 1
+    # Gemini reads and writes 60,000 characters (about 15,000 tokens each) for about 27 cents
+    assert COST_CENTS["source_change"] + extra_source_cents(60_000) == 28
+
+
+def test_the_source_route_counts_the_length_before_gemini_starts(monkeypatch):
+    class Engine:
+        is_configured = True
+
+        async def generate_source_patch(self, **_):
+            raise AssertionError("Gemini must not start")
+
+    monkeypatch.setattr(main, "agent_engine", Engine())
+    monkeypatch.setattr(main, "usage_guard", UsageGuard(daily_cents=10, visitor_cents=0))
+    patch = {"summary": "x", "css_patch": "", "js_patch": "", "barriers": [], "expected_impact": ""}
+    answer = TestClient(main.app).post("/api/pr/diff", json={"source_code": "x" * 60_000, "patch": patch})
+    assert answer.status_code == 429, answer.text
