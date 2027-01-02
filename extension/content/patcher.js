@@ -177,6 +177,72 @@
     return most > 6 ? Math.round(most / 2) : 0;
   }
 
+  // Name of a control, for most cases: ARIA first, then the text, then the name of an icon, then the title.
+  function controlName(el) {
+    const byId = (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean);
+    const icon = el.querySelector("img[alt], [aria-label], svg > title");
+    return (
+      byId.map((id) => document.getElementById(id)?.textContent || "").join(" ").trim() ||
+      el.getAttribute("aria-label") ||
+      el.innerText ||
+      (icon && (icon.getAttribute("alt") || icon.getAttribute("aria-label") || icon.textContent)) ||
+      el.textContent ||
+      el.getAttribute("title") ||
+      ""
+    ).replace(/\s+/g, " ").trim();
+  }
+
+  // Small round marks in two or more strong colors, each alone in its box: the color is the only information (WCAG 1.4.1).
+  // Same rule as the probe of the app.
+  function colorOnlyMarks() {
+    const marks = [];
+    for (const el of Array.from(document.querySelectorAll("span, i, b, em, div, td")).slice(0, 3000)) {
+      if (el.childElementCount || !el.parentElement || (el.textContent || "").trim()) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 5 || r.width > 24 || Math.abs(r.width - r.height) > 2) continue;
+      const st = getComputedStyle(el);
+      if (st.visibility === "hidden" || parseFloat(st.opacity) === 0) continue;
+      const bg = parseRGB(st.backgroundColor);
+      if (!bg || bg.a < 0.5 || Math.max(bg.r, bg.g, bg.b) - Math.min(bg.r, bg.g, bg.b) < 60) continue;
+      if (!/%$/.test(st.borderTopLeftRadius) && parseFloat(st.borderTopLeftRadius) < r.width / 3) continue;
+      if (el.parentElement.childElementCount > 1 || (el.parentElement.innerText || "").trim()) continue;
+      const hasSymbol = ["::before", "::after"].some((part) =>
+        /[^\s"']/.test(getComputedStyle(el, part).content.replace(/^(none|normal)$/, "")),
+      );
+      if (!hasSymbol) marks.push({ el, color: `${bg.r},${bg.g},${bg.b}` });
+    }
+    return new Set(marks.map((m) => m.color)).size >= 2 ? marks.map((m) => m.el) : [];
+  }
+
+  // Keep the list short, but never let repeated items (30 calendar cells) hide a different one (the submit button).
+  function selectIssues(found) {
+    const MAX_ISSUES = 45;
+    const MAX_PER_KIND = 8;
+    const looks = new Map();
+    const ranked = found.map((issue) => {
+      const el = document.querySelector(issue.selector);
+      const look = `${issue.kind}|${el?.tagName}|${el?.getAttribute("class") || el?.id || ""}`;
+      looks.set(look, (looks.get(look) || 0) + 1);
+      return { issue, look, nth: looks.get(look) };
+    });
+    const kinds = new Map();
+    const kept = new Set();
+    for (const entry of [...ranked].sort((a, b) => a.nth - b.nth)) {
+      const count = kinds.get(entry.issue.kind) || 0;
+      if (kept.size >= MAX_ISSUES) break;
+      if (count >= MAX_PER_KIND) continue;
+      kinds.set(entry.issue.kind, count + 1);
+      kept.add(entry);
+    }
+    return ranked
+      .filter((entry) => kept.has(entry))
+      .map(({ issue, look, nth }) =>
+        nth === 1 && looks.get(look) > 1
+          ? { ...issue, detail: `${issue.detail}. The page has ${looks.get(look)} elements like this.` }
+          : issue,
+      );
+  }
+
   function probePage() {
     const issues = [];
     let counter = 1;
@@ -202,33 +268,28 @@
       const tag = el.tagName.toLowerCase();
       const isNative = ["a", "button", "input", "select", "textarea"].includes(tag);
       const hasClick = el.hasAttribute("onclick") || st.cursor === "pointer";
-      const name = (
-        el.getAttribute("aria-label") ||
-        el.innerText ||
-        el.textContent ||
-        ""
-      ).replace(/\s+/g, " ").trim();
+      const name = controlName(el);
 
       // A disabled control with a role needs no focus, the same as a native disabled button.
       const isDisabledControl = el.hasAttribute("role") && el.getAttribute("aria-disabled") === "true";
-      if (!isNative && hasClick && !isDisabledControl && !el.hasAttribute("tabindex") && issues.length < 25) {
+      if (!isNative && hasClick && !isDisabledControl && !el.hasAttribute("tabindex")) {
         issues.push({ selector: sel, kind: "non_semantic_clickable", detail: `<${tag}> missing tabindex/keyboard support` });
       }
-      if ((r.width < 24 || r.height < 24) && (isNative || hasClick) && issues.length < 25) {
+      if ((r.width < 24 || r.height < 24) && (isNative || hasClick)) {
         issues.push({ selector: sel, kind: "tiny_target", detail: `${Math.round(r.width)}x${Math.round(r.height)}px < 24x24px` });
       }
-      if (tag === "input" && !el.getAttribute("aria-label") && !el.closest("label") && !(el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) && issues.length < 25) {
+      if (tag === "input" && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby") && !el.title && !el.closest("label") && !(el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`))) {
         issues.push({ selector: sel, kind: "unlabeled_control", detail: `Input placeholder-only: "${el.getAttribute("placeholder") || ""}"` });
       }
-      if ((tag === "button" || hasClick) && (!name || /^[×xX›‹<>+−\-•·]+$/.test(name)) && issues.length < 25) {
+      if ((tag === "button" || hasClick) && (!name || /^[×xX›‹<>+−\-•·]+$/.test(name))) {
         issues.push({ selector: sel, kind: "unlabeled_control", detail: `Missing or symbol-only label "${name}"` });
       }
       const words = (text) => (text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
       const shown = ["input", "select", "textarea"].includes(tag) ? "" : words(el.innerText);
-      if (el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby") && shown.length > 1 && shown.length <= 60 && !words(name).includes(shown) && issues.length < 25) {
+      if (el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby") && shown.length > 1 && shown.length <= 60 && !words(name).includes(shown)) {
         issues.push({ selector: sel, kind: "label_in_name", detail: `Shows "${shown}", but its accessible name is "${name}"` });
       }
-      if (parseInt(el.getAttribute("tabindex") || "0", 10) > 0 && issues.length < 25) {
+      if (parseInt(el.getAttribute("tabindex") || "0", 10) > 0) {
         issues.push({ selector: sel, kind: "focus_trap", detail: `Positive tabindex="${el.getAttribute("tabindex")}"` });
       }
     }
@@ -254,9 +315,12 @@
     }
 
     // --- Extended WCAG 2.2 Parity Checks ---
-    const MAX_ISSUES = 40;
-    if (!(document.documentElement.getAttribute("lang") || "").trim() && issues.length < MAX_ISSUES) {
+    if (!(document.documentElement.getAttribute("lang") || "").trim()) {
       issues.push({ selector: "html", kind: "missing_lang", detail: "Document <html> is missing a valid lang attribute (WCAG 3.1.1)" });
+    }
+
+    if (!document.querySelector("main, [role='main']")) {
+      issues.push({ selector: "body", kind: "missing_landmark", detail: "Page has no <main> landmark (WCAG 1.3.1 / 2.4.1)" });
     }
 
     const headingLevel = (el) => {
@@ -269,14 +333,14 @@
       const r = h.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && headingLevel(h) !== null;
     });
-    if (headings.length > 0 && issues.length < MAX_ISSUES) {
+    if (headings.length > 0) {
       if (!headings.some((h) => headingLevel(h) === 1)) {
         issues.push({ selector: selectorFor(headings[0]), kind: "heading_hierarchy", detail: "Page has headings but no visible <h1> (WCAG 1.3.1 / 2.4.6)" });
       }
       let prevLvl = 0;
       for (const h of headings) {
         const lvl = headingLevel(h);
-        if (prevLvl > 0 && lvl > prevLvl + 1 && issues.length < MAX_ISSUES) {
+        if (prevLvl > 0 && lvl > prevLvl + 1) {
           issues.push({ selector: selectorFor(h), kind: "heading_hierarchy", detail: `Heading skips from level ${prevLvl} to level ${lvl} (WCAG 1.3.1 / 2.4.6)` });
         }
         prevLvl = lvl;
@@ -289,7 +353,7 @@
       if (idVal) idCounts.set(idVal, (idCounts.get(idVal) || 0) + 1);
     }
     for (const [idVal, count] of idCounts.entries()) {
-      if (count > 1 && issues.length < MAX_ISSUES) {
+      if (count > 1) {
         issues.push({ selector: `#${CSS.escape(idVal)}`, kind: "duplicate_ids", detail: `Duplicate id="${idVal}" appears ${count} times (WCAG 4.1.2)` });
       }
     }
@@ -297,7 +361,8 @@
     for (const img of Array.from(document.querySelectorAll("img")).slice(0, 120)) {
       const r = img.getBoundingClientRect();
       if (r.width <= 2 || r.height <= 2) continue;
-      if (!img.hasAttribute("alt") && issues.length < MAX_ISSUES) {
+      if (img.getAttribute("role") === "presentation" || img.getAttribute("aria-hidden") === "true") continue;
+      if (!img.hasAttribute("alt")) {
         if (!img.id && !img.getAttribute("data-wf-ext-id")) img.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
         issues.push({ selector: selectorFor(img), kind: "missing_alt", detail: "Visible <img> is missing an alt attribute (WCAG 1.1.1)" });
       }
@@ -308,14 +373,13 @@
       if (media.tagName.toLowerCase() === "video" && (r.width <= 2 || r.height <= 2)) continue;
       const hasTrack = hasCaptions(media);
       const hasControls = media.hasAttribute("controls");
-      if ((!hasTrack || !hasControls) && issues.length < MAX_ISSUES) {
+      if ((!hasTrack || !hasControls)) {
         if (!media.id && !media.getAttribute("data-wf-ext-id")) media.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
         issues.push({ selector: selectorFor(media), kind: "uncaptioned_media", detail: `<${media.tagName.toLowerCase()}> missing captions track or controls (WCAG 1.2.2)` });
       }
     }
 
     for (const el of Array.from(document.querySelectorAll("body *")).slice(0, 300)) {
-      if (issues.length >= MAX_ISSUES) break;
       const st = getComputedStyle(el);
       if (st.animationName && st.animationName !== "none" && st.animationIterationCount === "infinite") {
         const r = el.getBoundingClientRect();
@@ -326,7 +390,6 @@
     }
 
     for (const animation of document.getAnimations().slice(0, 200)) {
-      if (issues.length >= MAX_ISSUES) break;
       const rate = flashesPerSecond(animation);
       if (!rate) continue;
       const el = animation.effect.target;
@@ -334,11 +397,16 @@
       issues.push({ selector: selectorFor(el), kind: "flash_hazard", detail: `${rate} flashes in one second; the limit is 3 (WCAG 2.3.1)` });
     }
 
+    for (const el of colorOnlyMarks()) {
+      if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
+      issues.push({ selector: selectorFor(el), kind: "color_only_indicator", detail: "Color is the only sign of the status: no text and no symbol (WCAG 1.4.1)" });
+    }
+
     const htmlExcerpt = (document.body?.outerHTML || "").replace(/<!--[\s\S]*?-->/g, "").slice(0, 6500);
     return {
       url: location.href,
       title: document.title || "",
-      issues,
+      issues: selectIssues(issues),
       html_excerpt: htmlExcerpt,
     };
   }

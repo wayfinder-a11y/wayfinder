@@ -98,7 +98,7 @@ async def test_extension_content_script_probes_parity_checks_and_lenses():
             "() => new Promise((res) => window.__wfHandler({ type: 'wf_probe' }, null, res))"
         )
         kinds = {i["kind"] for i in probe["issues"]}
-        for need in ("missing_lang", "heading_hierarchy", "duplicate_ids", "missing_alt", "uncaptioned_media", "uncontrolled_motion", "label_in_name"):
+        for need in ("missing_lang", "missing_landmark", "heading_hierarchy", "duplicate_ids", "missing_alt", "uncaptioned_media", "uncontrolled_motion", "label_in_name"):
             assert need in kinds, f"Extension probe missing {need}; got {sorted(kinds)}"
 
         # Check new empathy lenses mount cleanly
@@ -259,3 +259,38 @@ def test_assist_api_endpoints_with_mocked_engine(monkeypatch):
 
     r_tts = client.post("/api/assist/tts", json={"text": "Hello world"})
     assert r_tts.status_code == 200 and r_tts.json()["audio_b64"] == "UklGRg=="
+
+
+CROWDED_PAGE = """<!doctype html><html lang="en"><head><title>Crowded</title><style>
+  .cell { display: inline-block; width: 18px; height: 18px; cursor: pointer; }
+  .mark { display: block; width: 10px; height: 10px; border-radius: 50%; }
+</style></head><body><h1>Crowded</h1>
+<div>CELLS</div>
+<table><tr><td>North</td><td><i class="mark" id="m1" style="background:#c62828"></i></td></tr>
+<tr><td>South</td><td><i class="mark" id="m2" style="background:#2e7d32"></i></td></tr></table>
+<button id="alt"><img alt="Search" width="30" height="30" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></button>
+<button id="svg"><svg width="30" height="30"><title>Settings</title></svg></button>
+<span id="name">Close</span><button id="by" aria-labelledby="name">×</button>
+<button id="bare"><svg width="30" height="30"></svg></button>
+<div id="last" style="cursor:pointer;width:120px;height:40px">Send the form</div>
+</body></html>""".replace("CELLS", "".join(f'<div class="cell">{n}</div>' for n in range(1, 41)))
+
+
+@pytest.mark.asyncio
+async def test_extension_shows_each_different_barrier_on_a_crowded_page():
+    """40 calendar cells once filled the list of 25, and the last button was not in it."""
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await browser.new_page(viewport={"width": 1280, "height": 800})
+        await page.set_content(CROWDED_PAGE)
+        await page.evaluate("() => { window.chrome = { runtime: { onMessage: { addListener: (fn) => { window.__wfHandler = fn; } } } }; }")
+        await page.add_script_tag(content=(EXT_DIR / "content" / "patcher.js").read_text(encoding="utf-8"))
+        probe = await page.evaluate("() => new Promise((res) => window.__wfHandler({ type: 'wf_probe' }, null, res))")
+        await browser.close()
+    found = {(i["selector"], i["kind"]) for i in probe["issues"]}
+    assert ("#last", "non_semantic_clickable") in found
+    assert {s for s, kind in found if kind == "color_only_indicator"} == {"#m1", "#m2"}
+    assert {s for s, kind in found if kind == "unlabeled_control"} == {"#bare"}
+    kinds = [i["kind"] for i in probe["issues"]]
+    assert len(kinds) <= 45 and max(map(kinds.count, kinds)) <= 8
+    assert any("40 elements like this" in i["detail"] for i in probe["issues"])
