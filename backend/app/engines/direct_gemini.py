@@ -951,11 +951,14 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
                     thinking_config=types.ThinkingConfig(thinking_level="low"),
                 ),
             )
-            return PatchProposal(**PatchAnswer.model_validate(_extract_json_block(resp.text or "")).model_dump())
+            answer = PatchAnswer.model_validate(_extract_json_block(resp.text or ""))
+            if probe.issues and not (answer.css_patch.strip() or answer.js_patch.strip()):
+                raise EmptyAnswer("Gemini returned a repair without code")
+            return PatchProposal(**answer.model_dump())
 
         try:
             proposal = await self._with_retry(
-                lambda: self._first_answer(_call, backup_after=28.0), retries=2, timeout=65.0
+                lambda: self._first_answer(_call, backup_after=28.0), retries=3, timeout=65.0
             )
         finally:
             ms = int((time.perf_counter() - t0) * 1000)

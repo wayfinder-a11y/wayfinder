@@ -197,17 +197,23 @@ class BarrierItem(BaseModel):
 
 
 class PatchAnswer(BaseModel):
-    """What Gemini writes for a live repair. The source diff and the PR text are made later, from measured facts."""
+    """What Gemini writes for a live repair. The source diff and the PR text are made later, from measured facts.
+
+    The patch fields have no default: Gemini can leave out a field that is not required.
+    """
 
     summary: str
     expected_impact: str
-    barriers: list[BarrierItem] = Field(default_factory=list)
-    css_patch: str = ""
-    js_patch: str = ""
+    barriers: list[BarrierItem]
+    css_patch: str
+    js_patch: str
     pr_title: str = ""
 
 
 class PatchProposal(PatchAnswer):
+    barriers: list[BarrierItem] = Field(default_factory=list)
+    css_patch: str = ""
+    js_patch: str = ""
     unified_diff: str = ""
     pr_body: str = ""
     self_check_passed: bool = False

@@ -134,3 +134,28 @@ async def test_empty_answer_is_asked_again_and_is_not_a_blocked_user():
     )
     assert (action.kind, action.monologue) == ("blocked", "I cannot tell the dates apart.")
     assert answers == []
+
+
+@pytest.mark.asyncio
+async def test_repair_without_code_is_asked_again():
+    """A repair with a summary and no code was once applied, and the user stayed blocked."""
+    import json
+    from types import SimpleNamespace as NS
+
+    from app.models import DOMProbeFacts, DOMProbeIssue, PatchAnswer, PersonaId
+
+    assert {"barriers", "css_patch", "js_patch"} <= set(PatchAnswer.model_json_schema()["required"])
+
+    words = {"summary": "s", "expected_impact": "e"}
+    answers = [words, words | {"barriers": [], "css_patch": " ", "js_patch": ""}, words | {"barriers": [], "css_patch": "a { color: #000; }", "js_patch": ""}]
+
+    class Models:
+        async def generate_content(self, **_kwargs):
+            return NS(text=json.dumps(answers.pop(0)))
+
+    engine = DirectGeminiEngine(api_key="test_key")
+    engine._client = NS(aio=NS(models=Models()))  # type: ignore[assignment]
+    probe = DOMProbeFacts(issues=[DOMProbeIssue(wf_id="wf-1", selector="a", tag="a", kind="low_contrast", detail="d")])
+    patch = await engine.synthesize_patch(persona=PersonaId.VOICE_CONTROL, goal="g", probe=probe, steps=[], failing_jpeg=None)
+    assert patch.css_patch == "a { color: #000; }"
+    assert not answers
