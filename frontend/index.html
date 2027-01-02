@@ -4,6 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
+    <script>
+      // Set the theme before the first paint. Without this, a visitor with a light theme sees a dark flash. See useTheme.ts.
+      (function () {
+        var choice = null;
+        try {
+          choice = localStorage.getItem("wayfinder-theme");
+        } catch (e) {
+          // Storage is blocked: use the system theme
+        }
+        var theme = choice === "light" || choice === "dark" ? choice : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Wayfinder — Experience the Web in First Person</title>
     <meta name="description" content="Experience any site through 12 real disability lenses, test mobile 390px touch &amp; auth flows, auto-heal WCAG 2.2 barriers live with Gemini, and open verified PRs." />

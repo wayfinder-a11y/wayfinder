@@ -44,7 +44,9 @@ export function useTheme() {
   const toggleTheme = () => {
     setChoice((prev) => {
       const current = prev === "system" ? systemTheme : prev;
-      return current === "dark" ? "light" : "dark";
+      const next = current === "dark" ? "light" : "dark";
+      // Back to the system theme: follow the system again, and do not keep a fixed choice
+      return next === systemTheme ? "system" : next;
     });
   };
 
