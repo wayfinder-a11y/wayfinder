@@ -186,7 +186,7 @@ const FALLBACK_PERSONAS: PersonaOption[] = [
     label: "Vestibular & Motion Sensitivity",
     short_label: "Motion",
     description: "Tests prefers-reduced-motion: reduce and flags unstoppable animations or tickers.",
-    who_it_helps: "Users with vestibular disorders, vertigo, or motion-triggered migraines.",
+    who_it_helps: "People who get dizzy from motion on the screen.",
     try_it_prompt: "Scan for spinning icons, marquees, or tickers that ignore reduced-motion settings.",
     wcag_focus: ["2.3.3 Animation", "2.2.2 Pause, Stop, Hide"],
     simulation_badge: "Reduced-Motion Audit",
@@ -272,6 +272,7 @@ export default function App() {
   const [scrubStepId, setScrubStepId] = useState<string | null>(null);
 
   const didAutoPreviewRef = useRef(false);
+  const suggestedGoalRef = useRef<string | null>(null); // replace this task when another page opens, but never the words of the person
 
   useEffect(() => {
     document.title = ROUTE_TITLES[route];
@@ -378,8 +379,9 @@ export default function App() {
   useEffect(() => {
     if (!session.goalSuggestion || selectedPresetId) return;
     const isDemoDefault = presets.some((p) => p.default_goal === goal);
-    if (isDemoDefault || !goal.trim()) {
+    if (isDemoDefault || !goal.trim() || goal === suggestedGoalRef.current) {
       setGoal(session.goalSuggestion);
+      suggestedGoalRef.current = session.goalSuggestion;
     }
   }, [goal, presets, selectedPresetId, session.goalSuggestion]);
 
@@ -513,11 +515,13 @@ export default function App() {
             onToggleControl={session.setControlMode}
             isRunning={session.isRunning}
             connected={session.connected}
+            pageIsOpen={selectedPresetId !== null || session.openedUrls.includes(targetUrl.trim())}
             onSelectPreset={handleSelectPreset}
             onChangeUrl={(u) => {
               setTargetUrl(u);
               const match = presets.find((p) => p.url === u.trim());
               setSelectedPresetId(match ? match.id : null);
+              if (match) setGoal(match.default_goal);
             }}
             onChangeGoal={setGoal}
             goalSuggestion={session.goalSuggestion && session.goalSuggestion !== goal ? session.goalSuggestion : null}

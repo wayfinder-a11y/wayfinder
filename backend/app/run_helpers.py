@@ -5,6 +5,7 @@ import json
 import logging
 import re
 from collections import Counter
+from urllib.parse import urljoin, urlsplit
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -16,17 +17,38 @@ from app.protocols.browser import BrowserSession
 logger = logging.getLogger(__name__)
 
 
+# A link of the accessibility tree and its address, for example: - link "Blog": and below it - /url: blog/
+_LINK = re.compile(r'^ *- \'?link "((?:[^"\\]|\\.)+)"[^\n]*\n *- /url: "?([^"\n]*)', re.MULTILINE)
+_NOT_A_TASK = re.compile(
+    r"\b(?:home|log ?in|log ?out|sign ?(?:in|up|out)|register|delete|remove|buy|cookies?|privacy|terms|skip|more|here)\b", re.IGNORECASE
+)
+_FILE = re.compile(r"\.(?:pdf|zip|docx?|xlsx?|png|jpe?g|gif|mp[34])$", re.IGNORECASE)
+
+
+def _page(path: str) -> str:
+    return re.sub(r"index\.html?$", "", path).rstrip("/")
+
+
 def infer_goal(probe: DOMProbeFacts) -> str:
-    """Fast deterministic 1-sentence suggested journey goal for arbitrary external URLs."""
-    text = (probe.aria_snapshot + " " + probe.visible_text_excerpt).lower()
+    """A first task for any page, without a model: open one real link, because the page that opens shows a clear end."""
     title = (probe.title or "this page").strip()[:60]
-    if any(k in text for k in ("search", "searchbox", "query")):
-        return f"On {title}, focus the search input, enter a query, and inspect the main result or action button."
-    if any(k in text for k in ("sign in", "log in", "login", "email", "subscribe", "newsletter")):
-        return f"On {title}, navigate to the main form field, test keyboard labels and focus visibility, and reach the submit control."
-    if any(k in text for k in ("cookie", "accept", "consent", "privacy")):
-        return f"On {title}, dismiss any cookie/consent banner with the keyboard and reach the primary call-to-action."
-    return f"On {title}, tab through the primary navigation and activate the main link or button while checking focus and readability."
+    tree = probe.aria_snapshot
+    here = urlsplit(probe.url)
+    main = re.search(r"^ *- main\b", tree, re.MULTILINE)
+    links = []
+    for found in _LINK.finditer(tree):
+        name = found[1].replace('\\"', '"').strip()
+        target = urlsplit(urljoin(probe.url, found[2].strip()))
+        other_page = target.netloc == here.netloc and _page(target.path) != _page(here.path)
+        if not other_page or _FILE.search(target.path) or not 3 <= len(name) <= 80 or _NOT_A_TASK.search(name):
+            continue
+        in_main = bool(main and found.start() > main.start())
+        links.append((not in_main, " " not in name, len(links), name))
+    if links:
+        return f'On {title}, find the link "{min(links)[-1]}" and open it.'
+    if re.search(r"^ *- searchbox\b", tree, re.MULTILINE):
+        return f"On {title}, search for one word and check that the results appear."
+    return f"On {title}, go through the page and activate the main link or button."
 
 
 def leave_flashing_page(rate: float) -> AgentAction:

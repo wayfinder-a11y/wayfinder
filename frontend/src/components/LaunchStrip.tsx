@@ -26,6 +26,7 @@ interface LaunchStripProps {
   onToggleControl?: (enabled: boolean) => void;
   isRunning: boolean;
   connected: boolean;
+  pageIsOpen: boolean; // false while the address is new: the task still belongs to the page before
   onSelectPreset: (preset: DemoPreset) => void;
   onChangeUrl: (url: string) => void;
   onChangeGoal: (goal: string) => void;
@@ -104,6 +105,7 @@ export function LaunchStrip({
   onToggleControl,
   isRunning,
   connected,
+  pageIsOpen,
   onSelectPreset,
   onChangeUrl,
   onChangeGoal,
@@ -604,11 +606,11 @@ export function LaunchStrip({
           <button
             type="button"
             className="primary-cta"
-            disabled={!connected || !targetUrl.trim() || !goal.trim()}
-            onClick={onStart}
+            disabled={!connected || !targetUrl.trim() || (pageIsOpen && !goal.trim())}
+            onClick={pageIsOpen ? onStart : onPreview}
           >
             <Play size={14} aria-hidden="true" />
-            <span>Run AI Audit &amp; Heal</span>
+            <span>{pageIsOpen ? "Run AI Audit & Heal" : "Open this page first"}</span>
           </button>
         )}
       </div>

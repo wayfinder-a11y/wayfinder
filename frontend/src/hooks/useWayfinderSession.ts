@@ -67,6 +67,9 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const [previewSlipMessage, setPreviewSlipMessage] = useState<string | null>(null);
   const [voiceResult, setVoiceResult] = useState<VoiceResult | null>(null);
   const [goalSuggestion, setGoalSuggestion] = useState<string | null>(null);
+  // The address as the person typed it, and as the server opened it
+  const askedUrlRef = useRef<string | null>(null);
+  const [openedUrls, setOpenedUrls] = useState<string[]>([]);
   const [stepFrames, setStepFrames] = useState<Record<string, string>>({});
   const [stepOverlays, setStepOverlays] = useState<Record<string, OverlayTelemetry>>({});
   const [progress, setProgress] = useState<ProgressUpdate | null>(null);
@@ -270,9 +273,11 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setAuthSecretNames(Array.isArray(msg.secret_names) ? msg.secret_names : []);
             break;
           case "site_loaded":
+            askedUrlRef.current = null;
             if (msg.site) setLoadedSite(msg.site);
             break;
           case "preview_ready":
+            setOpenedUrls([askedUrlRef.current, msg.target_url].filter((u): u is string => typeof u === "string"));
             setStudioMode("feel");
             setPhase("idle");
             setTakeControl(true);
@@ -517,6 +522,8 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
       device: DeviceProfile = "desktop",
       auth?: AuthConfig | null,
     ) => {
+      askedUrlRef.current = targetUrl.trim();
+      setOpenedUrls([]);
       setPreviewSlipMessage(null);
       setGoalSuggestion(null);
       setCaption(null);
@@ -631,6 +638,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     previewSlipMessage,
     voiceResult,
     goalSuggestion,
+    openedUrls,
     progress,
     stepFrames,
     stepOverlays,
