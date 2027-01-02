@@ -26,7 +26,7 @@ Compact 1-page reference for humans and AI coding agents. See [AGENTS.md](../AGE
 | `backend/app/git_pr.py` | Source diff generation & real GitHub PR / GitLab MR / Bitbucket PR creation |
 | `backend/app/demos/` | 4 built-in accessible-defect demos (`checkout`, `civic-portal`, `saas-billing`, `media-hub`) |
 | `frontend/src/pages/` | `ShowcasePage` (`/`), `CabinetPage` (`/cabinet`), `ImpactPage` (`/impact`), `HowItWorksPage` (`/how-it-works`), `ExtensionPage` (`/extension`), `BrandPage` (`/brand`) |
-| `frontend/src/components/` | `StudioHeader`, `LaunchStrip`, `EmpathyPicker`, `BrowserTheater` (parts in `theater/`), `A2UIRenderer`, `AuthModal`, `AuthSecretsDialog`, `PullRequestDialog`, `SiteFooter`, `WayfinderLogo` |
+| `frontend/src/components/` | `StudioHeader`, `LaunchStrip`, `EmpathyPicker`, `BrowserTheater` (parts in `theater/`), Cabinet cards and dialogs (`cabinet/`), `A2UIRenderer`, `AuthModal`, `AuthSecretsDialog`, `PullRequestDialog`, `SiteFooter`, `WayfinderLogo` |
 | `frontend/src/utils/exportReport.ts` | Responsive HTML report (`@container` stacked table), JSON/Markdown exports, `formatReadableDiff`, `formatReadableCss` |
 | `extension/` | MV3 Chrome Extension v2.0.0 (**Assist Me** default + **Dev Simulator**), strictly CSP-safe |
 | `scripts/verify_e2e_a11y.py` | Offline `axe-core` + mobile layout (`320px–1440px`, dark/light) + HTML report + Auth/Heal checks |

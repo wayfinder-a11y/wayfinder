@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import json
 import os
 import subprocess
@@ -13,7 +14,7 @@ import time
 from pathlib import Path
 
 import httpx
-from playwright.async_api import Page, Route, WebSocketRoute, async_playwright
+from playwright.async_api import Dialog, Page, Route, WebSocketRoute, async_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 AXE_JS = ROOT / "frontend" / "node_modules" / "axe-core" / "axe.min.js"
@@ -47,6 +48,95 @@ def wait_up() -> None:
             pass
         time.sleep(0.3)
     raise RuntimeError("Local Uvicorn failed to start for E2E audit")
+
+
+async def run_axe(page: Page) -> list[dict]:
+    return await page.evaluate("""async () => {
+        const res = await axe.run(document, {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
+        });
+        return res.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, target: v.nodes[0]?.target }));
+    }""")
+
+
+async def check_cabinet(page: Page, axe_source: str) -> list[dict]:
+    """Uses a simulated guest account and a simulated Cabinet API: no Firebase call and no stored data."""
+    def part(data: dict) -> str:
+        return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
+
+    now = int(time.time())
+    token = f"{part({'alg': 'none'})}.{part({'sub': 'guest', 'user_id': 'guest', 'iat': now, 'exp': now + 3600})}.x"
+    site = {
+        "id": "s1", "name": "Staging shop", "url": "https://staging.example.com", "default_goal": "Buy", "default_device": "desktop",
+        "default_persona": "low_vision", "vcs_connection_id": "v1", "repo_full_name": "me/shop", "repo_branch": "main",
+        "repo_file_path": "", "has_auth": True, "auth_summary": "1 header", "last_before_issues": None,
+    }
+    conn = {"id": "v1", "provider": "github", "label": "Work GitHub", "account_handle": "me", "base_url": "", "auth_mode": "pat"}
+    sites, sent, asked = [site], [], []
+    refuse = True
+
+    async def on_config(route: Route) -> None:
+        await route.fulfill(json={"enabled": True, "apiKey": "x", "authDomain": "x.local", "projectId": "x", "appId": "1:1:web:1"})
+
+    async def on_identity(route: Route) -> None:
+        if "lookup" in route.request.url:
+            await route.fulfill(json={"users": [{"localId": "guest"}]})
+        else:
+            await route.fulfill(json={"idToken": token, "refreshToken": "r", "expiresIn": "3600", "localId": "guest"})
+
+    async def on_cabinet(route: Route) -> None:
+        method, path = route.request.method, route.request.url.split("/api/cabinet", 1)[1]
+        if path == "/vcs/providers":
+            await route.continue_()
+        elif method == "GET":
+            await route.fulfill(json=sites if path == "/sites" else [conn] if path == "/vcs" else [])
+        else:
+            sent.append(f"{method} {path}")
+            if method == "DELETE":
+                sites.clear()
+            if method == "POST" and refuse:
+                await route.fulfill(status=422, json={"detail": [{"loc": ["body", "url"], "msg": "This address does not work"}]})
+            else:
+                await route.fulfill(json=site)
+
+    async def on_question(dialog: Dialog) -> None:
+        asked.append(dialog.message)
+        await dialog.accept()
+
+    page.on("dialog", on_question)
+    await page.route("**/api/firebase-config", on_config)
+    await page.route("**identitytoolkit**", on_identity)
+    await page.route("**/api/cabinet/**", on_cabinet)
+    await page.goto(f"{BASE}/cabinet", wait_until="networkidle")
+    await page.get_by_role("button", name="Try Instant Guest Cabinet").click()
+    await page.get_by_role("button", name="Edit Staging shop").wait_for(timeout=8000)
+    await page.add_script_tag(content=axe_source)
+    violations = await run_axe(page)
+    dialog = page.locator("dialog[open]")
+
+    # The saved login data is never shown, so an empty form must not delete it
+    await page.get_by_role("button", name="Auth Vault for Staging shop").click()
+    violations += await run_axe(page)
+    await dialog.locator(".primary-cta, .btn-emerald").last.click()
+    await dialog.wait_for(state="detached", timeout=2000)
+    assert sent == [], sent
+
+    # An error shows in the dialog, where the user is
+    await page.get_by_role("button", name="Add Website").click()
+    await dialog.get_by_label("Site Name").fill("Shop")
+    await dialog.get_by_role("button", name="Add Website").click()
+    await dialog.get_by_role("alert").get_by_text("url: This address does not work").wait_for(timeout=2000)
+    violations += await run_axe(page)
+    refuse = False
+    await dialog.get_by_role("button", name="Add Website").click()
+    await page.get_by_role("status").get_by_text('Saved "Shop"').wait_for(timeout=2000)
+
+    sent.clear()
+    await page.get_by_role("button", name="Delete Staging shop").click()
+    await page.get_by_role("heading", name="Saved Websites (0)").wait_for(timeout=2000)
+    assert len(asked) == 1 and sent == ["DELETE /sites/s1"], (asked, sent)
+    assert await page.evaluate("document.activeElement.tagName") == "H2", "A delete loses the keyboard focus"
+    return violations
 
 
 async def check_results(page: Page, axe_source: str) -> list[dict]:
@@ -85,14 +175,6 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     generate = dialog.locator(".card-actions .primary-cta")
     result = dialog.get_by_text("UNIFIED GIT DIFF · ")
 
-    async def run_axe() -> list[dict]:
-        return await page.evaluate("""async () => {
-            const res = await axe.run(document, {
-                runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
-            });
-            return res.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, target: v.nodes[0]?.target }));
-        }""")
-
     # The start button goes away. The focus must stay in the panel.
     await page.add_script_tag(content=axe_source)
     await page.get_by_role("button", name="Run Audit with").focus()
@@ -117,7 +199,7 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     await page.get_by_role("button", name="Compare Before / After").click()
     await page.get_by_role("slider", name="Compare Before and After").wait_for(timeout=2000)
     assert await page.locator(".stage-frame-box button").count() == 0, "A drag handle is a Tab stop without a function"
-    violations = await run_axe()
+    violations = await run_axe(page)
     await page.get_by_role("button", name="Back to Live").click()
 
     await open_button.click()
@@ -126,7 +208,7 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     await dialog.get_by_text("generating diff").wait_for(timeout=2000)
     assert await generate.evaluate("el => el === document.activeElement"), "The busy button loses the keyboard focus"
     await result.wait_for(timeout=4000)
-    violations += await run_axe()
+    violations += await run_axe(page)
 
     await dialog.get_by_role("button", name="GitHub Repo").click()
     await dialog.get_by_label("GitHub Repository").fill("owner/first")
@@ -463,6 +545,16 @@ async def main() -> int:
                         print(f"ISSUE audit_results@{theme}: {viol_pr}")
                     interactive_checks.append(f"audit_results@{theme}")
                     await ctx_pr.close()
+
+                # 3d. Private Cabinet after a sign-in
+                for theme in THEMES:
+                    ctx_cab = await browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme=theme)
+                    viol_cab = await check_cabinet(await ctx_cab.new_page(), axe_source)
+                    if viol_cab:
+                        total_violations += len(viol_cab)
+                        print(f"ISSUE cabinet@{theme}: {viol_cab}")
+                    interactive_checks.append(f"cabinet_signed_in@{theme}")
+                    await ctx_cab.close()
 
                 # 4. Mobile 390x844 /studio 2-bar + bottom-sheet audit
                 for theme in THEMES:

@@ -8,7 +8,9 @@ interface AuthSecretsDialogProps {
   onClose: () => void;
   value: AuthConfig;
   onSave: (config: AuthConfig | null) => void;
-  onInsertPlaceholder: (token: string) => void;
+  onInsertPlaceholder?: (token: string) => void;
+  /** The saved values are never sent to the browser, so an empty form must not delete them. */
+  writeOnly?: boolean;
 }
 
 type AuthTab = "headers" | "cookies" | "storage" | "secrets";
@@ -51,6 +53,7 @@ export function AuthSecretsDialog({
   value,
   onSave,
   onInsertPlaceholder,
+  writeOnly = false,
 }: AuthSecretsDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
@@ -142,7 +145,8 @@ export function AuthSecretsDialog({
       session_storage: fromRows(ssRows),
       secrets: secretsRec,
     };
-    onSave(hasAnyAuth(nextCfg) ? nextCfg : null);
+    if (hasAnyAuth(nextCfg)) onSave(nextCfg);
+    else if (!writeOnly) onSave(null);
     dialogRef.current?.close();
   };
 
@@ -181,8 +185,17 @@ export function AuthSecretsDialog({
         <div className="auth-sec-banner">
           <ShieldCheck size={16} aria-hidden="true" style={{ color: "var(--accent-emerald)", flexShrink: 0 }} />
           <span>
-            <strong>In-memory only · Origin-scoped · Never sent to Gemini.</strong> Headers, cookies, and storage
-            apply strictly to the exact target origin and wipe automatically when your session closes.
+            {writeOnly ? (
+              <>
+                <strong>Encrypted with Cloud KMS · Origin-scoped · Never sent to Gemini.</strong> Saved values are never
+                shown here. New values replace <strong>all</strong> saved values. To delete them, select Clear All.
+              </>
+            ) : (
+              <>
+                <strong>In-memory only · Origin-scoped · Never sent to Gemini.</strong> Headers, cookies, and storage
+                apply strictly to the exact target origin and wipe automatically when your session closes.
+              </>
+            )}
           </span>
         </div>
 
@@ -423,16 +436,18 @@ export function AuthSecretsDialog({
                       autoComplete="off"
                       onChange={(e) => updateRow(setSecretRows, row.id, "value", e.target.value)}
                     />
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      disabled={!token}
-                      onClick={() => onInsertPlaceholder(`{{${token}}}`)}
-                      title={`Insert {{${token}}} into Goal`}
-                    >
-                      <KeyRound size={13} aria-hidden="true" />
-                      <span>Use</span>
-                    </button>
+                    {onInsertPlaceholder && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={!token}
+                        onClick={() => onInsertPlaceholder(`{{${token}}}`)}
+                        title={`Insert {{${token}}} into Goal`}
+                      >
+                        <KeyRound size={13} aria-hidden="true" />
+                        <span>Use</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="icon-btn"

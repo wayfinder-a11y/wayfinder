@@ -3,6 +3,7 @@ import { Check, Code2, Copy, Download, ExternalLink, FileCode2, GitBranch, GitPu
 import { useAuth } from "../hooks/useAuth";
 import type { CreatePRResponse, PatchProposal, RunSummary, SourceDiffResponse, VCSConnectionDTO, VCSRepoItem } from "../types";
 import { formatReadableCss, formatReadableDiff } from "../utils/exportReport";
+import { apiErrorText } from "../utils/apiError";
 
 interface PullRequestDialogProps {
   open: boolean;
@@ -190,7 +191,7 @@ export function PullRequestDialog({
         body: JSON.stringify(payload),
       });
       const data = await resp.json();
-      if (!resp.ok) throw new Error(data.detail || "Failed to generate source diff.");
+      if (!resp.ok) throw new Error(apiErrorText(data, "Failed to generate source diff."));
       if (changeKeyRef.current !== requestKey) {
         setError("The patch or the target changed while Gemini worked. Generate the source diff again.");
         return;
@@ -233,7 +234,7 @@ export function PullRequestDialog({
         }),
       });
       const data = await resp.json();
-      if (!resp.ok) throw new Error(data.detail || "GitHub PR creation failed.");
+      if (!resp.ok) throw new Error(apiErrorText(data, "GitHub PR creation failed."));
       setPrResult(data);
       onPRCreated(data.pr_url);
     } catch (err: any) {
