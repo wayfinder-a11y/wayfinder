@@ -177,9 +177,14 @@ function showAssistOutput(title, textForSpeech, buildBodyFn) {
   btnReadAloud.hidden = !lastReadAloudText;
 }
 
+// "disabled" would move the keyboard focus to the start of the panel
+const isBusy = (button) => button.getAttribute("aria-disabled") === "true";
+const setBusy = (button, busy) => button.setAttribute("aria-disabled", String(busy));
+
 async function runDescribe(showErrors = true) {
+  if (isBusy(btnDescribe)) return;
   clearAlert();
-  btnDescribe.disabled = true;
+  setBusy(btnDescribe, true);
   setStatus("Describing…");
   try {
     const tab = await getHttpTab();
@@ -246,13 +251,14 @@ async function runDescribe(showErrors = true) {
     if (showErrors) showAlert(err.message || "Could not describe elements.");
     setStatus("Error");
   } finally {
-    btnDescribe.disabled = false;
+    setBusy(btnDescribe, false);
   }
 }
 
 async function runSimplify(fallbackSelection = "") {
+  if (isBusy(btnSimplify)) return;
   clearAlert();
-  btnSimplify.disabled = true;
+  setBusy(btnSimplify, true);
   setStatus("Simplifying…");
   try {
     const tab = await getHttpTab();
@@ -302,7 +308,7 @@ async function runSimplify(fallbackSelection = "") {
     showAlert(err.message || "Could not simplify content.");
     setStatus("Error");
   } finally {
-    btnSimplify.disabled = false;
+    setBusy(btnSimplify, false);
   }
 }
 
@@ -373,8 +379,9 @@ backendInput.addEventListener("change", async () => {
 });
 
 btnHeal.addEventListener("click", async () => {
+  if (isBusy(btnHeal)) return;
   clearAlert();
-  btnHeal.disabled = true;
+  setBusy(btnHeal, true);
   setStatus("Auditing…");
   try {
     const tab = await getHttpTab();
@@ -422,7 +429,7 @@ btnHeal.addEventListener("click", async () => {
     showAlert(err.message || "Failed to heal current tab.");
     setStatus("Error");
   } finally {
-    btnHeal.disabled = false;
+    setBusy(btnHeal, false);
   }
 });
 

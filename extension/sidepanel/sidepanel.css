@@ -105,7 +105,7 @@ body {
   gap: 10px;
 }
 .sp-panel { display: flex; flex-direction: column; gap: 10px; }
-.sp-panel[hidden] { display: none; }
+[hidden] { display: none !important; }
 
 .card,
 .lens-box {
@@ -200,14 +200,15 @@ summary:focus-visible {
   color: #ffffff;
   border: none;
 }
-.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-primary[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
 .btn-secondary {
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--border);
   font-size: 12px;
 }
-.btn-secondary:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-secondary:disabled,
+.btn-secondary[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
 .btn-pill {
   min-height: 28px;
   padding: 3px 10px;
