@@ -55,7 +55,6 @@ class SpeechEngine(GeminiClient):
         *,
         persona: PersonaId,
         text: str,
-        mood: str = "neutral",
         on_activity: ModelActivityCallback | None = None,
     ) -> str | None:
         """Generate expressive first-person speech via Gemini 3.8 Flash TTS with caching & timeout."""
@@ -64,12 +63,7 @@ class SpeechEngine(GeminiClient):
             return None
 
         spec = PERSONA_SPECS[persona]
-        if mood == "blocked":
-            styled = f"Speak with mild, authentic human frustration and a brief sigh: <sigh> {clean}"
-        elif mood == "relieved":
-            styled = f"Speak with genuine warmth and relief: {clean}"
-        else:
-            styled = f"Speak naturally and concisely as someone navigating a website: {clean}"
+        styled = f"Read this aloud in a calm, clear voice: {clean}"
 
         cache_key = hashlib.sha256(f"{spec.voice_name}:{styled}".encode()).hexdigest()
         if cache_key in self._tts_cache:

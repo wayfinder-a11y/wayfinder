@@ -69,7 +69,6 @@ class AgentEngine(Protocol):
         *,
         persona: PersonaId,
         text: str,
-        mood: str = "neutral",
         on_activity: ModelActivityCallback | None = None,
     ) -> str | None: ...
 

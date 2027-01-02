@@ -1400,12 +1400,7 @@ class WayfinderSessionController:
 
             # Fire Gemini 3.8 Flash TTS non-blocking in background
             if payload.enable_tts and action.monologue:
-                mood = "neutral"
-                if action.kind == "blocked" or target_slip:
-                    mood = "blocked"
-                elif action.kind == "complete" or phase_tag == "after":
-                    mood = "relieved" if action.kind == "complete" else "neutral"
-                self._track_bg(self._emit_tts_async(step_record, payload.persona, action.monologue, mood))
+                self._track_bg(self._emit_tts_async(step_record, payload.persona, action.monologue))
 
             # Run fast ~143ms Decision 2 evaluation + emit step thumbnail for post-run timeline scrubbing
             post_jpeg = await browser.capture_jpeg(quality=58)
@@ -1467,12 +1462,11 @@ class WayfinderSessionController:
         return f"Pressed {action.name} {len(heard)} times. Controls heard in order: {', '.join(heard)}."
 
     async def _emit_tts_async(
-        self, step_record: StepRecord, persona: PersonaId, text: str, mood: str
+        self, step_record: StepRecord, persona: PersonaId, text: str
     ) -> None:
         wav_b64 = await self._engine.synthesize_speech(
             persona=persona,
             text=text,
-            mood=mood,
             on_activity=self._emit_activity,
         )
         if self._cancel_event.is_set():
