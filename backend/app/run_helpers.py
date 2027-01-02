@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from app.drivers.target_url import PageLoadError
 from app.models import AgentAction, DOMProbeFacts, DOMProbeIssue
+from app.protocols.browser import BrowserSession
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +63,32 @@ def measured_repairs(probe: DOMProbeFacts) -> tuple[str, str]:
             js.append(f'{found} el.removeAttribute("aria-label"); el.removeAttribute("aria-labelledby"); }}); // the visible text is the name (WCAG 2.5.3)')
         elif issue.kind == "heading_hierarchy" and issue.heading_level:
             js.append(f'{found} el.setAttribute("aria-level", "{issue.heading_level}"); }}); // no gap in the heading levels (WCAG 1.3.1)')
+    trap = probe.keyboard_audit.trap_selectors if probe.keyboard_audit else []
+    if trap:
+        inside = json.dumps(", ".join(trap))
+        js.append(
+            "if (!document.documentElement.dataset.wfTabFree) { document.documentElement.dataset.wfTabFree = '1'; "
+            f'window.addEventListener("keydown", (e) => {{ if (e.key === "Tab" && e.target.closest && e.target.closest({inside})) '
+            "e.stopImmediatePropagation(); }, true); } // the Tab key leaves this group again (WCAG 2.1.2)"
+        )
     return "\n".join(dict.fromkeys(css)), "\n".join(dict.fromkeys(js))
+
+
+async def add_keyboard_trap(browser: BrowserSession, probe: DOMProbeFacts) -> None:
+    """Press the Tab key through the page. A trap is a finding, the same as the findings of the DOM probe."""
+    try:
+        probe.keyboard_audit = audit = await browser.audit_keyboard_navigation(max_tabs=40)
+    except Exception:
+        return  # the other findings are still correct
+    if audit.trap_selectors:
+        names = ", ".join(audit.trap_selectors)
+        detail = f"The Tab key never leaves {names}, so a keyboard user cannot reach the rest of the page (WCAG 2.1.2)."
+        probe.issues.append(DOMProbeIssue(wf_id="wf-trap", selector=audit.trap_selectors[0], tag="", kind="keyboard_trap", detail=detail))
+
+
+def open_findings(probe: DOMProbeFacts) -> list[DOMProbeIssue]:
+    """The findings that code can still repair. Real captions need a person."""
+    return [issue for issue in probe.issues if issue.kind != "uncaptioned_media"]
 
 
 def describe_load_error(exc: Exception) -> str:

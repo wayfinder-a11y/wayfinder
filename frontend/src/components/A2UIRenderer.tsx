@@ -358,7 +358,7 @@ export function A2UIRenderer({
                   <div className="card-top-row">
                     <span className="status-chip success">
                       <Code2 size={13} aria-hidden="true" />
-                      GEMINI 4 NEON PATCH
+                      GEMINI PATCH
                     </span>
                     <span className={`status-chip ${p.selfCheckPassed ? "success" : "amber"}`}>
                       {p.selfCheckPassed ? "✓ 0 JS Errors" : "Check Warning"}

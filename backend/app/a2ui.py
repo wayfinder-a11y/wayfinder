@@ -16,7 +16,8 @@ from app.models import (
 
 # Deterministic WCAG 2.2 metadata mapping: kind -> (criterion label, conformance level, severity)
 WCAG_KIND_META: dict[str, tuple[str, str, str]] = {
-    "focus_trap": ("2.1.2 No Keyboard Trap", "A", "critical"),
+    "keyboard_trap": ("2.1.2 No Keyboard Trap", "A", "critical"),
+    "focus_trap": ("2.4.3 Focus Order", "A", "serious"),
     "non_semantic_clickable": ("2.1.1 Keyboard", "A", "critical"),
     "unlabeled_control": ("4.1.2 Name, Role, Value", "A", "critical"),
     "label_in_name": ("2.5.3 Label in Name", "A", "serious"),
@@ -41,7 +42,8 @@ WCAG_KIND_META: dict[str, tuple[str, str, str]] = {
 
 # Short plain names for the labels on the live page
 FINDING_NAMES: dict[str, str] = {
-    "focus_trap": "Keyboard gets stuck",
+    "keyboard_trap": "Keyboard gets stuck",
+    "focus_trap": "Tab order jumps",
     "non_semantic_clickable": "Keyboard cannot use this",
     "unlabeled_control": "No name",
     "label_in_name": "Hidden name is different",
@@ -113,7 +115,7 @@ def compile_quick_scan_surface(
             (
                 0,
                 "A",
-                "focus_trap",
+                "keyboard_trap",
                 (ka.trap_selectors[0] if ka.trap_selectors else "document"),
                 {
                     "barrierId": "qs-kb-trap",

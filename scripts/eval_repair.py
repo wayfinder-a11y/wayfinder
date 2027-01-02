@@ -12,7 +12,7 @@ findings, asks Gemini for a repair, adds the repair to the page, and then measur
 
 Examples:
   .venv/bin/python scripts/eval_repair.py --setups gemini-4-neon,gemini-helium --repeat 2
-  .venv/bin/python scripts/eval_repair.py --setups "gemini-4-neon>gemini-helium"     # plan > code
+  .venv/bin/python scripts/eval_repair.py --setups gemini-helium+gemini-4-neon    # as in production: the second model repairs the rest
 The exit code is 1 when a setup does not pass the gate. Calls to Gemini cost money: about $0.04 to $0.10 for each case.
 """
 from __future__ import annotations
@@ -141,7 +141,7 @@ async def do_task(page: Any, steps: list[Step], expect: tuple[str, str]) -> str:
 
 async def run_case(driver: Any, engine: Any, case: dict[str, Any], setup: str) -> dict[str, Any]:
     from app.models import PersonaId
-    from app.run_helpers import measured_repairs
+    from app.run_helpers import add_keyboard_trap, measured_repairs, open_findings
 
     row: dict[str, Any] = {"setup": setup, "page": case["page"], "persona": case["persona"], "injected": False, "error": ""}
     log: list[tuple[str, int, int]] = []
@@ -155,7 +155,7 @@ async def run_case(driver: Any, engine: Any, case: dict[str, Any], setup: str) -
             raise RuntimeError(f"{url} did not open")
         before = await session.probe_dom()
         axe_before = await axe_rules(page)
-        before.keyboard_audit = await session.audit_keyboard_navigation(max_tabs=60)
+        await add_keyboard_trap(session, before)
         picture = await session.capture_jpeg(quality=70)
         started = time.perf_counter()
         request = {"persona": PersonaId(case["persona"]), "goal": case["goal"], "probe": before, "steps": [], "failing_jpeg": picture}
@@ -163,7 +163,7 @@ async def run_case(driver: Any, engine: Any, case: dict[str, Any], setup: str) -
         ok, notes, _ = await session.inject_patch(patch.css_patch, patch.js_patch)
         row["first_try"] = ok
         if not ok:
-            patch = await engine.synthesize_patch(**request, retry_error=notes)
+            patch = await engine.synthesize_patch(**request, retry_error=notes, expert=True)
             ok, notes, _ = await session.inject_patch(patch.css_patch, patch.js_patch)
         row.update(seconds=round(time.perf_counter() - started, 1), injected=ok, error="" if ok else notes[:200], before=len(before.issues))
 
@@ -171,15 +171,33 @@ async def run_case(driver: Any, engine: Any, case: dict[str, Any], setup: str) -
             await session.navigate(url)
             await session.inject_patch(css, js)
             await page.wait_for_timeout(300)
-            return [i for i in (await session.probe_dom()).issues if i.kind != "uncaptioned_media"]
+            probe = await session.probe_dom()
+            await add_keyboard_trap(session, probe)
+            return probe
 
-        found = await repaired(patch.css_patch, patch.js_patch)
-        row["raw"] = len(found)
-        css, js = patch.css_patch, patch.js_patch
-        if found:
-            more_css, more_js = measured_repairs(await session.probe_dom())
-            css, js = f"{css}\n{more_css}", f"{js}\n{more_js}"
-            found = await repaired(css, js)
+        async def measure(patch: Any) -> tuple[Any, int]:
+            """Add the measured corrections to the patch, as the app does."""
+            probe = await repaired(patch.css_patch, patch.js_patch)
+            raw = len(open_findings(probe))
+            more_css, more_js = measured_repairs(probe)
+            if more_css or more_js:
+                patch.css_patch, patch.js_patch = f"{patch.css_patch}\n{more_css}", f"{patch.js_patch}\n{more_js}"
+                probe = await repaired(patch.css_patch, patch.js_patch)
+            return probe, raw
+
+        probe, row["raw"] = await measure(patch)
+        if engine.repair_model != engine.expert_model and open_findings(probe):
+            row["expert"] = len(open_findings(probe))
+            rest_probe = probe.model_copy(update={"issues": open_findings(probe)})
+            note = "The first patch stays active, and the page below already contains it. Return only the additional changes."
+            rest = await engine.synthesize_patch(**{**request, "probe": rest_probe}, retry_error=note, expert=True)
+            both = patch.followed_by(rest)
+            new_probe, _ = await measure(both)
+            if len(open_findings(new_probe)) < len(open_findings(probe)):
+                patch, probe = both, new_probe
+            row["seconds"] = round(time.perf_counter() - started, 1)
+        css, js, found = patch.css_patch, patch.js_patch, open_findings(probe)
+        await repaired(css, js)
         row["left"] = len(found)
         row["left_kinds"] = sorted(f"{i.kind}:{i.selector}" for i in found)
         row["new_axe"] = sorted(await axe_rules(page) - axe_before)
@@ -238,9 +256,9 @@ async def evaluate(args: argparse.Namespace) -> int:
 
     async def one(setup: str, case: dict[str, Any]) -> dict[str, Any]:
         async with limit:
-            planner, _, coder = setup.rpartition(">")
+            first, _, second = setup.partition("+")
             engine = DirectGeminiEngine()
-            engine.repair_models = (planner, coder)
+            engine.repair_model, engine.expert_model = first, second or first
             row = await run_case(driver, engine, case, setup)
             problem = row["error"] or row.get("task_problem") or "ok"
             print(f"{setup:28} {row['page']:13} {row.get('before')} -> {row.get('raw')} -> {row.get('left')}  {row.get('seconds')} s  ${row['cost']}  {problem}", flush=True)
@@ -259,7 +277,7 @@ async def evaluate(args: argparse.Namespace) -> int:
         print(json.dumps(result))
         print("  GATE:", "pass" if not problems else "FAIL: " + "; ".join(problems))
     if args.out:
-        Path(args.out).write_text(json.dumps({"healer": settings.model_healer, "results": results, "rows": rows}, indent=1), encoding="utf-8")
+        Path(args.out).write_text(json.dumps({"production": f"{settings.model_repair}+{settings.model_healer}", "results": results, "rows": rows}, indent=1), encoding="utf-8")
     return int(failed)
 
 
@@ -294,7 +312,7 @@ def serve_pages() -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--setups", default="gemini-4-neon", help='Model names with commas. "plan>code" uses one model to plan and one to write')
+    parser.add_argument("--setups", default="gemini-helium+gemini-4-neon", help='Model names with commas. "a+b": model b repairs what model a leaves open')
     parser.add_argument("--pages", default="", help="Page names with commas (default: all)")
     parser.add_argument("--urls", default="", help="Public pages with commas, in place of the demo pages. Only for pages that you may test")
     parser.add_argument("--repeat", type=int, default=1)

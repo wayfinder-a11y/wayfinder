@@ -519,7 +519,7 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
                 <Wrench size={22} className="promo-card-icon emerald-icon" aria-hidden="true" />
                 <h3>Gemini tries, then repairs</h3>
                 <p>
-                  Gemini Helium tries the same task through the same lens and says where it gets stuck. Gemini 4 Neon
+                  Gemini Helium tries the same task through the same lens and says where it gets stuck. Gemini
                   then writes a small patch. A safety filter checks the patch before it goes into the page.
                 </p>
               </article>

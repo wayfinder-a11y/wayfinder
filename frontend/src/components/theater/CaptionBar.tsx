@@ -47,7 +47,7 @@ export function CaptionBar({
         <div className="caption-meta">
           <span>
             {phase === "heal"
-              ? "GEMINI 4 NEON · REPAIR"
+              ? "GEMINI · REPAIR"
               : stepCaption
                 ? `${stepCaption.phase.toUpperCase()} · ${stepCaption.actionSummary}`
                 : studioMode === "feel"

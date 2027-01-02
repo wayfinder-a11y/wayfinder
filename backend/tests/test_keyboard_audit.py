@@ -12,6 +12,8 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.config import DEMOS_DIR
 from app.drivers.playwright_cdp import PlaywrightCDPSession
+from app.models import DOMProbeFacts
+from app.run_helpers import add_keyboard_trap, measured_repairs
 
 
 ACCESSIBLE_HTML = """<!doctype html>
@@ -130,3 +132,36 @@ async def test_controls_after_the_last_key_press_are_not_skipped(presses, skippe
         audit = await PlaywrightCDPSession(ctx, page).audit_keyboard_navigation(max_tabs=presses)
         await browser.close()
     assert audit.skipped_clickable_selectors == skipped
+
+
+TRAP = """<!doctype html><html lang="en"><title>t</title><body><a id="top" href="#1">Top</a><div id="box" {role}><button id="a">A</button><button id="b">B</button></div><a id="end" href="#2">End</a>
+<script>document.getElementById("b").addEventListener("keydown", (e) => {{ if (e.key === "Tab") {{ e.preventDefault(); document.getElementById("a").focus(); }} }});</script></body></html>"""
+
+
+@pytest.mark.asyncio
+async def test_a_trap_is_a_finding_and_the_measured_repair_opens_it():
+    """Gemini changed the tabindex of a trap in 6 of 6 repairs, but the key handler of the page still caught the Tab key."""
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        ctx = await browser.new_context(viewport={"width": 1280, "height": 800})
+        page = await ctx.new_page()
+        session = PlaywrightCDPSession(ctx, page)
+        await page.set_content(TRAP.format(role=""))
+        before = DOMProbeFacts()
+        await add_keyboard_trap(session, before)
+        css, js = measured_repairs(before)
+        ok, notes, _ = await session.inject_patch(css, js)
+        after = DOMProbeFacts()
+        await add_keyboard_trap(session, after)
+        await page.keyboard.press("Tab")
+        first = await page.evaluate("document.activeElement.id")
+
+        await page.set_content(TRAP.format(role='role="dialog" aria-modal="true" aria-label="Notice"'))
+        dialog = DOMProbeFacts()
+        await add_keyboard_trap(session, dialog)
+        await browser.close()
+    assert [(i.kind, i.selector) for i in before.issues] == [("keyboard_trap", "#a")]
+    assert ok, notes
+    assert after.issues == []
+    assert first == "top"  # the check must not move the start of the Tab order
+    assert dialog.issues == []

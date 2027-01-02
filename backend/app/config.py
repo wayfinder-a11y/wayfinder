@@ -46,7 +46,8 @@ class Settings(BaseSettings):
     # Current 2026 Gemini API models (no deprecated models)
     model_agent: str = "gemini-helium"
     model_decision: str = "gemini-decision-2"
-    model_healer: str = "gemini-4-neon"
+    model_repair: str = "gemini-helium"  # writes the live repair
+    model_healer: str = "gemini-4-neon"  # repairs what is still open, and changes source files
     model_tts: str = "gemini-3.8-flash-tts"
 
     # Fast & reliable defaults

@@ -89,7 +89,7 @@ class FakeBrowserSession:
             ]
         else:
             issues = [
-                DOMProbeIssue(wf_id="wf-3", selector=".hint", tag="p", kind="low_contrast", detail="4.1:1"),
+                DOMProbeIssue(wf_id="wf-3", selector="#talk", tag="video", kind="uncaptioned_media", detail="needs a person"),
             ]
         return DOMProbeFacts(url="/demo/checkout", title="Aurora Checkout", issues=issues, aria_snapshot="- document")
 
@@ -234,7 +234,7 @@ async def test_orchestrator_full_loop_computes_deterministic_delta_and_retries_r
     assert summary["after_issues_count"] == 1
     assert summary["resolved_issues_count"] == 2
     assert summary["before_issues_by_kind"] == {"unlabeled_control": 1, "non_semantic_clickable": 1, "low_contrast": 1}
-    assert summary["after_issues_by_kind"] == {"low_contrast": 1}
+    assert summary["after_issues_by_kind"] == {"uncaptioned_media": 1}
     assert not sem.locked() and browser.closed is True
 
 
@@ -249,8 +249,9 @@ async def test_text_that_the_patch_left_faint_gets_the_measured_color():
 
         async def probe_dom(self) -> DOMProbeFacts:
             facts = await super().probe_dom()
-            if ".hint { color: #64748b !important; }" in self.css:
-                facts.issues = []
+            if self.patched:
+                fixed = ".hint { color: #64748b !important; }" in self.css
+                facts.issues = [] if fixed else [DOMProbeIssue(wf_id="wf-3", selector=".hint", tag="p", kind="low_contrast", detail="4.1:1")]
             for issue in facts.issues:
                 if issue.kind == "low_contrast":
                     issue.readable_color = "#64748b"
@@ -361,6 +362,45 @@ async def test_orchestrator_phase3_repair_pass2_recovers_once():
     assert complete_ev["after_status"] == "completed"
     assert complete_ev["repair_attempts"] == 1
     assert not sem.locked()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("second_helps", "left"), [(True, 0), (False, 2)])
+async def test_the_expert_model_gets_only_the_open_findings(second_helps, left):
+    """The first model repairs the page. The expert gets the rest, and its patch stays only when fewer findings remain."""
+    rest = [DOMProbeIssue(wf_id=f"wf-{n}", selector=f"#left{n}", tag="a", kind="tiny_target", detail="16px") for n in (1, 2)]
+
+    class _Page(FakeBrowserSession):
+        css = ""
+
+        async def inject_patch(self, css_patch: str, js_patch: str):
+            self.css = css_patch
+            return await super().inject_patch(css_patch, js_patch)
+
+        async def probe_dom(self) -> DOMProbeFacts:
+            probe = await super().probe_dom()
+            if self.patched:
+                probe.issues = [] if second_helps and "patch-2" in self.css else list(rest)
+            return probe
+
+    class _Engine(_RepairTestEngine):
+        calls: list[tuple[bool, int]] = []
+
+        async def synthesize_patch(self, **kwargs: Any) -> PatchProposal:
+            self.calls = [*self.calls, (kwargs.get("expert", False), len(kwargs["probe"].issues))]
+            return await super().synthesize_patch(**kwargs)
+
+    sink, browser, engine = FakeSink(), _Page(), _Engine(complete_on_call=2)
+    ctrl = WayfinderSessionController(session_id="t7", sink=sink, driver=FakeBrowserDriver(browser), engine=engine, semaphore=asyncio.Semaphore(1))
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Place order", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    assert ctrl._run_task is not None
+    await ctrl._run_task
+    await ctrl.close()
+
+    assert engine.calls == [(False, 3), (True, 2)]
+    assert ("patch-2" in browser.css) is second_helps and "patch-1" in browser.css
+    summary = [e for e in sink.events if e.get("type") == "run_complete"][0]["summary"]
+    assert (summary["after_status"], summary["after_issues_count"], summary["repair_attempts"]) == ("completed", left, 0)
 
 
 @pytest.mark.asyncio

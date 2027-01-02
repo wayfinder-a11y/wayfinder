@@ -38,7 +38,16 @@ from app.presets import get_preset_by_url
 from app.protocols.agent import AgentEngine
 from app.protocols.browser import BrowserDriver, BrowserSession
 from app.protocols.channel import RealtimeSink
-from app.run_helpers import describe_load_error, describe_run_error, findings_to_show, infer_goal, leave_flashing_page, measured_repairs
+from app.run_helpers import (
+    add_keyboard_trap,
+    describe_load_error,
+    describe_run_error,
+    findings_to_show,
+    infer_goal,
+    leave_flashing_page,
+    measured_repairs,
+    open_findings,
+)
 from app.stop_rules import StopRules, out_of_steps
 
 
@@ -697,6 +706,7 @@ class WayfinderSessionController:
                 await self._set_phase(PhaseId.IDLE, "Stopped at anti-bot gate.")
                 return
 
+            await add_keyboard_trap(browser, initial_probe)
             before_total = len(initial_probe.issues)
             await self._emit_progress(
                 stage="experience",
@@ -742,7 +752,7 @@ class WayfinderSessionController:
 
                 await self._emit_progress(
                     stage="heal",
-                    substep="Gemini 4 Neon writes the repair…",
+                    substep="Gemini Helium writes the repair…",
                     percent=52,
                     started_at=t_start,
                     before_issues=before_total,
@@ -784,6 +794,7 @@ class WayfinderSessionController:
                         steps=self._steps,
                         failing_jpeg=failing_jpeg,
                         retry_error=notes,
+                        expert=True,
                         on_activity=self._emit_activity,
                     )
                     ok, notes, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
@@ -854,6 +865,10 @@ class WayfinderSessionController:
                 self._focus_trail = []
                 await browser.navigate(payload.target_url)
                 self._patch_enabled, after_initial_probe = await self._apply_and_probe(browser, patch)
+                if open_findings(after_initial_probe):
+                    patch, after_initial_probe = await self._repair_rest(
+                        browser, payload, patch, after_initial_probe, started_at=t_start, before_issues=before_total
+                    )
                 await self._emit_progress(
                     stage="verify",
                     substep=f"Checking the repaired page ({before_total} → {len(after_initial_probe.issues)} findings)…",
@@ -915,6 +930,7 @@ class WayfinderSessionController:
                         steps=self._steps,
                         failing_jpeg=repair_jpeg,
                         retry_error=repair_reason,
+                        expert=True,
                         on_activity=self._emit_activity,
                     )
                     patch2 = patch.followed_by(patch2)
@@ -1087,7 +1103,7 @@ class WayfinderSessionController:
                 await self._sink.send_json({"type": "overlay", "overlay": overlay.model_dump()})
                 await self._emit_progress(
                     stage="heal",
-                    substep=f"Gemini 4 Neon writes the repair. Found: {name.lower()}",
+                    substep=f"Gemini Helium writes the repair. Found: {name.lower()}",
                     percent=min(65, 52 + shown),
                     started_at=started_at,
                     before_issues=before_issues,
@@ -1096,10 +1112,64 @@ class WayfinderSessionController:
         finally:
             task.cancel()
 
+    async def _repair_rest(
+        self, browser: BrowserSession, payload: StartRunPayload, patch: PatchProposal, probe: DOMProbeFacts, *, started_at: float, before_issues: int
+    ) -> tuple[PatchProposal, DOMProbeFacts]:
+        """Gemini 4 Neon repairs what the first repair left open. Its patch stays only when fewer findings remain."""
+        left = open_findings(probe)
+        what = f"Gemini 4 Neon repairs {len(left)} open {'finding' if len(left) == 1 else 'findings'}…"
+        await self._set_phase(PhaseId.HEAL, what)
+        await self._emit_progress(
+            stage="heal", substep=what, percent=74, started_at=started_at, before_issues=before_issues, after_issues=len(probe.issues)
+        )
+        try:
+            rest = await self._engine.synthesize_patch(
+                persona=payload.persona,
+                goal=payload.goal,
+                probe=self._safe_redact_probe(probe.model_copy(update={"issues": left})),
+                steps=self._steps,
+                failing_jpeg=await browser.capture_jpeg(quality=70),
+                retry_error=(
+                    "The first patch stays active, and the page below already contains it. Only the findings in the list are still open. "
+                    "Return only the additional changes. Use new dataset guard names that end in Rest (for example wfBoundRest)."
+                ),
+                expert=True,
+                on_activity=self._emit_activity,
+            )
+            both = patch.followed_by(rest)
+            await browser.navigate(payload.target_url)
+            ok, new_probe = await self._apply_and_probe(browser, both)
+            if ok and len(open_findings(new_probe)) < len(left):
+                both.self_check_passed, both.self_check_notes = True, patch.self_check_notes
+                self._patch, self._patch_enabled = both, True
+                self._after_wipe_b64 = base64.b64encode(await browser.capture_jpeg(quality=70)).decode("ascii")
+                await self._sink.send_json(
+                    {
+                        "type": "patch_applied_live",
+                        "patch": both.model_dump(),
+                        "surgery_pins": [],
+                        "before_wipe_b64": self._before_wipe_b64,
+                        "after_wipe_b64": self._after_wipe_b64,
+                    }
+                )
+                await self._push_inspector()
+                patch, probe = both, new_probe
+            else:
+                await browser.navigate(payload.target_url)
+                self._patch_enabled, probe = await self._apply_and_probe(browser, patch)
+        except Exception as exc:
+            # The first repair is good enough to continue
+            logger.warning("The repair of the open findings failed: %s", type(exc).__name__)
+            await browser.navigate(payload.target_url)
+            self._patch_enabled, probe = await self._apply_and_probe(browser, patch)
+        await self._set_phase(PhaseId.VERIFY, "The page is repaired. The same user now tries the task again…")
+        return patch, probe
+
     async def _apply_and_probe(self, browser: BrowserSession, patch: PatchProposal) -> tuple[bool, DOMProbeFacts]:
         """Apply the patch to the fresh page and measure it. Repair what the patch missed and the probe can solve."""
         ok, _, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
         probe = await browser.probe_dom()
+        await add_keyboard_trap(browser, probe)
         extra_css, extra_js = measured_repairs(probe)
         if ok and (extra_css or extra_js):
             css = f"{patch.css_patch}\n\n{extra_css}" if extra_css else patch.css_patch
@@ -1107,6 +1177,7 @@ class WayfinderSessionController:
             if (await browser.inject_patch(css, js))[0]:
                 patch.css_patch, patch.js_patch = css, js
                 probe = await browser.probe_dom()
+                await add_keyboard_trap(browser, probe)
             else:
                 ok, _, _ = await browser.inject_patch(patch.css_patch, patch.js_patch)
         return ok, probe

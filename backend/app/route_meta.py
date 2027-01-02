@@ -15,7 +15,7 @@ ROUTE_META: dict[str, tuple[str, str, str]] = {
     ),
     "/studio": (
         "Wayfinder Studio — Live Accessibility Simulator & Auto-Heal",
-        "Experience any site through 12 real disability lenses, scan 22 WCAG 2.2 checks instantly, heal the DOM safely with Gemini 4 Neon, and open a real GitHub PR.",
+        "Experience any site through 12 real disability lenses, scan 22 WCAG 2.2 checks instantly, heal the DOM safely with Gemini, and open a real GitHub PR.",
         "/brand/og-card.png",
     ),
     "/cabinet": (

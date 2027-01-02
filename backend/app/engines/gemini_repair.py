@@ -23,8 +23,9 @@ MIN_KEPT_SOURCE = 0.6
 class RepairEngine(GeminiClient):
     """Writes the live patch and the source change with Gemini."""
 
-    # (planner, coder) for the live patch. Without a planner, the coder works from the findings alone.
-    repair_models: tuple[str, str] = ("", settings.model_healer)
+    # The models for the first repair and for the difficult rest. scripts/eval_repair.py compares other pairs.
+    repair_model: str = settings.model_repair
+    expert_model: str = settings.model_healer
 
     async def synthesize_patch(
         self,
@@ -35,12 +36,15 @@ class RepairEngine(GeminiClient):
         steps: list[StepRecord],
         failing_jpeg: bytes | None,
         retry_error: str | None = None,
+        expert: bool = False,
         on_activity: ModelActivityCallback | None = None,
     ) -> PatchProposal:
-        """Synthesize a surgical, idempotent live CSS + ARIA/JS accessibility patch via Gemini 4 Neon."""
+        """Write a small, idempotent live CSS + ARIA/JS patch. The expert model gets what the first repair left open."""
+        model = self.expert_model if expert else self.repair_model
+        activity = "helium" if "helium" in model else "neon_4"
         client = self._get_client()
         t0 = time.perf_counter()
-        await self._emit_activity(on_activity, "neon_4", "active")
+        await self._emit_activity(on_activity, activity, "active")
 
         trace_lines = []
         for s in steps:
@@ -84,11 +88,9 @@ and encountered accessibility barriers.
 ```
 {retry_note}"""
         picture = [types.Part.from_bytes(data=failing_jpeg, mime_type="image/jpeg")] if failing_jpeg else []
-        planner, coder = self.repair_models
-        plan = await self._plan_repair(planner, facts, picture) if planner else ""
 
         prompt = f"""You are a principal web accessibility engineer (WCAG 2.2 AA/AAA + Modern Web Guidance).
-{facts}{plan}
+{facts}
 
 Generate a SURGICAL, IDEMPOTENT live patch (css_patch + js_patch) that fixes ALL real accessibility barriers on this page so the exact same disabled persona can complete the goal effortlessly!
 
@@ -106,7 +108,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
    - NEVER break existing `onclick` handlers — invoke `el.click()` on `Enter` (`keydown`) and `Space` (`keyup`, with `e.preventDefault()` on `keydown`) for custom clickable `<div>`/`<span>` buttons/toggles/menu items! SVG elements have no `click()` method: for an icon, call `el.dispatchEvent(new MouseEvent("click", {{ bubbles: true }}))`.
    - For modal overlays: set `role="dialog"`, `aria-modal="true"`, make close icon focusable (`role="button"`, `tabindex="0"`, and an `aria-label` that says what it closes; an `<svg>` icon that acts as a button needs the same), bind `Escape` key to close it, and move initial focus into the dialog if visible (only once via `dataset.wfFocused`).
    - LABEL IN NAME (WCAG 2.5.3): people who use voice control say the words that they see. Every `aria-label` that you set or keep on a control with visible text must contain that text in the same order (for example visible "Delete", name "Delete invoice 12"). For each `label_in_name` finding, correct the `aria-label`, or remove it when the visible text is sufficient. A custom control needs a real role, or voice control cannot find it.
-   - For positive `tabindex` / focus traps: set `tabindex="0"` or remove positive `tabindex`, neutralize any keydown focus trap by replacing or intercepting in capture phase (`addEventListener("keydown", ..., true)`), and make sure that no banner blocks the Tab flow!
+   - For positive `tabindex`: set `tabindex="0"`, or remove it. For each `keyboard_trap` finding, a `keydown` handler of the page catches the Tab key. A change of `tabindex` does not help. Stop the handler: `window.addEventListener("keydown", (e) => {{ if (e.key === "Tab" && e.target.closest("<trap selectors>")) e.stopImmediatePropagation(); }}, true)`, without `preventDefault()`.
    - For placeholder-only `<input>` elements: set clear `aria-label` (matching placeholder/purpose) and visible/accessible error feedback (`aria-live="polite"` error text if validation fails).
    - For custom switches: add `role="switch"`, `tabindex="0"`, `aria-label`, keep `aria-checked` synced with the state class or attribute that the page uses, and bind `Enter`/`Space` to `el.click()`.
    - For hover-only menus: make the trigger focusable (`role="button"`, `tabindex="0"`, `aria-haspopup="menu"`, `aria-expanded`), toggle `.wf-open` on click/Enter/Space, and make every menu entry focusable (`role="menuitem"`, `tabindex="0"`) with `Enter`/`Space` calling `item.click()`.
@@ -126,7 +128,7 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
 
         async def _call() -> PatchProposal:
             resp = await client.aio.models.generate_content(
-                model=coder,
+                model=model,
                 contents=[prompt, *picture],
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
@@ -145,32 +147,10 @@ STRICT ENGINEERING RULES (Modern Web Guidance):
             )
         finally:
             ms = int((time.perf_counter() - t0) * 1000)
-            await self._emit_activity(on_activity, "neon_4", "idle", ms)
+            await self._emit_activity(on_activity, activity, "idle", ms)
 
         proposal.js_patch = guard_observers(proposal.js_patch)
         return proposal
-
-    async def _plan_repair(self, model: str, facts: str, picture: list[types.Part]) -> str:
-        """Ask the planner what to change. The coder then writes the code."""
-        prompt = f"""You are the lead accessibility engineer. Another engineer writes the code from your plan.
-{facts}
-
-Write the plan: at most 20 short lines. Group findings that need the same change. For each group give the selectors, the exact change
-(role, name, state, key handling, color, or size), and what can break on this page (for example a handler that must still run, a part that
-the page draws again, or a state that only a class shows). Think about the goal of the user first. Write no code."""
-
-        async def _call() -> str:
-            resp = await self._get_client().aio.models.generate_content(
-                model=model,
-                contents=[prompt, *picture],
-                config=types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_level="low"), max_output_tokens=2500),
-            )
-            if not (resp.text or "").strip():
-                raise EmptyAnswer("Gemini returned no plan")
-            return resp.text.strip()
-
-        plan = await self._with_retry(_call, retries=2, timeout=40.0)
-        return f"\n### Plan of the lead engineer (follow it, and also obey all rules below)\n{plan}\n"
 
     async def generate_source_patch(
         self,

@@ -60,6 +60,7 @@ class AgentEngine(Protocol):
         steps: list[StepRecord],
         failing_jpeg: bytes | None,
         retry_error: str | None = None,
+        expert: bool = False,
         on_activity: ModelActivityCallback | None = None,
     ) -> PatchProposal: ...
 

@@ -514,6 +514,7 @@ class PlaywrightCDPSession:
                     isBody: false,
                     selector: sel,
                     visibleFocus: Boolean(hasOutline || hasShadow),
+                    inDialog: el.closest('dialog[open], [aria-modal="true"]') !== null,
                     borderColor: st.borderColor,
                     backgroundColor: st.backgroundColor,
                   };
@@ -536,6 +537,9 @@ class PlaywrightCDPSession:
                 seen_invisible.add(sel)
                 invisible_focus.append(sel)
 
+            # An open dialog keeps the focus inside on purpose
+            if info.get("inDialog"):
+                continue
             # Real focus trap check: stuck on 1 element (2+ repeats) OR tight 2-element loop across last 4 presses
             if consecutive_same >= 2:
                 trap_detected = True
@@ -571,7 +575,16 @@ class PlaywrightCDPSession:
                 }"""
             )
         else:
-            await self._evaluate("() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }")
+            # Put the start of the Tab order back to the top: the next Tab key of the user must not continue from here
+            await self._evaluate(
+                """() => {
+                  document.body.setAttribute("tabindex", "-1");
+                  document.body.focus({ preventScroll: true });
+                  document.body.blur();
+                  document.body.removeAttribute("tabindex");
+                  window.scrollTo(0, 0);
+                }"""
+            )
 
         return KeyboardAuditSummary(
             tab_stops_visited=len(visited),

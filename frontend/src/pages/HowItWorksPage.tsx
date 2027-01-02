@@ -17,7 +17,7 @@ const STEPS = [
   },
   {
     title: "Write the repair",
-    text: "Gemini 4 Neon gets the findings, the page, and the steps that failed. It writes a small patch of CSS and JavaScript. A safety filter checks the patch before it goes into the page.",
+    text: "Gemini Helium gets the findings, the page, and the steps that failed. It writes a small patch of CSS and JavaScript. A safety filter checks the patch. Then the checks run again, and Gemini 4 Neon repairs what is still open.",
   },
   {
     title: "Prove it",
@@ -35,7 +35,7 @@ const MODELS = [
     api: "Interactions API · Computer Use",
     badge: "THE USER",
     tone: "cobalt",
-    desc: "Plays the user over many turns. With a visual lens it gets the changed picture and uses Computer Use. With the screen reader and switch lenses it gets no picture, only the accessibility tree and a keyboard.",
+    desc: "Plays the user over many turns, and writes the first repair. With a visual lens it gets the changed picture and uses Computer Use. With the screen reader and switch lenses it gets no picture, only the accessibility tree and a keyboard.",
   },
   {
     name: "gemini-decision-2",
@@ -47,9 +47,9 @@ const MODELS = [
   {
     name: "gemini-4-neon",
     api: "GenerateContent · JSON schema",
-    badge: "THE ENGINEER",
+    badge: "THE EXPERT",
     tone: "success",
-    desc: "Writes the live repair and, later, the change in your source file. If the page reports an error, Neon gets the error and writes the repair again.",
+    desc: "Gets the difficult rest: findings that the first repair left open, a patch that the page refused, or a user who is still blocked. It also writes the change in your source file.",
   },
   {
     name: "gemini-3.8-flash-tts",

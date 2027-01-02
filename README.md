@@ -27,7 +27,7 @@ Static linters give scores—they don't show what it *feels* like to be trapped 
 2. **Experience → Patch-Safe Live Surgery → Verify:**
    - `gemini-helium` drives blindfolded ARIA keyboard navigation (Screen Reader / Switch Access) or transformed Computer Use pixels (visual, hearing, motion, reflow, and motor personas) with graceful `previous_interaction_id` recovery.
    - `gemini-decision-2` scores 6 typed WCAG 2.2 barrier questions per step (zero output tokens) to stream real-time telemetry into the declarative A2UI inspector.
-   - `gemini-4-neon` diagnoses tagged DOM probe findings + empirical Tab traps and injects an idempotent CSS + ARIA/JS patch guarded by a static CSS/JS sanitizer (`patch_safety.py`), post-injection visibility rollback guard, throttled `MutationObserver`, and a capped single-retry **Repair Pass 2**.
+   - `gemini-helium` gets the tagged DOM probe findings + measured Tab traps and writes an idempotent CSS + ARIA/JS patch. Wayfinder measures the page again, and `gemini-4-neon` repairs only what is still open. Each patch is guarded by a static CSS/JS sanitizer (`patch_safety.py`), post-injection visibility rollback guard, throttled `MutationObserver`, and a capped single-retry **Repair Pass 2**.
    - `gemini-3.8-flash-tts` streams non-blocking first-person voice narration with one voice for each persona with in-memory caching. When the daily limit of the voice model is reached, the voice of the browser speaks the same words.
    - Reloads a clean browser with the patch injected to measure objective **Before → After deterministic DOM deltas** alongside `Before ❌ → After ✅` completion, timeline frame scrubbing, **Before / After Wipe Slider**, and **Take Control**.
 3. **Private Cabinet (`/cabinet`), Business Case (`/impact`), Exports & Chrome Extension v2.0.0:**
@@ -57,9 +57,9 @@ Static linters give scores—they don't show what it *feels* like to be trapped 
 
 ## Runtime Gemini API Architecture
 Wayfinder calls four current 2026 Gemini API models at runtime via the official `google-genai` Python SDK behind provider-agnostic protocols (`AgentEngine`, `BrowserDriver`, `RealtimeSink`):
-- **`gemini-helium`** (Interactions API + `computer_use` / blindfolded ARIA mode, `thinking_level="low"`): Stateful multi-turn persona navigation via `previous_interaction_id` (with automatic stateless retry fallback).
+- **`gemini-helium`** (Interactions API + `computer_use` / blindfolded ARIA mode, `thinking_level="low"`): Writes the first live patch. Also stateful multi-turn persona navigation via `previous_interaction_id` (with automatic stateless retry fallback).
 - **`gemini-decision-2`** (Decisions API): Zero-output-token multimodal classifier evaluating 6 typed WCAG barrier & goal-completion questions in a single fast pass.
-- **`gemini-4-neon`**: Synthesizes surgical live CSS/ARIA/JS patches, sanitized declarative tab patches, and line-accurate unified source-code diffs for GitHub Pull Requests.
+- **`gemini-4-neon`**: Repairs what the first `gemini-helium` patch leaves open (see the eval in `scripts/eval_repair.py`), and writes sanitized declarative tab patches, and line-accurate unified source-code diffs for GitHub Pull Requests.
 - **`gemini-3.8-flash-tts`**: Non-blocking expressive voice narration with one voice for each persona and prosody cues.
 
 ## Local Quickstart

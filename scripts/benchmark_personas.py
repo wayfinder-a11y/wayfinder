@@ -53,6 +53,8 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
     t0 = time.time()
     d2_latencies: list[int] = []
     heal_ms: int | None = None
+    heal_started = 0.0
+    expert_repairs = 0
     step_frames = 0
     tts_count = 0
     error_msg: str | None = None
@@ -104,9 +106,11 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
                 step_frames += 1
             elif t == "step_audio":
                 tts_count += 1
-            elif t == "model_activity" and msg.get("model") == "neon_4" and msg.get("state") == "idle":
-                heal_ms = msg.get("latency_ms")
+            elif t == "phase_changed" and msg.get("phase") == "heal":
+                heal_started = heal_started or time.time()
+                expert_repairs += "4 Neon repairs" in msg.get("message", "")
             elif t == "patch_applied_live":
+                heal_ms = heal_ms or int((time.time() - (heal_started or t0)) * 1000)
                 p = msg.get("patch", {})
                 patch_self_check = p.get("self_check_passed")
                 barriers_count = len(p.get("barriers", []))
@@ -139,6 +143,7 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
         "after_by_kind": summary.get("after_issues_by_kind", {}) if summary else {},
         "remaining": summary.get("remaining_findings", []) if summary else [],
         "repair_attempts": summary.get("repair_attempts", 0) if summary else 0,
+        "expert_repairs": expert_repairs,
         "barriers_fixed": barriers_count,
         "primary_barriers": primary_barriers,
         "self_check_ok": patch_self_check,
