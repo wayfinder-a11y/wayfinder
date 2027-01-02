@@ -260,21 +260,25 @@ export function StageOverlay({
     </svg>
       {/* HTML and not SVG: the letters keep their size on a small screen */}
       <div className="stage-pins" aria-hidden="true">
-        {displayOverlay?.surgery_pins?.filter((pin, i) => pin.tone === "finding" || i < 4).map((pin, i, pins) => {
+        {displayOverlay?.surgery_pins?.filter((pin, i) => (pin.tone === "note" ? applyLens : pin.tone === "finding" || i < 4)).map((pin, i, pins) => {
           // Boxes of one card that are close together share one number
           const sharesNumber =
             pin.id.startsWith("scan-") &&
             pins.slice(0, i).some((p) => p.label === pin.label && Math.hypot(p.rect.x - pin.rect.x, p.rect.y - pin.rect.y) < vw * 0.09);
+          // A moving line leaves its place at once, so its note has the width of the page
+          const leavesView = pin.tone === "note" && (pin.rect.x < 0 || pin.rect.x + pin.rect.width > vw);
+          const x = leavesView ? 7 : pin.rect.x;
+          const width = leavesView ? vw - 14 : pin.rect.width;
           const top = ((pin.rect.y - 5) / vh) * 100;
-          const right = pin.rect.x > vw * 0.6;
+          const right = leavesView || x > vw * 0.6;
           return (
             <div
               key={pin.id}
-              className={`stage-pin ${pin.tone === "finding" ? "finding" : ""} ${pin.id.startsWith("scan-") ? "numbered" : ""} ${pin.rect.x < 20 || pin.rect.y < 20 ? "at-edge" : ""} ${top < 9 ? "label-below" : ""} ${right ? "label-right" : ""}`}
+              className={`stage-pin ${pin.tone ?? ""} ${pin.id.startsWith("scan-") ? "numbered" : ""} ${pin.rect.x < 20 || pin.rect.y < 20 ? "at-edge" : ""} ${top < 9 ? "label-below" : ""} ${right ? "label-right" : ""}`}
               style={{
-                left: `${((pin.rect.x - 5) / vw) * 100}%`,
+                left: `${((x - 5) / vw) * 100}%`,
                 top: `${top}%`,
-                width: `${((pin.rect.width + 10) / vw) * 100}%`,
+                width: `${((width + 10) / vw) * 100}%`,
                 height: `${((pin.rect.height + 10) / vh) * 100}%`,
               }}
             >

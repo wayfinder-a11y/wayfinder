@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, useRef } from "react";
+import { flushSync } from "react-dom";
 import { Check, Code2, Copy, Download, ExternalLink, FileCode2, GitBranch, GitPullRequest, Loader2, Terminal, X } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import type { CreatePRResponse, PatchProposal, RunSummary, SourceDiffResponse, VCSConnectionDTO, VCSRepoItem } from "../types";
@@ -96,6 +97,15 @@ export function PullRequestDialog({
   const [prResult, setPrResult] = useState<CreatePRResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+
+  // The button goes away with the demo result, so the focus moves to the first field of the next step
+  const goToOwnRepository = () => {
+    flushSync(() => {
+      setMode("github");
+      setError(null);
+    });
+    document.getElementById(repoId)?.focus();
+  };
 
   // A source change belongs to one patch and one target. When one of them changes, the old
   // change must go away, because "Open PR" would send it to the wrong place.
@@ -461,13 +471,13 @@ export function PullRequestDialog({
         <div className="card-actions">
           <button
             type="button"
-            className="primary-cta"
+            className={diffResult ? "btn-secondary" : "primary-cta"}
             style={{ marginLeft: 0 }}
             aria-disabled={loadingDiff || undefined}
             onClick={handleGenerateSourceDiff}
           >
             {loadingDiff ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <GitPullRequest size={15} aria-hidden="true" />}
-            <span>{loadingDiff ? "Gemini 4 Neon writes the change…" : "Write the source change"}</span>
+            <span>{loadingDiff ? "Gemini 4 Neon writes the change…" : diffResult ? "Write it again" : "Write the source change"}</span>
           </button>
 
           <button type="button" className="btn-secondary" onClick={() => copyText("diff", displayedDiff)}>
@@ -518,7 +528,7 @@ export function PullRequestDialog({
               else if (line.startsWith("-") && !line.startsWith("---")) cls = "diff-line-del";
               else if (line.startsWith("@@")) cls = "diff-line-hunk";
               return (
-                <div key={i} className={cls} style={{ display: "flex", gap: 10 }}>
+                <div key={i} className={cls} style={{ display: "flex", gap: 10, minWidth: "max-content" }}>
                   <span style={{ opacity: 0.42, userSelect: "none", minWidth: 28, textAlign: "right" }}>
                     {i + 1}
                   </span>
@@ -528,6 +538,22 @@ export function PullRequestDialog({
             })}
           </pre>
         </div>
+
+        {diffResult && mode === "demo" && (
+          <div className="a2ui-card">
+            <h3 className="card-title">Next: your own site</h3>
+            <p className="card-body">
+              This demo page has no repository to change. For your own page, give Wayfinder the repository and the file. It
+              writes the change and opens the pull request when you say so.
+            </p>
+            <div className="card-actions">
+              <button type="button" className="primary-cta" style={{ marginLeft: 0 }} onClick={goToOwnRepository}>
+                <GitPullRequest size={15} aria-hidden="true" />
+                <span>Change my own site</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {diffResult && (mode === "github" || mode === "connected") && repo.trim() && (
           <div className="a2ui-card">

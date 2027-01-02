@@ -46,7 +46,9 @@ from app.run_helpers import (
     focus_note,
     infer_goal,
     leave_flashing_page,
+    lens_notes,
     measured_repairs,
+    missed_by,
     open_findings,
     spoken_focus,
 )
@@ -245,6 +247,7 @@ class WayfinderSessionController:
                         a11y_announcement=announcement,
                         a11y_note=focus_note(probe),
                         focus_trail=list(self._focus_trail),
+                        surgery_pins=lens_notes(self._preview_persona, probe),
                         flash_areas=probe.flash_areas(),
                     ).model_dump(),
                 }
@@ -469,6 +472,7 @@ class WayfinderSessionController:
                     focused_rect=probe.active_rect,
                     a11y_announcement=announcement,
                     a11y_note=focus_note(probe),
+                    surgery_pins=lens_notes(payload.persona, probe),
                     flash_areas=probe.flash_areas(),
                 ).model_dump(),
             }
@@ -1567,7 +1571,9 @@ class WayfinderSessionController:
             await self._sink.send_json({"type": "patch_toggled", "enabled": self._patch_enabled})
             # The boxes on the page belong to the other version of the page
             persona = self._payload.persona if self._payload else self._preview_persona
-            await self._sink.send_json({"type": "overlay", "overlay": OverlayTelemetry(persona=persona, phase=self._phase, flash_areas=await self._flash_areas(self._browser)).model_dump()})
+            probe = await self._browser.probe_dom()
+            overlay = OverlayTelemetry(persona=persona, phase=self._phase, surgery_pins=lens_notes(persona, probe), flash_areas=probe.flash_areas())
+            await self._sink.send_json({"type": "overlay", "overlay": overlay.model_dump()})
             await self._push_inspector()
 
         elif name == "highlight_selector" and self._browser:
@@ -1647,6 +1653,7 @@ class WayfinderSessionController:
                     cursor_pos=cursor_pos,
                     intended_pos=intended_pos,
                     undersized_rect=undersized,
+                    surgery_pins=lens_notes(persona, probe) + missed_by(cursor_pos, intended_pos, undersized if slip_msg else None),
                     flash_areas=probe.flash_areas(),
                 ).model_dump(),
             }

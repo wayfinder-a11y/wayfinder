@@ -144,7 +144,7 @@ export function BrowserTheater({
   }, [phase, persona]);
 
   useEffect(() => {
-    const pins = overlay?.surgery_pins?.filter((p) => p.tone !== "finding") ?? [];
+    const pins = overlay?.surgery_pins?.filter((p) => !p.tone) ?? [];
     if (!pins.length) return;
     const { rect } = pins.reduce((a, b) => (b.rect.width * b.rect.height > a.rect.width * a.rect.height ? b : a));
     repairPlace.current = Math.max(10, Math.min(90, Math.round(((rect.x + rect.width / 2) / vw) * 100)));

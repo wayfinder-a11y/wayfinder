@@ -458,6 +458,13 @@ export function ImpactPage({ onNavigate }: ImpactPageProps) {
                 </a>
               ))}
             </div>
+
+            <div className="promo-cta-row" style={{ justifyContent: "center", marginTop: 32 }}>
+              <a href="/studio" className="primary-cta promo-btn-lg" onClick={(e) => go(e, "/studio")}>
+                <Play size={16} aria-hidden="true" />
+                <span>See a page stop a person, and repair it</span>
+              </a>
+            </div>
           </div>
         </section>
       </main>

@@ -3,15 +3,17 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 from collections import Counter
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.drivers.target_url import PageLoadError
-from app.models import AgentAction, DOMProbeFacts, DOMProbeIssue
+from app.models import AgentAction, DOMProbeFacts, DOMProbeIssue, PersonaId, Point
 from app.protocols.browser import BrowserSession
 
 logger = logging.getLogger(__name__)
@@ -105,6 +107,29 @@ def findings_to_show(probe: DOMProbeFacts) -> list[DOMProbeIssue]:
             ranked.append((seen[issue.kind], issue))
             seen[issue.kind] += 1
     return [issue for _, issue in sorted(ranked, key=lambda pair: pair[0])]
+
+
+# What a person with this lens does not get from the page. The studio draws it on the page itself
+LENS_NOTES = {
+    PersonaId.DEAF_HARD_OF_HEARING: ("uncaptioned_media", "Sound plays here. No captions."),
+    PersonaId.VESTIBULAR_MOTION: ("uncontrolled_motion", "Moves without a stop button"),
+}
+
+
+def lens_notes(persona: PersonaId, probe: DOMProbeFacts) -> list[dict[str, Any]]:
+    """Notes for the lenses that do not change the picture: at most 4, the largest elements first."""
+    kind, label = LENS_NOTES.get(persona, ("", ""))
+    rects = [(i.selector, i.rect) for i in probe.issues if i.kind == kind and i.rect and i.rect.width > 0 and i.rect.height > 0]
+    rects.sort(key=lambda item: -item[1].width * item[1].height)
+    return [{"id": f"note-{n}", "selector": sel, "label": label, "rect": r.model_dump(), "tone": "note"} for n, (sel, r) in enumerate(rects[:4])]
+
+
+def missed_by(cursor: Point | None, intended: Point | None, target: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The distance between the wanted point and the real point, when the click missed a small control."""
+    if not (cursor and intended and target):
+        return []
+    distance = round(math.hypot(cursor.x - intended.x, cursor.y - intended.y))
+    return [{"id": "missed", "selector": "", "label": f"Missed by {distance} px", "rect": target, "tone": "note"}]
 
 
 def measured_repairs(probe: DOMProbeFacts) -> tuple[str, str]:

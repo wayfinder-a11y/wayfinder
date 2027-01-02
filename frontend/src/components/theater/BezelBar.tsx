@@ -75,7 +75,7 @@ export function BezelBar({
       ) : persona === "vestibular_motion" && applyLens ? (
         <div className="bezel-sr" aria-hidden="true">
           <span className="bezel-sr-tag">MOTION</span>
-          <span>The setting for less motion is on. Look for what still moves.</span>
+          <span>“Less motion” is on. This still moves.</span>
         </div>
       ) : persona === "magnifier_reflow" && applyLens ? (
         <div className="bezel-sr" aria-hidden="true">

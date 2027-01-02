@@ -1594,8 +1594,8 @@ dialog.pr-dialog::backdrop { background: rgba(8, 11, 16, 0.72); backdrop-filter:
   max-height: 320px;
   white-space: pre;
 }
-.diff-line-add { color: var(--accent-emerald); }
-.diff-line-del { color: var(--accent-danger); }
+.diff-line-add { color: var(--accent-emerald); background: var(--accent-emerald-tint); }
+.diff-line-del { color: var(--accent-danger); background: var(--accent-danger-tint); }
 .diff-line-hunk { color: var(--accent-cobalt); font-weight: 700; }
 
 dialog.wcag-dialog {
@@ -2351,6 +2351,8 @@ dialog.auth-dialog {
 .promo-section-head h2 {
   margin: 0 0 8px;
   font-size: clamp(24px, 2.8vw, 32px);
+  line-height: 1.15;
+  text-wrap: balance;
   font-weight: 800;
   letter-spacing: -0.02em;
 }
@@ -3325,6 +3327,9 @@ dialog.auth-modal {
 }
 
 .stage-pin.finding > span { background: #b91c1c; }
+/* A note of the Deaf, Motion, or Motor Tremor lens */
+.stage-pin.note { border: 3px dashed #fbbf24; box-shadow: 0 0 0 1.5px #111827; }
+.stage-pin.note > span { background: #fbbf24; color: #111827; }
 .stage-pin.label-below > span { top: calc(100% + 4px); bottom: auto; }
 .stage-pin.label-right > span { left: auto; right: -2.5px; }
 /* Many boxes at once after a Quick Scan: a small number on the corner of each box */
