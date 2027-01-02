@@ -702,7 +702,7 @@
         const r = el.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0 || isLoadingSign(el)) continue;
         if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
-        issues.push({ selector: selectorFor(el), kind: "uncontrolled_motion", detail: `Infinite CSS animation "${st.animationName}" (WCAG 2.2.2 / 2.3.3)` });
+        issues.push({ selector: selectorFor(el), kind: "uncontrolled_motion", detail: `Infinite CSS animation "${st.animationName}" (WCAG 2.2.2)` });
       }
     }
 
@@ -712,7 +712,7 @@
 
     for (const [el, rule] of hoverOnlyContent()) {
       if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
-      issues.push({ selector: selectorFor(el), kind: "hover_only_content", detail: `"${rule.slice(0, 70)}" opens content with the mouse only (WCAG 1.4.13 / 2.1.1)` });
+      issues.push({ selector: selectorFor(el), kind: "hover_only_content", detail: `"${rule.slice(0, 70)}" opens content with the mouse only (WCAG 2.1.1)` });
     }
 
     for (const a of linksMarkedByColorOnly()) {
@@ -1315,6 +1315,22 @@
     aidCleanupFns.push(() => document.removeEventListener("keydown", onKey));
   }
 
+  // Each text smaller than 16 px gets 16 px. A rule for body is not enough, because most sites set the size on the text.
+  function enlargeSmallText() {
+    const small = [];
+    for (const el of document.querySelectorAll("body *")) {
+      if (el.closest("[id^='wf-ext-']") || ["SCRIPT", "STYLE", "NOSCRIPT"].includes(el.tagName)) continue;
+      const hasText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (!hasText && !["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName)) continue;
+      if (parseFloat(getComputedStyle(el).fontSize) < 16) small.push(el);
+    }
+    for (const el of small) {
+      const before = [el.style.getPropertyValue("font-size"), el.style.getPropertyPriority("font-size")];
+      el.style.setProperty("font-size", "16px", "important");
+      aidCleanupFns.push(() => (before[0] ? el.style.setProperty("font-size", ...before) : el.style.removeProperty("font-size")));
+    }
+  }
+
   function applyAssistiveAids(config) {
     clearAssistiveAids();
     if (!config || !Array.isArray(config.profiles) || !config.profiles.length) {
@@ -1340,7 +1356,8 @@
 
     if (profiles.has("low_vision")) {
       document.documentElement.classList.add("wf-aid-low-vision");
-      rules.push("html.wf-aid-low-vision body { font-size: max(16px, 1rem) !important; line-height: 1.6 !important; }");
+      rules.push("html.wf-aid-low-vision body { line-height: 1.6 !important; }");
+      enlargeSmallText();
       rules.push(
         "html.wf-aid-low-vision :focus-visible { outline: 3px solid #2563eb !important; outline-offset: 3px !important; }"
       );
@@ -1369,8 +1386,10 @@
 
     if (profiles.has("cognitive_dyslexia")) {
       document.documentElement.classList.add("wf-aid-dyslexia");
+      // The distances of WCAG 1.4.12. All text inherits them.
+      rules.push("html.wf-aid-dyslexia body { letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }");
       rules.push(
-        "html.wf-aid-dyslexia p, html.wf-aid-dyslexia li, html.wf-aid-dyslexia label, html.wf-aid-dyslexia td { line-height: 1.75 !important; letter-spacing: 0.04em !important; word-spacing: 0.12em !important; max-width: 72ch; }"
+        "html.wf-aid-dyslexia p, html.wf-aid-dyslexia li, html.wf-aid-dyslexia label, html.wf-aid-dyslexia td { line-height: 1.75 !important; max-width: 72ch; }"
       );
     }
 

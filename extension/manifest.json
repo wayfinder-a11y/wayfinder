@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Wayfinder — Live Accessibility Shield",
   "version": "2.0.0",
-  "description": "User-owned assistive aids for people with disabilities plus profile-aware Gemini 4 Neon live tab healing, image descriptions, plain-language helper, and dev empathy simulators.",
+  "description": "Clearer colors, bigger buttons, less motion, and safer clicks on any page. When you ask, Gemini repairs the page or explains it.",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",

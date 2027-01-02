@@ -289,3 +289,25 @@ async def test_extension_shows_each_different_barrier_on_a_crowded_page():
     kinds = [i["kind"] for i in probe["issues"]]
     assert len(kinds) <= 45 and max(map(kinds.count, kinds)) <= 8
     assert any("40 elements like this" in i["detail"] for i in probe["issues"])
+
+
+@pytest.mark.asyncio
+async def test_low_vision_setting_enlarges_small_text_and_puts_it_back():
+    """A rule for body changed no text, because each site sets the size on the text itself."""
+    html = "<style>.s{font-size:11px}</style><body><p class=s>Small</p><p id=i style='font-size:12px'>Inline</p><h1>Large</h1><input class=s></body>"
+    sizes = "() => [...document.querySelectorAll('p, h1, input')].map((e) => parseFloat(getComputedStyle(e).fontSize))"
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await browser.new_page()
+        await page.set_content(html)
+        await page.evaluate("() => { window.chrome = { runtime: { onMessage: { addListener: (fn) => { window.__wfHandler = fn; } } } }; }")
+        await page.add_script_tag(content=(EXT_DIR / "content" / "patcher.js").read_text(encoding="utf-8"))
+        send = "(m) => new Promise((res) => window.__wfHandler(m, null, res))"
+        before = await page.evaluate(sizes)
+        await page.evaluate(send, {"type": "wf_apply_aids", "config": {"profiles": ["low_vision"]}})
+        during = await page.evaluate(sizes)
+        await page.evaluate(send, {"type": "wf_clear_aids"})
+        after = await page.evaluate(sizes)
+        await browser.close()
+    assert before == after == [11, 12, 32, 11]
+    assert during == [16, 16, 32, 16]

@@ -132,8 +132,8 @@ async function saveAndPushAids() {
     await ensureContentScript(tab.id);
     if (cfg.profiles.length > 0 || cfg.focusRuler || cfg.cleanMagnifier || cfg.tremorGuard || cfg.switchAutoScan) {
       await chrome.tabs.sendMessage(tab.id, { type: "wf_apply_aids", config: cfg });
-      setStatus("AIDS ON", true);
-      await chrome.action.setBadgeText({ tabId: tab.id, text: patchActive ? "ON" : "AID" });
+      setStatus("Settings are on", true);
+      await chrome.action.setBadgeText({ tabId: tab.id, text: "ON" });
       await chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: "#047857" });
     } else {
       await chrome.tabs.sendMessage(tab.id, { type: "wf_clear_aids" });
@@ -349,7 +349,7 @@ async function init() {
     if (assistConfig && assistConfig.autoApplyGlobal && (assistConfig.profiles || []).length) {
       await ensureContentScript(tab.id);
       await chrome.tabs.sendMessage(tab.id, { type: "wf_apply_aids", config: assistConfig });
-      setStatus("AIDS ON", true);
+      setStatus("Settings are on", true);
     }
   } catch {
     // Non-http tab

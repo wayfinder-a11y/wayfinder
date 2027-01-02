@@ -64,7 +64,7 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Two modes in one privacy-first Side Panel</h2>
+              <h2>Two modes in one side panel</h2>
               <p>Built for real people today — without the legal trap of third-party site-owner overlays.</p>
             </div>
             <div className="two-col-grid">
@@ -77,12 +77,12 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
                 </div>
                 <h3>Assist Me Mode (Personal Profile Aids)</h3>
                 <p>
-                  Choose your profile once and auto-apply instant, 0ms local aids across every website you visit —
-                  no AI wait required:
+                  Choose your profile once and auto-apply the settings on every website you visit.
+                  They work on your computer, without AI:
                 </p>
                 <ul className="promo-list">
-                  <li><strong>Color Blindness:</strong> Inverse <strong>Daltonization</strong> SVG filters (Deut / Prot / Trit) + <code>✓</code>/<code>✕</code> cues.</li>
-                  <li><strong>Low Vision:</strong> 16px readable floor, bold focus rings &amp; clean <strong>Magnifier Loupe</strong> (zero blur).</li>
+                  <li><strong>Color Blindness:</strong> Inverse <strong>Daltonization</strong> SVG filters (Deut / Prot / Trit).</li>
+                  <li><strong>Low Vision:</strong> Text of 16px or more, bold focus rings &amp; the text under the pointer in large letters.</li>
                   <li><strong>Motor Tremor:</strong> ≥36px target expansion + 350ms <strong>Tremor Click Guard</strong> debounce.</li>
                   <li><strong>Cognitive &amp; Dyslexia:</strong> WCAG 1.4.12 text spacing + keyboard-aware <strong>Reading Focus Ruler</strong>.</li>
                   <li><strong>Vestibular &amp; Deaf/HoH:</strong> Auto-freeze animations/autoplay + reveal media controls &amp; visual audio alert banner.</li>
@@ -151,7 +151,7 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
         <section className="promo-section promo-section-alt">
           <div className="promo-container">
             <div className="promo-section-head">
-              <h2>Install in under 30 seconds</h2>
+              <h2>Install it in Chrome</h2>
               <p>Pre-configured to point straight at our live Wayfinder Cloud Run backend.</p>
             </div>
 
@@ -178,7 +178,10 @@ export function ExtensionPage({ onNavigate }: ExtensionPageProps) {
               <Sparkles size={20} className="cobalt-icon" aria-hidden="true" />
               <p style={{ margin: 0, flex: 1 }}>
                 <strong>Permissions used:</strong> <code>sidePanel</code>, <code>tabs</code>, <code>scripting</code>,{" "}
-                <code>storage</code>, and <code>contextMenus</code> — zero analytics trackers, zero telemetry sold.
+                <code>storage</code>, and <code>contextMenus</code>, and access to the pages that you open. No analytics.{" "}
+                <strong>What leaves your computer:</strong> the settings send nothing. When you press a Gemini button, the
+                extension sends parts of the page and your selected profile to the Wayfinder server and to Gemini. Do not use
+                these buttons on a page with private data.
               </p>
             </div>
           </div>
