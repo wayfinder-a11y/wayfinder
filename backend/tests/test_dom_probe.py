@@ -25,7 +25,7 @@ BROKEN_FIXTURE = """<!doctype html>
     .menu:hover .panel { display: block; }
     p { color: #111827; }
     p a { color: #1d4ed8; text-decoration: none; }
-    .legend-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #16a34a; }
+    .k { display: inline-block; width: 12px; height: 12px; } .ok { background: #16a34a; } .no { background: #dc2626; }
     .wide { width: 1600px; height: 20px; }
   </style>
 </head>
@@ -37,7 +37,8 @@ BROKEN_FIXTURE = """<!doctype html>
   <label for="ghost-input">Orphan label</label>
   <button aria-labelledby="missing-aria-id">Save</button>
   <p>Read our <a href="/terms">terms</a> here.</p>
-  <span class="legend-dot"></span>
+  <div><span><i class="k ok"></i>Free</span> <span><i class="k no"></i>Taken</span></div>
+  <div class="seats"><b class="ok">1</b><b class="no">2</b><b class="ok">3</b><b class="no">4</b></div>
   <video autoplay width="200" height="100"></video>
   <div class="ticker"></div>
   <div class="menu"><span>Menu</span><div class="panel">Item</div></div>
@@ -283,3 +284,29 @@ async def test_color_marks_are_found_on_any_page_but_not_beside_text():
 
     found = {i["selector"] for i in probe["issues"] if i["kind"] == "color_only_indicator"}
     assert found == {"#lone-a", "#lone-b"}, probe["issues"]
+
+
+@pytest.mark.asyncio
+async def test_color_key_is_found_only_when_the_items_have_no_other_sign():
+    """The key itself has words. The barrier is in the items that it explains, so the repair must change the items."""
+    key = '<p><i id="free" class="k g"></i>Free</p><p><i id="taken" class="k r"></i>Taken</p>'
+    page_html = """<!doctype html><html lang="en"><head><title>Seats</title><style>
+      .k {{ display: inline-block; width: 10px; height: 10px; }} .g {{ background: #16a34a; }} .r {{ background: #dc2626; }}
+      li {{ display: inline-block; width: 40px; height: 40px; }} {css}
+    </style></head><body><main><h1>Seats</h1><section>{key}</section><ul>{items}</ul></main></body></html>"""
+    seats = '<li class="g">1</li><li class="r">2</li><li class="g">3</li><li class="r">4</li>'
+    cases = {
+        "no sign": ("", seats, {"#free", "#taken"}),
+        "strikethrough": ("li.r { text-decoration: line-through; }", seats, set()),
+        "generated symbol": ("li.r::after { content: '✕'; }", seats, set()),
+        "words": ("", seats.replace("2<", "2 taken<").replace("4<", "4 taken<"), set()),
+        "no items in these colors": ("", "<li>1</li><li>2</li><li>3</li><li>4</li>", set()),
+    }
+    async with async_playwright() as p:
+        b = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await b.new_page(viewport={"width": 1280, "height": 800})
+        for name, (css, items, expected) in cases.items():
+            await page.set_content(page_html.format(css=css, key=key, items=items))
+            probe = await page.evaluate(DOM_PROBE_SCRIPT)
+            assert {i["selector"] for i in probe["issues"] if i["kind"] == "color_only_indicator"} == expected, name
+        await b.close()

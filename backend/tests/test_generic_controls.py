@@ -41,7 +41,7 @@ async def test_probe_finds_custom_controls_by_behavior():
 
 def test_checks_do_not_name_demo_classes():
     extension = (ROOT / "extension" / "content" / "patcher.js").read_text(encoding="utf-8")
-    for name in (".x-btn", ".pay-btn", ".day-cell", ".subtle-hint", "promo-overlay", ".menu-trigger"):
+    for name in (".legend-dot", ".x-btn", ".pay-btn", ".day-cell", ".subtle-hint", "promo-overlay", ".menu-trigger"):
         assert name not in DOM_PROBE_SCRIPT
         assert name not in extension
 
@@ -131,7 +131,10 @@ async def test_wrong_use_of_the_same_patterns_is_still_found():
     assert "hard to hit with a tremor" in found["#alone", "tiny_target"]
 
 
-def test_extension_uses_the_same_control_rules():
+def test_extension_uses_the_same_rules():
+    from app.color_rules import COLOR_RULES_JS
     from app.control_rules import CONTROL_RULES_JS
 
-    assert CONTROL_RULES_JS in (ROOT / "extension" / "content" / "patcher.js").read_text(encoding="utf-8")
+    extension = (ROOT / "extension" / "content" / "patcher.js").read_text(encoding="utf-8")
+    assert CONTROL_RULES_JS in extension
+    assert COLOR_RULES_JS in extension

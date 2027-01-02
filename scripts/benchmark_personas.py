@@ -61,6 +61,7 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
     barriers_count = 0
     primary_barriers: list[str] = []
     trace: list[str] = []
+    patch_css = ""
     patch_js = ""  # the repair code of a failed run shows the cause
 
     async with websockets.connect(f"{WS_BASE}/bench-{persona}-{time.time_ns()}", open_timeout=15) as ws:
@@ -109,6 +110,7 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
                 p = msg.get("patch", {})
                 patch_self_check = p.get("self_check_passed")
                 barriers_count = len(p.get("barriers", []))
+                patch_css = p.get("css_patch", "")
                 patch_js = p.get("js_patch", "")
             elif t == "error":
                 error_msg = msg.get("message")
@@ -144,6 +146,7 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
         "d2_min_ms": min(d2_latencies) if d2_latencies else None,
         "step_frames": step_frames,
         "patch_js": patch_js,
+        "patch_css": patch_css,
         "error": error_msg,
         "trace": trace,
     }

@@ -16,6 +16,7 @@ from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from app.auth_secrets import SecretVault, origin_string, origin_tuple
 from app.config import settings
+from app.color_rules import COLOR_RULES_JS
 from app.control_rules import CONTROL_RULES_JS
 from app.flash_guard import FLASH_GUARD_JS, FLASH_PROBE_JS
 from app.models import DOMProbeFacts, DOMProbeIssue, DeviceProfile, KeyboardAuditSummary, PersonaId, Point, Rect
@@ -271,6 +272,7 @@ DOM_PROBE_SCRIPT = r"""
 
 /*STABLE_SELECTOR*/
 /*CONTROL_RULES*/
+/*COLOR_RULES*/
   function toRect(r) {
     return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
   }
@@ -507,32 +509,7 @@ DOM_PROBE_SCRIPT = r"""
       }
     }
   }
-  // A dot has a symbol when it holds text, an icon, or generated text such as "✓".
-  function dotHasSymbol(dot) {
-    if ((dot.textContent || "").trim() || dot.querySelector("svg, img")) return true;
-    return ["::before", "::after"].some((part) => /[^\s"']/.test(getComputedStyle(dot, part).content.replace(/^(none|normal)$/, "")));
-  }
-  const colorDots = new Set(
-    Array.from(document.querySelectorAll(".legend-dot, [data-status-color]")).slice(0, 40).filter((dot) => isVisible(dot) && !dotHasSymbol(dot))
-  );
-  // Any page: small round marks in two or more strong colors, each alone in its box. Text beside the mark gives the meaning.
-  // Two or more marks in one box are decoration, for example a picture of window buttons.
-  const loneMarks = [];
-  for (const el of Array.from(document.querySelectorAll("span, i, b, em, div, td")).slice(0, 3000)) {
-    if (el.childElementCount || !el.parentElement || (el.textContent || "").trim()) continue;
-    const r = el.getBoundingClientRect();
-    if (r.width < 5 || r.width > 24 || Math.abs(r.width - r.height) > 2 || !isVisible(el)) continue;
-    const st = getComputedStyle(el);
-    const bg = parseRGB(st.backgroundColor);
-    if (!bg || bg.a < 0.5 || Math.max(bg.r, bg.g, bg.b) - Math.min(bg.r, bg.g, bg.b) < 60) continue;
-    if (!/%$/.test(st.borderTopLeftRadius) && parseFloat(st.borderTopLeftRadius) < r.width / 3) continue;
-    if (el.parentElement.childElementCount > 1 || (el.parentElement.innerText || "").trim() || dotHasSymbol(el)) continue;
-    loneMarks.push({ el, color: `${bg.r},${bg.g},${bg.b}` });
-  }
-  if (new Set(loneMarks.map((m) => m.color)).size >= 2) {
-    for (const m of loneMarks.slice(0, 40)) colorDots.add(m.el);
-  }
-  for (const dot of colorDots) {
+  for (const dot of colorOnlyMarks()) {
     addIssue(dot, "color_only_indicator", `Status indicator ${selectorFor(dot)} appears color-only with no text symbol or icon (WCAG 1.4.1).`);
   }
 
@@ -843,7 +820,7 @@ DOM_PROBE_SCRIPT = r"""
     bot_challenge_reason: botReason,
   };
 }
-""".replace("/*STABLE_SELECTOR*/", STABLE_SELECTOR_JS).replace("/*CONTROL_RULES*/", CONTROL_RULES_JS).replace("/*FLASH_PROBE*/", FLASH_PROBE_JS)
+""".replace("/*STABLE_SELECTOR*/", STABLE_SELECTOR_JS).replace("/*CONTROL_RULES*/", CONTROL_RULES_JS).replace("/*COLOR_RULES*/", COLOR_RULES_JS).replace("/*FLASH_PROBE*/", FLASH_PROBE_JS)
 
 
 PATCH_OFF_JS = """() => {
