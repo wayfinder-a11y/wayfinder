@@ -114,7 +114,7 @@ async def test_four_clients_against_three_slots_queues_and_releases_cleanly():
     )
     await asyncio.sleep(0.08)
     queued_msgs = [e.get("message", "") for e in sinks[3].events if e.get("type") == "phase_changed"]
-    assert any("Waiting for an available headless Chromium slot" in m for m in queued_msgs), sinks[3].events
+    assert any("All live browsers are in use" in m for m in queued_msgs), sinks[3].events
     assert driver.active == 3 and driver.peak == 3
 
     await ctrls[0].close()
@@ -146,7 +146,7 @@ async def test_mid_heal_cancellation_releases_slot_and_allows_queued_client():
     # Client 2 queues behind Client 1 while Client 1 is blocked inside synthesize_patch()
     t2 = asyncio.create_task(c2.preview_url(PreviewRequestPayload(target_url="/demo/media-hub", persona=PersonaId.DEAF_HARD_OF_HEARING)))
     await asyncio.sleep(0.08)
-    assert any("Waiting for an available headless Chromium slot" in e.get("message", "") for e in s2.events)
+    assert any("All live browsers are in use" in e.get("message", "") for e in s2.events)
 
     # Cancel Client 1 mid-heal and close session
     await c1.stop_run()
@@ -238,7 +238,7 @@ async def test_four_real_websocket_clients_against_live_uvicorn_zero_leaks():
         saw_queue = False
         for _ in range(5):
             msg = json.loads(await asyncio.wait_for(ws4.recv(), timeout=8.0))
-            if msg.get("type") == "phase_changed" and "Waiting for an available headless Chromium slot" in msg.get("message", ""):
+            if msg.get("type") == "phase_changed" and "All live browsers are in use" in msg.get("message", ""):
                 saw_queue = True
                 break
         assert saw_queue, "4th real WS client did not receive queue message"

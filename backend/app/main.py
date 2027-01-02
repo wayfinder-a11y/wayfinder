@@ -55,6 +55,7 @@ from app.personas import PERSONA_SPECS
 from app.presets import DEMO_PRESETS, get_preset_by_id
 from app.route_meta import render_route_meta
 from app.run_helpers import describe_bad_request, service_error
+from app.usage_guard import PaidLimitReached, PaidWork, service_guard
 from app.vault_crypto import EnvelopeCrypto
 from app.vcs import get_vcs_provider
 from app.vcs.oauth import (
@@ -76,6 +77,21 @@ agent_engine = DirectGeminiEngine()
 session_semaphore = asyncio.Semaphore(settings.max_concurrent_sessions)
 cabinet_store: CabinetStore = FirestoreCabinetStore()
 vault_crypto = EnvelopeCrypto()
+usage_guard = service_guard()
+
+
+def paid(work: PaidWork) -> Any:
+    """A route that costs money counts it first. Without a key the route does no paid work."""
+
+    async def check(request: Request) -> None:
+        if not agent_engine.is_configured:
+            return
+        try:
+            await usage_guard.charge(work, usage_guard.visitor_key(request.headers))
+        except PaidLimitReached as limit:
+            raise HTTPException(status_code=429, detail=limit.message) from limit
+
+    return Depends(check)
 
 
 def _site_to_dto(doc: dict[str, Any]) -> SavedSiteDTO:
@@ -661,7 +677,7 @@ async def delete_vcs_connection(conn_id: str, user: FirebaseUser = Depends(get_c
     return {"deleted": True}
 
 
-@app.post("/api/pr/diff", response_model=SourceDiffResponse)
+@app.post("/api/pr/diff", response_model=SourceDiffResponse, dependencies=[paid("source_change")])
 async def generate_pr_diff(
     req: SourceDiffRequest,
     user: FirebaseUser | None = Depends(get_optional_user),
@@ -703,7 +719,7 @@ async def create_pr(
         raise service_error("The pull request", exc) from exc
 
 
-@app.post("/api/heal/tab", response_model=TabHealResponse)
+@app.post("/api/heal/tab", response_model=TabHealResponse, dependencies=[paid("tab_repair")])
 async def heal_live_tab(req: TabHealRequest) -> TabHealResponse:
     """CSP-safe declarative live tab healer for the Wayfinder MV3 Companion Chrome Extension."""
     if not agent_engine.is_configured:
@@ -714,7 +730,7 @@ async def heal_live_tab(req: TabHealRequest) -> TabHealResponse:
         raise service_error("The repair of this tab", exc) from exc
 
 
-@app.post("/api/assist/describe", response_model=AssistDescribeResponse)
+@app.post("/api/assist/describe", response_model=AssistDescribeResponse, dependencies=[paid("assist")])
 async def assist_describe(req: AssistDescribeRequest) -> AssistDescribeResponse:
     """Describe unlabeled images, charts, and icon buttons in context for blind & low-vision users."""
     if not agent_engine.is_configured:
@@ -725,7 +741,7 @@ async def assist_describe(req: AssistDescribeRequest) -> AssistDescribeResponse:
         raise service_error("The description", exc) from exc
 
 
-@app.post("/api/assist/simplify", response_model=AssistSimplifyResponse)
+@app.post("/api/assist/simplify", response_model=AssistSimplifyResponse, dependencies=[paid("assist")])
 async def assist_simplify(req: AssistSimplifyRequest) -> AssistSimplifyResponse:
     """Simplify dense text or explain confusing form fields in plain language."""
     if not agent_engine.is_configured:
@@ -761,6 +777,7 @@ async def session_websocket(ws: WebSocket, session_id: str) -> None:
         semaphore=session_semaphore,
         cabinet_store=cabinet_store,
         vault_crypto=vault_crypto,
+        charge_run=lambda: usage_guard.charge("run", usage_guard.visitor_key(ws.headers)),
     )
 
     async def heartbeat() -> None:

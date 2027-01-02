@@ -1,0 +1,133 @@
+"""Limits for the paid Gemini calls: one budget for the service for each day, and one limit for each visitor."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import os
+import secrets
+import time
+from collections import deque
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from typing import Any, Literal, Protocol
+
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+PaidWork = Literal["run", "tab_repair", "source_change", "assist"]
+
+# Estimates in US cents. A run is 14 cents on average.
+COST_CENTS: dict[PaidWork, int] = {"run": 15, "tab_repair": 4, "source_change": 5, "assist": 1}
+VISITOR_WINDOW_S = 3600.0
+STORE_LIMIT_S = 3.0
+MAX_VISITORS = 5000
+
+DAILY_LIMIT_TEXT = (
+    "The AI budget of this free service is used up for today. It starts again at 00:00 UTC. "
+    "Quick Scan and the lenses still work, because they need no AI."
+)
+VISITOR_LIMIT_TEXT = (
+    "You reached the limit of AI work for one hour. Try again later. "
+    "Quick Scan and the lenses still work, because they need no AI."
+)
+
+
+class PaidLimitReached(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+class SpendStore(Protocol):
+    async def spent(self, day: str) -> int: ...
+    async def add(self, day: str, cents: int) -> None: ...
+
+
+class FirestoreSpendStore:
+    """One document for each day, shared by all instances. It holds a number only, and no data about visitors."""
+
+    def __init__(self) -> None:
+        self._client: Any = None
+
+    def _doc(self, day: str) -> Any:
+        if self._client is None:
+            from google.cloud import firestore
+
+            self._client = firestore.AsyncClient(project=settings.gcp_project_id)
+        return self._client.collection("service_usage").document(day)
+
+    async def spent(self, day: str) -> int:
+        snap = await self._doc(day).get()
+        return int((snap.to_dict() or {}).get("cents", 0)) if snap.exists else 0
+
+    async def add(self, day: str, cents: int) -> None:
+        from google.cloud import firestore
+
+        await self._doc(day).set({"cents": firestore.Increment(cents)}, merge=True)
+
+
+class UsageGuard:
+    def __init__(self, *, daily_cents: int, visitor_cents: int, store: SpendStore | None = None) -> None:
+        self._daily_cents = daily_cents
+        self._visitor_cents = visitor_cents
+        self._store = store
+        self._day = ""
+        self._day_cents = 0  # of this instance: the fallback when the shared number is not available
+        self._visitors: dict[str, deque[tuple[float, int]]] = {}
+        self._lock = asyncio.Lock()
+        self._salt = secrets.token_bytes(16)
+
+    def visitor_key(self, headers: Mapping[str, str]) -> str:
+        """Cloud Run adds the real address at the end. A visitor can write all entries before it."""
+        address = headers.get("x-forwarded-for", "").rsplit(",", 1)[-1].strip()
+        return hashlib.sha256(self._salt + address.encode()).hexdigest()[:24] if address else ""
+
+    async def _spent_today(self, day: str) -> int:
+        if self._store is not None:
+            try:
+                return max(self._day_cents, await asyncio.wait_for(self._store.spent(day), STORE_LIMIT_S))
+            except Exception as exc:
+                logger.warning("The shared AI budget is not available: %s", type(exc).__name__)
+        return self._day_cents
+
+    def _visitor_spent(self, visitor: str, now: float) -> int:
+        used = self._visitors.get(visitor)
+        while used and now - used[0][0] >= VISITOR_WINDOW_S:
+            used.popleft()
+        return sum(cents for _, cents in used or ())
+
+    async def charge(self, work: PaidWork, visitor: str = "") -> None:
+        """Count the work, or raise PaidLimitReached before it costs money."""
+        cents = COST_CENTS[work]
+        async with self._lock:
+            now, day = time.monotonic(), datetime.now(UTC).date().isoformat()
+            if day != self._day:
+                self._day, self._day_cents = day, 0
+            if visitor and self._visitor_cents and self._visitor_spent(visitor, now) + cents > self._visitor_cents:
+                raise PaidLimitReached("visitor_limit", VISITOR_LIMIT_TEXT)
+            if self._daily_cents and await self._spent_today(day) + cents > self._daily_cents:
+                logger.warning("The AI budget of the day is used up")
+                raise PaidLimitReached("daily_limit", DAILY_LIMIT_TEXT)
+            self._day_cents += cents
+            if visitor:
+                if visitor not in self._visitors and len(self._visitors) >= MAX_VISITORS:
+                    self._visitors.pop(next(iter(self._visitors)))
+                self._visitors.setdefault(visitor, deque()).append((now, cents))
+            if self._store is not None:
+                try:
+                    await asyncio.wait_for(self._store.add(day, cents), STORE_LIMIT_S)
+                except Exception as exc:
+                    logger.warning("The shared AI budget was not updated: %s", type(exc).__name__)
+
+
+def service_guard() -> UsageGuard:
+    on_cloud_run = bool(os.environ.get("K_SERVICE"))
+    return UsageGuard(
+        daily_cents=settings.daily_ai_budget_cents,
+        visitor_cents=settings.visitor_ai_budget_cents,
+        store=FirestoreSpendStore() if on_cloud_run else None,
+    )

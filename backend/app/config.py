@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     viewport_height: int = 800
     max_steps: int = 6
     max_concurrent_sessions: int = 3
+    # Estimates in US cents. 0 = no limit
+    daily_ai_budget_cents: int = 900  # for the service, for each day (UTC)
+    visitor_ai_budget_cents: int = 180  # for each visitor, for each hour (about 12 audits)
     tts_timeout_seconds: float = 8.0
     idle_session_timeout_seconds: float = 120.0
 

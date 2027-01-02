@@ -4,7 +4,7 @@ import asyncio
 import base64
 import logging
 from collections import Counter
-from collections.abc import Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
 from itertools import cycle
 import time
 import uuid
@@ -49,6 +49,7 @@ from app.run_helpers import (
     open_findings,
 )
 from app.stop_rules import StopRules, out_of_steps
+from app.usage_guard import PaidLimitReached
 
 
 logger = logging.getLogger(__name__)
@@ -76,6 +77,7 @@ class WayfinderSessionController:
         semaphore: asyncio.Semaphore,
         cabinet_store: Any = None,
         vault_crypto: Any = None,
+        charge_run: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self.session_id = session_id
         self._sink = sink
@@ -84,6 +86,7 @@ class WayfinderSessionController:
         self._semaphore = semaphore
         self._cabinet_store = cabinet_store
         self._vault_crypto = vault_crypto
+        self._charge_run = charge_run
         self._user_uid: str | None = None
         self._active_site_id: str | None = None
 
@@ -623,7 +626,8 @@ class WayfinderSessionController:
                         {
                             "type": "phase_changed",
                             "phase": self._phase.value,
-                            "message": "Waiting for an available headless Chromium slot…",
+                            "message": "All live browsers are in use. Yours starts when one is free.",
+                            "waiting": True,
                         }
                     )
                 await self._semaphore.acquire()
@@ -651,6 +655,12 @@ class WayfinderSessionController:
 
     async def _run_with_limit(self, payload: StartRunPayload) -> None:
         """A visitor must always get a result or a message, also when a part of the run never returns."""
+        if self._charge_run and self._engine.is_configured:
+            try:
+                await self._charge_run()
+            except PaidLimitReached as limit:
+                await self._sink.send_json({"type": "error", "code": limit.code, "message": limit.message})
+                return
         try:
             await asyncio.wait_for(self._run_pipeline(payload), RUN_LIMIT_S)
         except TimeoutError:
