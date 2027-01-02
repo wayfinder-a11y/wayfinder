@@ -49,7 +49,7 @@ def wait_up() -> None:
     raise RuntimeError("Local Uvicorn failed to start for E2E audit")
 
 
-async def check_source_dialog(page: Page, axe_source: str) -> list[dict]:
+async def check_results(page: Page, axe_source: str) -> list[dict]:
     """Uses a simulated session and a simulated /api/pr/diff: no Gemini call and no pull request."""
     patch = {"summary": "Named the pay button", "css_patch": ".pay { color: #111; }", "js_patch": "", "barriers": []}
     card = {"id": "patch", "component": "PatchDiffCard", "props": {"summary": patch["summary"], "cssPatch": patch["css_patch"]}}
@@ -81,20 +81,39 @@ async def check_source_dialog(page: Page, axe_source: str) -> list[dict]:
     generate = dialog.locator(".card-actions .primary-cta")
     result = dialog.get_by_text("UNIFIED GIT DIFF · ")
 
+    async def run_axe() -> list[dict]:
+        return await page.evaluate("""async () => {
+            const res = await axe.run(document, {
+                runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
+            });
+            return res.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, target: v.nodes[0]?.target }));
+        }""")
+
+    # The start button goes away. The focus must stay in the panel.
+    await page.add_script_tag(content=axe_source)
+    await page.get_by_role("button", name="Run Audit with").focus()
+    await page.keyboard.press("Enter")
     finish_audit(".pay { color: #111; }")
+    await open_button.wait_for(timeout=4000)
+    assert await page.evaluate("document.activeElement.closest('.inspector-column') !== null"), "The start of an audit loses the focus"
+
+    # Before/after view: one slider for the keyboard, and no second control without a function
+    pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    sockets[-1].send(json.dumps({"type": "cdp_frame", "data": pixel, "width": 1280, "height": 800}))
+    sockets[-1].send(json.dumps({"type": "run_complete", "summary": {}, "before_wipe_b64": pixel, "after_wipe_b64": pixel}))
+    await page.get_by_role("button", name="Compare Before / After").click()
+    await page.get_by_role("slider", name="Compare Before and After").wait_for(timeout=2000)
+    assert await page.locator(".stage-frame-box button").count() == 0, "A drag handle is a Tab stop without a function"
+    violations = await run_axe()
+    await page.get_by_role("button", name="Back to Live").click()
+
     await open_button.click()
     await generate.focus()
     await page.keyboard.press("Enter")
     await dialog.get_by_text("generating diff").wait_for(timeout=2000)
     assert await generate.evaluate("el => el === document.activeElement"), "The busy button loses the keyboard focus"
     await result.wait_for(timeout=4000)
-    await page.add_script_tag(content=axe_source)
-    violations = await page.evaluate("""async () => {
-        const res = await axe.run(document, {
-            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
-        });
-        return res.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, target: v.nodes[0]?.target }));
-    }""")
+    violations += await run_axe()
 
     await dialog.get_by_role("button", name="GitHub Repo").click()
     await dialog.get_by_label("GitHub Repository").fill("owner/first")
@@ -422,14 +441,14 @@ async def main() -> int:
                     interactive_checks.append(f"lenses_{count}@{theme}")
                     await ctx.close()
 
-                # 3c. Source change dialog: keyboard focus, axe, and no old change for a new target
+                # 3c. Results of an audit: keyboard focus, before/after view, and the source change dialog
                 for theme in THEMES:
                     ctx_pr = await browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme=theme)
-                    viol_pr = await check_source_dialog(await ctx_pr.new_page(), axe_source)
+                    viol_pr = await check_results(await ctx_pr.new_page(), axe_source)
                     if viol_pr:
                         total_violations += len(viol_pr)
-                        print(f"ISSUE source_dialog@{theme}: {viol_pr}")
-                    interactive_checks.append(f"source_dialog@{theme}")
+                        print(f"ISSUE audit_results@{theme}: {viol_pr}")
+                    interactive_checks.append(f"audit_results@{theme}")
                     await ctx_pr.close()
 
                 # 4. Mobile 390x844 /studio 2-bar + bottom-sheet audit

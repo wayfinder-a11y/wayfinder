@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -58,6 +58,13 @@ export function A2UIRenderer({
   onReplayAudio,
 }: A2UIRendererProps) {
   const [mobileTab, setMobileTab] = useState<MobileTab>("feed");
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+
+  // The card with the button goes away when the audit starts. Keep the keyboard focus in this panel.
+  const startAudit = () => {
+    onStartAudit();
+    headingRef.current?.focus({ preventScroll: true });
+  };
   const [mdCopied, setMdCopied] = useState(false);
 
   const handleCopyMd = async () => {
@@ -79,7 +86,7 @@ export function A2UIRenderer({
   return (
     <aside className="inspector-column" aria-label="Audit details">
       <div className="inspector-header">
-        <h2>{components.length === 0 ? "About this lens" : "What happened"}</h2>
+        <h2 ref={headingRef} tabIndex={-1}>{components.length === 0 ? "About this lens" : "What happened"}</h2>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {onQuickScan && (
             <button
@@ -172,7 +179,7 @@ export function A2UIRenderer({
                   type="button"
                   className="btn-secondary empathy-run-btn"
                   disabled={isRunning}
-                  onClick={onStartAudit}
+                  onClick={startAudit}
                 >
                   <Play size={14} aria-hidden="true" />
                   <span>Run Audit with {selectedPersona.short_label}</span>
@@ -233,7 +240,7 @@ export function A2UIRenderer({
                     {Number(p.skippedClickablesCount || 0) > 0 ? ` · ${String(p.skippedClickablesCount)} skipped controls` : ""}
                   </p>
                   <div className="card-actions">
-                    <button type="button" className="btn-emerald" disabled={isRunning} onClick={onStartAudit}>
+                    <button type="button" className="btn-emerald" disabled={isRunning} onClick={startAudit}>
                       <Play size={13} aria-hidden="true" />
                       <span>AI Audit &amp; Auto-Heal</span>
                     </button>

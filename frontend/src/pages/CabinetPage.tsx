@@ -504,7 +504,7 @@ export function CabinetPage({ onNavigate, onOpenAuthModal }: CabinetPageProps) {
                     <p>Launch any saved app straight into Studio with its encrypted auth decrypted in RAM only.</p>
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <button type="button" className="btn-secondary" disabled={busy} onClick={() => void refreshAll()}>
+                    <button type="button" className="btn-secondary" aria-disabled={busy || undefined} onClick={() => !busy && void refreshAll()}>
                       <RefreshCw size={14} aria-hidden="true" />
                       <span>Refresh</span>
                     </button>

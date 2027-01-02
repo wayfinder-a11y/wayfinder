@@ -619,6 +619,7 @@ code,
 .primary-cta:hover:not(:disabled, [aria-disabled="true"]) { filter: brightness(1.08); }
 /* aria-disabled: the button is busy, but it keeps the keyboard focus. */
 .btn-emerald[aria-disabled="true"],
+.btn-secondary[aria-disabled="true"],
 .primary-cta[aria-disabled="true"],
 .primary-cta:disabled { opacity: 0.55; cursor: not-allowed; }
 .primary-cta.danger { background: #b91c1c; color: #ffffff; }

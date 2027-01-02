@@ -311,17 +311,16 @@ export function BrowserTheater({
                     style={{ clipPath: `inset(0 ${100 - wipePercent}% 0 0)` }}
                   />
                   <div className="wipe-divider" style={{ left: `${wipePercent}%` }} aria-hidden="true">
-                    <button
-                      type="button"
+                    <span
                       className="wipe-handle"
-                      aria-label="Drag to compare before and after live patch"
+                      aria-hidden="true"
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         setDraggingDivider("wipe");
                       }}
                     >
                       <MoveHorizontal size={14} aria-hidden="true" />
-                    </button>
+                    </span>
                   </div>
                   <span className="wipe-label left">BEFORE</span>
                   <span className="wipe-label right">AFTER THE REPAIR</span>
@@ -375,17 +374,16 @@ export function BrowserTheater({
                         draggable={false}
                       />
                       <div className="wipe-divider split-line" style={{ left: `${splitPercent}%` }}>
-                        <button
-                          type="button"
+                        <span
                           className="wipe-handle"
-                          aria-label="Drag to compare original site against disability lens"
+                          aria-hidden="true"
                           onPointerDown={(e) => {
                             e.stopPropagation();
                             setDraggingDivider("split");
                           }}
                         >
                           <MoveHorizontal size={14} aria-hidden="true" />
-                        </button>
+                        </span>
                       </div>
                       <span className="wipe-label left">ORIGINAL</span>
                       <span className="wipe-label right">{PERSONA_SHORT[persona].toUpperCase()}</span>

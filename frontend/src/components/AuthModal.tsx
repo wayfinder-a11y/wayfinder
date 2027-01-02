@@ -72,6 +72,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
   };
 
   const runAction = async (fn: () => Promise<void>) => {
+    if (busy) return;
     setError(null);
     setBusy(true);
     try {
@@ -142,7 +143,8 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           type="button"
           className="btn-emerald"
           style={{ width: "100%", justifyContent: "center", minHeight: 42 }}
-          disabled={busy || !authEnabled}
+          disabled={!authEnabled}
+          aria-disabled={busy || undefined}
           onClick={() => void runAction(signInAsGuest)}
         >
           {busy ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}
@@ -153,7 +155,8 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           type="button"
           className="btn-secondary"
           style={{ width: "100%", justifyContent: "center", minHeight: 40 }}
-          disabled={busy || !authEnabled}
+          disabled={!authEnabled}
+          aria-disabled={busy || undefined}
           onClick={() => void runAction(signInWithGoogle)}
         >
           <span>Continue with Google</span>
@@ -190,7 +193,8 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
             type="submit"
             className="primary-cta"
             style={{ width: "100%", justifyContent: "center", minHeight: 42 }}
-            disabled={busy || !authEnabled}
+            disabled={!authEnabled}
+            aria-disabled={busy || undefined}
           >
             <span>{mode === "signin" ? "Sign In" : "Create Account"}</span>
           </button>
