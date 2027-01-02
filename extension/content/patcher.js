@@ -209,7 +209,9 @@
         ""
       ).replace(/\s+/g, " ").trim();
 
-      if (!isNative && hasClick && !el.hasAttribute("tabindex") && issues.length < 25) {
+      // A disabled control with a role needs no focus, the same as a native disabled button.
+      const isDisabledControl = el.hasAttribute("role") && el.getAttribute("aria-disabled") === "true";
+      if (!isNative && hasClick && !isDisabledControl && !el.hasAttribute("tabindex") && issues.length < 25) {
         issues.push({ selector: sel, kind: "non_semantic_clickable", detail: `<${tag}> missing tabindex/keyboard support` });
       }
       if ((r.width < 24 || r.height < 24) && (isNative || hasClick) && issues.length < 25) {

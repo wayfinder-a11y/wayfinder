@@ -347,8 +347,10 @@ DOM_PROBE_SCRIPT = r"""
     const isNativeInteractive = ["a", "button", "input", "select", "textarea"].includes(tag);
     const hasClick = el.hasAttribute("onclick") || typeof el.onclick === "function" || st.cursor === "pointer";
 
-    // 1. Non-semantic clickable div/span missing keyboard tabindex
-    if (!isNativeInteractive && hasClick && !el.hasAttribute("tabindex")) {
+    // 1. Non-semantic clickable div/span missing keyboard tabindex.
+    // A disabled control with a role needs no focus, the same as a native disabled button.
+    const isDisabledControl = role !== "" && el.getAttribute("aria-disabled") === "true";
+    if (!isNativeInteractive && hasClick && !isDisabledControl && !el.hasAttribute("tabindex")) {
       addIssue(el, "non_semantic_clickable", `<${tag}> looks/acts clickable (${selectorFor(el)}) but has no tabindex or keyboard handler (WCAG 2.1.1).`);
     }
 

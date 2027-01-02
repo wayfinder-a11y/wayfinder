@@ -16,6 +16,8 @@ from app.drivers.playwright_cdp import DOM_PROBE_SCRIPT
 PAGE = """<!doctype html><html lang="en"><head><title>Shop</title></head><body><main><h1>Shop</h1>
 <div id="buy" style="cursor:pointer;width:120px;height:40px"><span id="inner">Buy now</span></div>
 <div id="close" style="cursor:pointer;width:16px;height:16px">×</div>
+<div id="sold" role="button" aria-disabled="true" style="cursor:pointer;width:120px;height:40px">Blue, sold out</div>
+<div id="bare" aria-disabled="true" style="cursor:pointer;width:120px;height:40px">Red, sold out</div>
 <p id="copy">Normal text.</p></main></body></html>"""
 
 
@@ -33,6 +35,7 @@ async def test_probe_finds_custom_controls_by_behavior():
         ("#close", "non_semantic_clickable"),
         ("#close", "unlabeled_control"),
         ("#close", "tiny_target"),
+        ("#bare", "non_semantic_clickable"),  # no role, so nobody hears that it is a disabled control
     }
 
 
