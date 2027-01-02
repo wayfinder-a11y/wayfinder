@@ -38,22 +38,23 @@ Static linters give scores—they don't show what it *feels* like to be trapped 
    - **Business Case & Sources (`/impact`):** Verified 2025–2026 WHO, WebAIM, UsableNet, FTC, EAA, and DOJ data tying each barrier class directly to how Wayfinder detects and fixes it.
 
 ## Verified Quality & Benchmarks
-- **39 live Gemini runs** (`scripts/benchmark_personas.py --repeat 3`, 2027-01-01, commit `04effd8`, all 12 lenses × 3, and both modes of the Tunnel Vision lens). Both passes have the same rules and the same limit of 11 steps.
-  - **After the repair**, the simulated user completed the task in **39 of 39** runs. The findings went from **441 to 12**. All 12 are missing captions, which a person must write. No run needed a second repair.
-  - **Before the repair**, the user was blocked in 15 of 39 runs: 12 times the user gave up, and 3 times the flash rule stopped the run before Gemini started. In the other 24 runs the user finished the task in spite of the findings.
-  - The median run took 84 s, without voice.
+- **39 live Gemini runs** (`scripts/benchmark_personas.py --repeat 3`, 2027-01-02, commit `28dd232`, all 12 lenses × 3, and both modes of the Tunnel Vision lens). Both passes have the same rules and the same limit of 11 steps.
+  - **After the repair**, the simulated user completed the task in **39 of 39** runs. The findings went from **447 to 12**. All 12 are missing captions, which a person must write. No run needed a second repair, and the first repair by `gemini-helium` left nothing for `gemini-4-neon`.
+  - **Before the repair**, the user was blocked in 13 of 39 runs: 10 times the user gave up, and 3 times the flash rule stopped the run before Gemini started. In the other 26 runs the user finished the task in spite of the findings.
+  - The median run took 79 s, without voice. The median repair took 9 s.
 
   | Demo page | Lenses | Completed before | Completed after | Findings per run |
   |---|---|---|---|---|
   | `/demo/checkout` | Screen reader, low vision, tunnel vision, center loss, dyslexia | 12 of 15 | 15 of 15 | 11 → 0 |
-  | `/demo/civic-portal` | Color blind, motor tremor | 3 of 6 | 6 of 6 | 16 → 0 |
-  | `/demo/saas-billing` | Switch access, voice control | 0 of 6 | 6 of 6 | 6 → 0 |
+  | `/demo/civic-portal` | Color blind, motor tremor | 5 of 6 | 6 of 6 | 16 → 0 |
+  | `/demo/saas-billing` | Switch access, voice control | 0 of 6 | 6 of 6 | 7 → 0 |
   | `/demo/media-hub` | Deaf, motion, epilepsy, 200% zoom | 9 of 12 | 12 of 12 | 12 → 1 (real captions need a person) |
 
   The list of problems holds at most 8 items of one type, so a page can have more. The repair prompt does not name parts of the demo pages. A separate test page that the prompt does not know went from 20 to 0 problems in 3 of 3 runs.
+- **The repair alone** (`scripts/eval_repair.py`, 2027-01-02, 10 repairs on 5 pages): 10 of 10 tasks work with the keyboard alone, 0 findings are open, 0 keyboard traps stay, and `axe-core` finds no new problem. One repair took 10 s and cost $0.034. With `gemini-4-neon` as the only model it took 21 s and cost $0.074. The script stops with an error when a model does not pass these limits.
 - **The changed source file, measured separately** (2027-01-01, one run for each demo page): `git apply` accepted 4 of 4 diffs, and the findings of the four files went from 45 to 1. The open one is the missing captions.
 - **Playwright + `axe-core` Audit (`scripts/verify_e2e_a11y.py`):** **56 route×theme×viewport matrix cells + 21 interactive checks** (including deep-links, live Quick Scan, all 12 lenses + Deut/Prot/Trit, mobile bottom sheets, `390×844` Auth dialog & Heal & PR blowout checks, `320×568`/`390×844`/`1280×800` exported HTML report checks, and `/demo/media-hub`) — **0 WCAG 2.0/2.1/2.2 A/AA & best-practice violations**, **0 horizontal overflows**, **0 console/page/WS errors**.
-- **Automated Backend Suite (`backend/tests/`):** **186 `pytest` tests passing** covering DOM probe (22 checks + 4 mobile checks), keyboard Tab audit, patch safety & rollback, diff normalization, orchestrator deltas/Repair Pass 2/monotonic progress/Quick Scan, external-URL resilience, origin-scoped Auth & Secret Vault isolation, Cabinet envelope encryption & tenant isolation, GitHub App RS256 JWT + GitLab OAuth 2.0, multi-provider VCS, 4-client WS concurrency & mid-heal cancellation, GitHub PR diagnostics, MV3 extension CSP/parity & `/api/assist/*`, and sensory transforms.
+- **Automated Backend Suite (`backend/tests/`):** **228 `pytest` tests passing** covering DOM probe (22 checks + 4 mobile checks), keyboard Tab audit, patch safety & rollback, diff normalization, orchestrator deltas/Repair Pass 2/monotonic progress/Quick Scan, external-URL resilience, origin-scoped Auth & Secret Vault isolation, Cabinet envelope encryption & tenant isolation, GitHub App RS256 JWT + GitLab OAuth 2.0, multi-provider VCS, 4-client WS concurrency & mid-heal cancellation, GitHub PR diagnostics, MV3 extension CSP/parity & `/api/assist/*`, and sensory transforms.
 
 ## Runtime Gemini API Architecture
 Wayfinder calls four current 2026 Gemini API models at runtime via the official `google-genai` Python SDK behind provider-agnostic protocols (`AgentEngine`, `BrowserDriver`, `RealtimeSink`):

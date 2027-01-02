@@ -376,7 +376,7 @@ const BENCHMARKS = [
     site: "Metro Civic Portal",
     lenses: "Color blind, motor tremor",
     runs: 6,
-    before: 3,
+    before: 5,
     findings: "16 → 0",
     note: "Dates got larger buttons and a check mark or a cross.",
   },
@@ -385,7 +385,7 @@ const BENCHMARKS = [
     lenses: "Switch access, voice control",
     runs: 6,
     before: 0,
-    findings: "6 → 0",
+    findings: "7 → 0",
     note: "The keyboard can now leave the cookie notice and open the menu.",
   },
   {
@@ -647,7 +647,7 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
               <p>
                 We ran all 12 lenses three times each on the demo pages with the live Gemini models, and both modes of the
                 Tunnel Vision lens. Before the repair, the simulated user
-                was blocked in 15 runs. After the repair, the user completed the task in all 39. The findings went from 441 to
+                was blocked in 13 runs. After the repair, the user completed the task in all 39. The findings went from 447 to
                 12, and all 12 are missing captions.
               </p>
             </div>

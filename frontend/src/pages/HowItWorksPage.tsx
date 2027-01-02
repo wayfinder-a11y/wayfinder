@@ -42,7 +42,7 @@ const MODELS = [
     api: "Decisions API · no output tokens",
     badge: "THE JUDGE",
     tone: "amber",
-    desc: "Answers six fixed questions after each step, for example: is the goal reached, is the focus trapped, how severe is the barrier? In our 39 runs, the fastest answer of each run took 0.2 to 0.6 seconds.",
+    desc: "Answers six fixed questions after each step, for example: is the goal reached, is the focus trapped, how severe is the barrier? In our 39 runs, the fastest answer of each run took 0.2 to 0.7 seconds.",
   },
   {
     name: "gemini-4-neon",
