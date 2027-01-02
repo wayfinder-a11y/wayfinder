@@ -94,7 +94,8 @@ class FakeBrowserSession:
         return DOMProbeFacts(url="/demo/checkout", title="Aurora Checkout", issues=issues, aria_snapshot="- document")
 
     async def audit_keyboard_navigation(self, max_tabs: int = 12) -> KeyboardAuditSummary:
-        return KeyboardAuditSummary(tab_stops_visited=4, focus_trap_detected=not self.patched)
+        stops = ["Close, button", "Pay, button"] if self.patched else ["No name, no role"]
+        return KeyboardAuditSummary(tab_stops_visited=4, focus_trap_detected=not self.patched, spoken_stops=stops)
 
     async def execute_computer_use(self, name: str, arguments: dict[str, Any], persona: PersonaId, step_seed: int, severity: float = 0.7):
         return "Clicked.", None, None, None, None
@@ -235,7 +236,38 @@ async def test_orchestrator_full_loop_computes_deterministic_delta_and_retries_r
     assert summary["resolved_issues_count"] == 2
     assert summary["before_issues_by_kind"] == {"unlabeled_control": 1, "non_semantic_clickable": 1, "low_contrast": 1}
     assert summary["after_issues_by_kind"] == {"uncaptioned_media": 1}
+    assert summary["before_stops"] == ["No name, no role"] and summary["after_stops"] == ["Close, button", "Pay, button"]
     assert not sem.locked() and browser.closed is True
+
+
+@pytest.mark.asyncio
+async def test_the_visitor_never_sees_the_broken_page_again_after_the_repair():
+    """The page loads again for the second try. Its pictures stay away until the repair is in it."""
+    shown: list[bool] = []
+
+    class StreamingPage(FakeBrowserSession):
+        async def start_stream(self, on_frame: Any) -> None:
+            self.on_frame = on_frame
+
+        async def navigate(self, url: str) -> None:
+            again, self.patched = self.patched, False
+            await super().navigate(url)
+            before = sink.frames
+            await self.on_frame("picture", 1280, 800)
+            if again:
+                shown.append(sink.frames > before)
+
+    sink = FakeSink()
+    ctrl = WayfinderSessionController(
+        session_id="t2", sink=sink, driver=FakeBrowserDriver(StreamingPage()), engine=FakeAgentEngine(), semaphore=asyncio.Semaphore(1)
+    )
+    await ctrl.start_run(StartRunPayload(target_url="/demo/checkout", goal="Place order", persona=PersonaId.SCREEN_READER, enable_tts=False))
+    await ctrl._run_task
+    await ctrl.close()
+    assert shown == [False]
+    kinds = [e["type"] for e in sink.events]
+    assert kinds.index("pass_result") < kinds.index("patch_applied_live") < kinds.index("run_complete")
+    assert sink.events[kinds.index("pass_result")]["status"] == "blocked"
 
 
 @pytest.mark.asyncio

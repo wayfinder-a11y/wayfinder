@@ -1,15 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MoveHorizontal, Play, Sparkles, Square } from "lucide-react";
-import type { CaptionState, ColorVisionMode, OverlayTelemetry, PersonaId, PhaseId, ProgressUpdate, StudioMode, VisionField } from "../types";
+import type { CaptionState, ColorVisionMode, OverlayTelemetry, PassResult, PersonaId, PhaseId, ProgressUpdate, RunSummary, StudioMode, VisionField } from "../types";
 import { VoiceDock, type VoiceResult } from "./VoiceDock";
 import { BezelBar } from "./theater/BezelBar";
 import { CaptionBar } from "./theater/CaptionBar";
 import { LensFilters, lensFilter } from "./theater/LensFilters";
 import { PERSONA_SHORT } from "./theater/personaNames";
+import { StageBand, StageResult } from "./theater/StageBand";
 import { StageOverlay } from "./theater/StageOverlay";
 import { TheaterToolbar } from "./theater/TheaterToolbar";
 
+// The lenses that change the picture. At the end, two pictures show the repair best
+const PICTURE_LENSES: PersonaId[] = ["color_blind", "low_vision", "cognitive_dyslexia", "tunnel_vision", "motor_tremor", "magnifier_reflow"];
+const FILTER_LENSES: PersonaId[] = ["color_blind", "low_vision", "cognitive_dyslexia"];
+
 interface BrowserTheaterProps {
+  /** Place of the split line that crosses the interesting part of the page, in percent. */
+  splitStart?: number;
+  beforeResult: PassResult | null;
+  repairedCount: number | null;
+  summary: RunSummary | null;
+  onOpenSource: () => void;
   studioMode: StudioMode;
   phase: PhaseId;
   phaseMessage: string;
@@ -38,6 +49,11 @@ interface BrowserTheaterProps {
 }
 
 export function BrowserTheater({
+  splitStart = 50,
+  beforeResult,
+  repairedCount,
+  summary,
+  onOpenSource,
   studioMode,
   phase,
   phaseMessage,
@@ -64,8 +80,11 @@ export function BrowserTheater({
   onBrowserInput,
   onReplayAudio,
 }: BrowserTheaterProps) {
-  const [perspective, setPerspective] = useState<"user" | "split" | "dev">("user");
-  const [splitPercent, setSplitPercent] = useState(42);
+  const [chosenView, setChosenView] = useState<"user" | "split" | "dev" | null>(null);
+  const [chosenSplit, setSplitPercent] = useState<number | null>(null);
+  const splitPercent = chosenSplit ?? splitStart;
+  const [resultOpen, setResultOpen] = useState(true);
+  const repairPlace = useRef(50);
   const [wipeOpen, setWipeOpen] = useState(false);
   const [wipePercent, setWipePercent] = useState(50);
   const [focusRulerOn, setFocusRulerOn] = useState(false);
@@ -80,6 +99,14 @@ export function BrowserTheater({
   const [mouseLocal, setMouseLocal] = useState<{ x: number; y: number; bx: number; by: number; w: number; h: number } | null>(null);
   const [tremorOffset, setTremorOffset] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
 
+  // The split view explains the color lens without a click. During the repair, the page is visible without the lens,
+  // except with the epilepsy lens: its covers protect the visitor.
+  const perspective =
+    studioMode === "audit" && phase === "heal" && persona !== "photosensitive_epilepsy"
+      ? "dev"
+      : chosenView ?? (persona === "color_blind" && studioMode === "feel" ? "split" : "user");
+  const showResult = phase === "complete" && summary !== null && resultOpen && !takeControl && !scrubStep;
+
   const hasWipe = Boolean(beforeWipeSrc && afterWipeSrc);
   const displayFrame = scrubStep?.frameSrc || frameSrc;
   const displayOverlay = scrubStep ? scrubStep.overlay : overlay;
@@ -87,10 +114,28 @@ export function BrowserTheater({
   const vh = frameSize.height || 800;
 
   useEffect(() => {
-    if (phase === "experience") setWipeOpen(false);
+    if (phase === "experience") {
+      setWipeOpen(false);
+      setResultOpen(true);
+      repairPlace.current = 50;
+    }
     if (persona !== "switch_access") setAutoScanning(false);
     if (persona !== "cognitive_dyslexia") setFocusRulerOn(false);
   }, [phase, persona]);
+
+  useEffect(() => {
+    const pins = overlay?.surgery_pins?.filter((p) => p.tone !== "finding") ?? [];
+    if (!pins.length) return;
+    const { rect } = pins.reduce((a, b) => (b.rect.width * b.rect.height > a.rect.width * a.rect.height ? b : a));
+    repairPlace.current = Math.max(10, Math.min(90, Math.round(((rect.x + rect.width / 2) / vw) * 100)));
+  }, [overlay, vw]);
+
+  // The result of a picture lens is a picture: open the comparison, with the line on the largest repair
+  useEffect(() => {
+    if (phase !== "complete" || !summary || !hasWipe || !PICTURE_LENSES.includes(persona)) return;
+    setWipePercent(repairPlace.current);
+    setWipeOpen(true);
+  }, [hasWipe, persona, phase, summary]);
 
   // Direct pointer drag on Split Peek / Before-After divider handle
   useEffect(() => {
@@ -146,6 +191,8 @@ export function BrowserTheater({
   }, [autoScanning, onBrowserInput, persona, severity]);
 
   const lensFilterStyle = useMemo(() => lensFilter(persona, severity, colorMode), [colorMode, persona, severity]);
+
+  const wipeFilter = FILTER_LENSES.includes(persona) ? lensFilterStyle : undefined;
 
   const updateMousePos = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!imgRef.current || !frameBoxRef.current) return;
@@ -231,7 +278,7 @@ export function BrowserTheater({
         phase={phase}
         persona={persona}
         perspective={perspective}
-        onChangePerspective={setPerspective}
+        onChangePerspective={setChosenView}
         colorMode={colorMode}
         onChangeColorMode={onChangeColorMode}
         visionField={visionField}
@@ -242,6 +289,7 @@ export function BrowserTheater({
         wipeOpen={wipeOpen}
         onToggleWipe={() => {
           if (scrubStep && onExitScrub) onExitScrub();
+          setResultOpen(false);
           setWipeOpen((w) => !w);
         }}
         hasFrame={Boolean(frameSrc)}
@@ -264,6 +312,7 @@ export function BrowserTheater({
           >
             <BezelBar
               studioMode={studioMode}
+              finished={phase === "complete"}
               persona={persona}
               severity={severity}
               perspective={perspective}
@@ -277,6 +326,7 @@ export function BrowserTheater({
             />
 
             {/* Tightly hugged 16:10 viewport */}
+            <div className="stage-holder">
             <div
               ref={(el) => {
                 stageRef.current = el;
@@ -303,12 +353,12 @@ export function BrowserTheater({
               )}
               {wipeOpen && beforeWipeSrc && afterWipeSrc ? (
                 <div className="wipe-container">
-                  <img src={afterWipeSrc} alt="Healed page after Wayfinder live patch" className="wipe-layer" />
+                  <img src={afterWipeSrc} alt="The page after the repair" className="wipe-layer" style={{ filter: wipeFilter }} />
                   <img
                     src={beforeWipeSrc}
-                    alt="Original broken page before patch"
+                    alt="The page before the repair"
                     className="wipe-layer"
-                    style={{ clipPath: `inset(0 ${100 - wipePercent}% 0 0)` }}
+                    style={{ filter: wipeFilter, clipPath: `inset(0 ${100 - wipePercent}% 0 0)` }}
                   />
                   <div className="wipe-divider" style={{ left: `${wipePercent}%` }} aria-hidden="true">
                     <span
@@ -443,6 +493,29 @@ export function BrowserTheater({
                   />
                 </>
               )}
+            </div>
+            {!scrubStep && studioMode === "audit" && (
+              <StageBand
+                phase={phase}
+                persona={persona}
+                before={beforeResult}
+                repaired={repairedCount}
+                secondTryStarted={caption?.phase === "after"}
+              />
+            )}
+            {showResult && summary && (
+              <StageResult
+                persona={persona}
+                summary={summary}
+                onClose={() => setResultOpen(false)}
+                onOpenSource={onOpenSource}
+                onTryPage={() => {
+                  setWipeOpen(false);
+                  onToggleControl(true);
+                  setTimeout(() => stageRef.current?.focus(), 60);
+                }}
+              />
+            )}
             </div>
           </div>
         ) : (

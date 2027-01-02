@@ -88,7 +88,7 @@ const FALLBACK_PERSONAS: PersonaOption[] = [
     short_label: "Color Blind",
     description: "Published Machado 2009 red-green color deficiency model.",
     who_it_helps: "Users with red-green color vision deficiency (~300M globally).",
-    try_it_prompt: "Open Metro Civic Portal and drag Split Peek to watch red & green dots merge!",
+    try_it_prompt: "Find an open date on the right side of the line. Then drag the line, and look again.",
     wcag_focus: ["1.4.1 Use of Color", "3.3.1 Error Identification"],
     simulation_badge: "Deuteranopia Matrix",
   },
@@ -194,6 +194,8 @@ const FALLBACK_PERSONAS: PersonaOption[] = [
 ];
 
 const VALID_ROUTES = new Set<RoutePath>(["/", "/studio", "/cabinet", "/impact", "/how-it-works", "/extension", "/brand"]);
+const STORY = { preset: "saas-billing", persona: "voice_control" as PersonaId };
+
 const VALID_PERSONAS = new Set<PersonaId>(FALLBACK_PERSONAS.map((p) => p.id));
 
 const ROUTE_TITLES: Record<RoutePath, string> = {
@@ -272,6 +274,7 @@ export default function App() {
   const [scrubStepId, setScrubStepId] = useState<string | null>(null);
 
   const didAutoPreviewRef = useRef(false);
+  const storyWaitsRef = useRef(false); // the audit of the home page button starts when the studio is connected
   const suggestedGoalRef = useRef<string | null>(null); // replace this task when another page opens, but never the words of the person
 
   useEffect(() => {
@@ -358,7 +361,7 @@ export default function App() {
 
   // Auto-load live preview ONLY on Studio route when WebSocket connects (0ms AI wait)
   useEffect(() => {
-    if (isStudio && session.connected && !pendingSiteId && !didAutoPreviewRef.current) {
+    if (isStudio && session.connected && !pendingSiteId && !didAutoPreviewRef.current && !storyWaitsRef.current) {
       didAutoPreviewRef.current = true;
       session.previewUrl(targetUrl, persona, severity, colorMode, device);
     }
@@ -434,6 +437,28 @@ export default function App() {
     });
   };
 
+  // One press to the clearest example: the user is blocked before the repair, and the page stays visible
+  const startStory = () => {
+    const site = presets.find((p) => p.id === STORY.preset) ?? FALLBACK_PRESETS[0];
+    const lens = personas.find((p) => p.id === STORY.persona) ?? null;
+    setSelectedPresetId(site.id);
+    setTargetUrl(site.url);
+    setGoal(site.default_goal);
+    setPersona(STORY.persona);
+    setSeverity(null);
+    setDevice("desktop");
+    setScrubStepId(null);
+    setRunSetup({ targetUrl: site.url, goal: site.default_goal, persona: lens });
+    session.startRun({ targetUrl: site.url, goal: site.default_goal, persona: STORY.persona, severity: 0.8, device: "desktop" });
+  };
+
+  useEffect(() => {
+    if (!isStudio || !session.connected || !storyWaitsRef.current) return;
+    storyWaitsRef.current = false;
+    didAutoPreviewRef.current = true; // the audit opens the page itself
+    startStory();
+  });
+
   const selectedPersonaObj = personas.find((p) => p.id === persona) || personas[0] || null;
   const scrubComponent = scrubStepId
     ? session.inspectorComponents.find((c) => c.component === "PersonaMonologueCard" && c.props.stepId === scrubStepId)
@@ -483,7 +508,15 @@ export default function App() {
         onToggleTheme={toggleTheme}
       />
 
-      {route === "/" && <ShowcasePage onNavigate={navigate} />}
+      {route === "/" && (
+        <ShowcasePage
+          onNavigate={navigate}
+          onWatchStory={() => {
+            storyWaitsRef.current = true;
+            navigate("/studio");
+          }}
+        />
+      )}
       {route === "/cabinet" && (
         <CabinetPage onNavigate={navigate} onOpenAuthModal={() => setAuthModalOpen(true)} />
       )}
@@ -561,6 +594,11 @@ export default function App() {
               studioMode={session.studioMode}
               phase={session.phase}
               phaseMessage={session.phaseMessage}
+              splitStart={selectedPresetId === "civic-portal" ? 28 : 50}
+              beforeResult={session.beforeResult}
+              repairedCount={session.patch ? session.patch.barriers.length : null}
+              summary={session.summary}
+              onOpenSource={() => setPrDialogOpen(true)}
               persona={persona}
               severity={severity}
               colorMode={colorMode}
@@ -599,6 +637,7 @@ export default function App() {
                 await navigator.clipboard.writeText(buildMarkdownReport(reportPayload));
               }}
               onStartAudit={handleStart}
+              onWatchStory={startStory}
               onQuickScan={() => session.quickScan(targetUrl, persona, severity, device)}
               onAction={session.sendA2UIAction}
               onOpenPRDialog={() => setPrDialogOpen(true)}

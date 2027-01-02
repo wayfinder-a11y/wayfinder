@@ -18,13 +18,11 @@ interface StudioHeaderProps {
 }
 
 const NAV_ITEMS: { path: RoutePath; label: string }[] = [
-  { path: "/", label: "Showcase" },
   { path: "/studio", label: "Studio" },
-  { path: "/cabinet", label: "Cabinet" },
+  { path: "/how-it-works", label: "How it works" },
   { path: "/impact", label: "Impact" },
-  { path: "/how-it-works", label: "How It Works" },
   { path: "/extension", label: "Extension" },
-  { path: "/brand", label: "Brand" },
+  { path: "/cabinet", label: "Cabinet" },
 ];
 
 export function StudioHeader({

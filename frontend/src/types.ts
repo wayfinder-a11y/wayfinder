@@ -125,7 +125,16 @@ export interface PatchProposal {
   self_check_notes: string;
 }
 
+/** What happened in one try of the task. */
+export interface PassResult {
+  status: "blocked" | "completed" | "error";
+  steps: number;
+  reason: string;
+}
+
 export interface RunSummary {
+  before_stops?: string[];
+  after_stops?: string[];
   before_status: "blocked" | "completed" | "error";
   after_status: "completed" | "blocked" | "skipped" | "error";
   before_steps: number;

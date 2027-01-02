@@ -207,6 +207,18 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     for name in ("Screen Reader", "Low Vision"):
         assert await page.get_by_role("radio", name=name).first.is_disabled(), f"{name} can be selected during an audit"
     assert await page.get_by_label("Target website URL").is_disabled(), "The address can be changed during an audit"
+    # The two moments that nobody may miss: the user is blocked, and the page is repaired
+    stage = page.locator(".stage-holder")
+    pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    sockets[-1].send(json.dumps({"type": "cdp_frame", "data": pixel, "width": 1280, "height": 800}))
+    sockets[-1].send(json.dumps({"type": "run_started", "demo_id": "checkout"}))
+    sockets[-1].send(json.dumps({"type": "pass_result", "phase": "before", "status": "blocked", "steps": 4, "reason": "The menu has no name."}))
+    sockets[-1].send(json.dumps({"type": "phase_changed", "phase": "heal"}))
+    await stage.get_by_text("Blocked after 4 steps").wait_for(timeout=2000)
+    blocked = await run_axe(page)
+    sockets[-1].send(json.dumps({"type": "patch_applied_live", "patch": {**patch, "barriers": [{"id": "b1", "selector": "#a"}]}}))
+    await stage.get_by_text("1 barrier repaired").wait_for(timeout=2000)
+    sockets[-1].send(json.dumps({"type": "a2ui.surfaceUpdate", "surface_id": "inspector", "components": [card]}))
     sockets[-1].send(json.dumps({"type": "phase_changed", "phase": "complete"}))
     assert runs[-1]["enable_tts"] is False, "A run asks for the paid voice, and nobody selected it"
 
@@ -225,13 +237,15 @@ async def check_results(page: Page, axe_source: str) -> list[dict]:
     assert await page.evaluate("spoken") == ["I cannot find the button.", "Now I hear it."], await page.evaluate("spoken")
 
     # Before/after view: one slider for the keyboard, and no second control without a function
-    pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
-    sockets[-1].send(json.dumps({"type": "cdp_frame", "data": pixel, "width": 1280, "height": 800}))
-    sockets[-1].send(json.dumps({"type": "run_complete", "summary": {}, "before_wipe_b64": pixel, "after_wipe_b64": pixel}))
-    await page.get_by_role("button", name="Compare Before / After").click()
+    summary = {"before_status": "blocked", "after_status": "completed", "before_steps": 4, "after_steps": 6, "before_issues_count": 7, "after_issues_count": 0}
+    sockets[-1].send(json.dumps({"type": "run_complete", "summary": summary, "before_wipe_b64": pixel, "after_wipe_b64": pixel}))
+    # The color lens opens the comparison itself, and the result is on the page and in words
+    await stage.get_by_role("heading", name="Blocked → Completed").wait_for(timeout=2000)
+    await page.locator("[aria-live]", has_text="Before the repair: blocked after 4 steps. After the repair: completed after 6 steps.").wait_for(state="attached", timeout=2000)
     await page.get_by_role("slider", name="Compare Before and After").wait_for(timeout=2000)
     assert await page.locator(".stage-frame-box button").count() == 0, "A drag handle is a Tab stop without a function"
-    violations = await run_axe(page)
+    violations = blocked + await run_axe(page)
+    await stage.get_by_role("button", name="Close the result").click()
     await page.get_by_role("button", name="Back to Live").click()
 
     await open_button.click()

@@ -24,13 +24,13 @@ export function SiteFooter({ onNavigate }: SiteFooterProps) {
         </div>
 
         <nav className="footer-links" aria-label="Footer">
-          <a href="/studio" onClick={(e) => go(e, "/studio")}>Live Studio</a>
+          <a href="/" onClick={(e) => go(e, "/")}>Home</a>
+          <a href="/studio" onClick={(e) => go(e, "/studio")}>Studio</a>
+          <a href="/how-it-works" onClick={(e) => go(e, "/how-it-works")}>How it works</a>
+          <a href="/impact" onClick={(e) => go(e, "/impact")}>Impact</a>
+          <a href="/extension" onClick={(e) => go(e, "/extension")}>Extension</a>
           <a href="/cabinet" onClick={(e) => go(e, "/cabinet")}>Cabinet</a>
-          <a href="/" onClick={(e) => go(e, "/")}>Showcase</a>
-          <a href="/impact" onClick={(e) => go(e, "/impact")}>Why It Matters</a>
-          <a href="/how-it-works" onClick={(e) => go(e, "/how-it-works")}>How It Works</a>
-          <a href="/extension" onClick={(e) => go(e, "/extension")}>Chrome Extension</a>
-          <a href="/brand" onClick={(e) => go(e, "/brand")}>Brand Kit</a>
+          <a href="/brand" onClick={(e) => go(e, "/brand")}>Brand</a>
           <a href="https://github.com/wayfinder-a11y/wayfinder" target="_blank" rel="noreferrer">Source code</a>
         </nav>
       </div>

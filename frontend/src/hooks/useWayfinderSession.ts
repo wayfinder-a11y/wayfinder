@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  PassResult,
   A2UIComponent,
   AuthConfig,
   CaptionState,
@@ -14,6 +15,7 @@ import type {
   StudioMode,
 } from "../types";
 import type { VoiceResult } from "../components/VoiceDock";
+import { hasDeviceVoice } from "../utils/deviceVoice";
 
 function makeSessionId(): string {
   return `wf-${Math.random().toString(36).slice(2, 10)}`;
@@ -32,7 +34,6 @@ const BROWSER_VOICE = "browser-voice:";
 export type VoiceMode = "off" | "device" | "gemini";
 
 const VOICE_KEY = "wayfinder-voice";
-const hasDeviceVoice = () => typeof window !== "undefined" && "speechSynthesis" in window;
 
 function savedVoice(): VoiceMode {
   try {
@@ -41,6 +42,12 @@ function savedVoice(): VoiceMode {
     return "device";
   }
 }
+
+const resultInWords = (r: RunSummary) => {
+  const pass = (status: string, steps: number) => `${status} after ${steps} step${steps === 1 ? "" : "s"}`;
+  const found = typeof r.before_issues_count === "number" ? ` Findings: ${r.before_issues_count} before, ${r.after_issues_count ?? 0} after.` : "";
+  return `Audit finished. Before the repair: ${pass(r.before_status, r.before_steps)}. After the repair: ${pass(r.after_status, r.after_steps)}.${found}`;
+};
 
 export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) => void, active = true) {
   const sessionIdRef = useRef<string>(makeSessionId());
@@ -62,6 +69,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
   const [frameSize, setFrameSize] = useState<{ width: number; height: number }>({ width: 1280, height: 800 });
   const [overlay, setOverlay] = useState<OverlayTelemetry | null>(null);
   const [caption, setCaption] = useState<CaptionState | null>(null);
+  const [beforeResult, setBeforeResult] = useState<PassResult | null>(null);
   const [models, setModels] = useState<ModelActivityState>(INITIAL_MODELS);
   const [previewIssuesCount, setPreviewIssuesCount] = useState<number | null>(null);
   const [previewSlipMessage, setPreviewSlipMessage] = useState<string | null>(null);
@@ -325,7 +333,8 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             setProgress({ stage: "experience", substep: "Starting live audit…", percent: 2, elapsed_ms: 0 });
             setStepFrames({});
             setStepOverlays({});
-                  setPatch(null);
+            setBeforeResult(null);
+            setPatch(null);
             setPatchEnabled(false);
             setSummary(null);
             setBeforeWipeSrc(null);
@@ -421,6 +430,9 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
               setInspectorComponents(msg.components);
             }
             break;
+          case "pass_result":
+            if (msg.phase === "before") setBeforeResult({ status: msg.status, steps: Number(msg.steps || 0), reason: String(msg.reason || "") });
+            break;
           case "patch_applied_live":
             setPatch(msg.patch);
             setPatchEnabled(true);
@@ -445,7 +457,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
             if (msg.patch) setPatch(msg.patch);
             if (msg.before_wipe_b64) setBeforeWipeSrc(`data:image/jpeg;base64,${msg.before_wipe_b64}`);
             if (msg.after_wipe_b64) setAfterWipeSrc(`data:image/jpeg;base64,${msg.after_wipe_b64}`);
-            onAnnounce("Verification complete. Review Before and After results.");
+            onAnnounce(resultInWords(msg.summary));
             break;
           case "error":
             setErrorMessage(msg.message || "An error occurred.");
@@ -633,6 +645,7 @@ export function useWayfinderSession(onAnnounce: (msg: string, urgent?: boolean) 
     frameSize,
     overlay,
     caption,
+    beforeResult,
     models,
     previewIssuesCount,
     previewSlipMessage,

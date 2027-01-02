@@ -3,6 +3,7 @@ import { PERSONA_SHORT } from "./personaNames";
 
 interface BezelBarProps {
   studioMode: StudioMode;
+  finished: boolean;
   persona: PersonaId;
   severity: number;
   perspective: "user" | "split" | "dev";
@@ -20,6 +21,7 @@ interface BezelBarProps {
 /** The bar above the page image. It is outside the page, so it covers nothing of the page. */
 export function BezelBar({
   studioMode,
+  finished,
   persona,
   severity,
   perspective,
@@ -36,9 +38,9 @@ export function BezelBar({
   return (
     <div className="bezel-bar">
       <div className="bezel-left">
-        <span className="live-rec-dot" aria-hidden="true" />
+        {!finished && <span className="live-rec-dot" aria-hidden="true" />}
         <span className="mono bezel-status">
-          {scrubLabel !== null ? "TIMELINE FRAME" : mobileSize ? `MOBILE ${mobileSize}` : studioMode === "feel" ? "LIVE PAGE" : "LIVE AUDIT"}
+          {scrubLabel !== null ? "TIMELINE FRAME" : mobileSize ? `MOBILE ${mobileSize}` : studioMode === "feel" ? "LIVE PAGE" : finished ? "RESULT" : "LIVE AUDIT"}
         </span>
         <span className="bezel-sep" aria-hidden="true">·</span>
         <span className="bezel-lens">

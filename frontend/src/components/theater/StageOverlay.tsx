@@ -52,6 +52,7 @@ export function StageOverlay({
   const tunnelCy = pointer ? pointer.y : overlay?.cursor_pos?.y ?? vh / 2;
 
   return (
+    <>
     <svg
       className="stage-svg-overlay"
       viewBox={`0 0 ${vw} ${vh}`}
@@ -256,38 +257,28 @@ export function StageOverlay({
           </g>
         ))}
 
-      {displayOverlay?.surgery_pins?.map((pin) => (
-        <g key={pin.id} className="surgery-pin-pulse">
-          <rect
-            x={pin.rect.x - 5}
-            y={pin.rect.y - 5}
-            width={pin.rect.width + 10}
-            height={pin.rect.height + 10}
-            rx="8"
-            fill={pin.tone === "finding" ? "rgba(239, 68, 68, 0.16)" : "rgba(16, 185, 129, 0.18)"}
-            stroke={pin.tone === "finding" ? "#f87171" : "#34d399"}
-            strokeWidth="3.5"
-          />
-          <rect
-            x={Math.max(8, Math.min(vw - 230, pin.rect.x - 4))}
-            y={Math.max(8, pin.rect.y - 34)}
-            width="224"
-            height="24"
-            rx="6"
-            fill={pin.tone === "finding" ? "#b91c1c" : "#047857"}
-          />
-          <text
-            x={Math.max(16, Math.min(vw - 222, pin.rect.x + 4))}
-            y={Math.max(24, pin.rect.y - 18)}
-            fill="#ffffff"
-            fontSize="12"
-            fontWeight="700"
-            fontFamily="JetBrains Mono, monospace"
-          >
-            {pin.label.slice(0, 29)}
-          </text>
-        </g>
-      ))}
     </svg>
+      {/* HTML and not SVG: the letters keep their size on a small screen */}
+      <div className="stage-pins" aria-hidden="true">
+        {displayOverlay?.surgery_pins?.slice(0, 4).map((pin) => {
+          const top = ((pin.rect.y - 5) / vh) * 100;
+          const right = pin.rect.x > vw * 0.6;
+          return (
+            <div
+              key={pin.id}
+              className={`stage-pin ${pin.tone === "finding" ? "finding" : ""} ${top < 9 ? "label-below" : ""} ${right ? "label-right" : ""}`}
+              style={{
+                left: `${((pin.rect.x - 5) / vw) * 100}%`,
+                top: `${top}%`,
+                width: `${((pin.rect.width + 10) / vw) * 100}%`,
+                height: `${((pin.rect.height + 10) / vh) * 100}%`,
+              }}
+            >
+              <span>{pin.label}</span>
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }

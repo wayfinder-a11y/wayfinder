@@ -26,6 +26,7 @@ import type { RoutePath } from "../components/StudioHeader";
 import type { PersonaId } from "../types";
 
 interface ShowcasePageProps {
+  onWatchStory: () => void;
   onNavigate: (path: RoutePath, query?: string) => void;
 }
 
@@ -398,7 +399,7 @@ const BENCHMARKS = [
   },
 ];
 
-export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
+export function ShowcasePage({ onNavigate, onWatchStory }: ShowcasePageProps) {
   const [activeWcagLens, setActiveWcagLens] = useState<DisabilityItem | null>(null);
   const wcagDialogRef = useRef<HTMLDialogElement | null>(null);
   const wcagTitleId = useId();
@@ -453,28 +454,24 @@ export function ShowcasePage({ onNavigate }: ShowcasePageProps) {
           <div className="promo-hero-inner">
             <div className="promo-hero-copy">
               <span className="status-chip cobalt promo-eyebrow">
-                BUILD THE FUTURE WITH THE GEMINI API
+                LIVE ACCESSIBILITY TESTING WITH GEMINI
               </span>
               <h1 className="promo-h1">
-                See your site as a disabled visitor does. Then watch Gemini repair it.
+                See where your site stops disabled visitors. Then watch Gemini repair it.
               </h1>
               <p className="promo-lead">
-                Use a live web page through <strong>12 disability lenses</strong>. Gemini then tries the same task with
-                the same limits, repairs what blocks it, and does the task again to prove that the repair works. You
-                can send the result to GitHub as a pull request.
+                Gemini gets a task on a live page and the limits of a disability. It shows where it gets stuck, repairs the
+                page, and does the same task again. You can try the page yourself through <strong>12 disability lenses</strong>,
+                and take the change as a pull request.
               </p>
 
               <div className="promo-cta-row">
-                <a href="/studio" className="primary-cta promo-btn-lg" onClick={(e) => go(e, "/studio")}>
+                <button type="button" className="primary-cta promo-btn-lg" onClick={onWatchStory}>
                   <Play size={16} aria-hidden="true" />
-                  <span>Launch Live Studio</span>
-                </a>
-                <a
-                  href="/how-it-works"
-                  className="btn-secondary promo-btn-lg"
-                  onClick={(e) => go(e, "/how-it-works")}
-                >
-                  <span>Explore Architecture</span>
+                  <span>Watch Gemini try it (70 seconds)</span>
+                </button>
+                <a href="/studio" className="btn-secondary promo-btn-lg" onClick={(e) => go(e, "/studio")}>
+                  <span>Open the studio</span>
                   <ArrowRight size={15} aria-hidden="true" />
                 </a>
               </div>

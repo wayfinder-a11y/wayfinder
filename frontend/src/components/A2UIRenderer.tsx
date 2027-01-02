@@ -32,6 +32,7 @@ interface A2UIRendererProps {
   onExportJson?: () => void;
   onCopyMarkdown?: () => Promise<void>;
   onStartAudit: () => void;
+  onWatchStory: () => void;
   onQuickScan?: () => void;
   onAction: (actionName: string, context?: Record<string, unknown>) => void;
   onOpenPRDialog: () => void;
@@ -52,6 +53,7 @@ export function A2UIRenderer({
   onExportJson,
   onCopyMarkdown,
   onStartAudit,
+  onWatchStory,
   onQuickScan,
   onAction,
   onOpenPRDialog,
@@ -61,8 +63,8 @@ export function A2UIRenderer({
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   // The card with the button goes away when the audit starts. Keep the keyboard focus in this panel.
-  const startAudit = () => {
-    onStartAudit();
+  const startAudit = (start: () => void = onStartAudit) => {
+    start();
     headingRef.current?.focus({ preventScroll: true });
   };
   const [mdCopied, setMdCopied] = useState(false);
@@ -100,7 +102,6 @@ export function A2UIRenderer({
               Quick Scan
             </button>
           )}
-          <span className="a2ui-badge">{components.length === 0 ? "TRY IT" : "AUDIT"}</span>
         </div>
       </div>
 
@@ -157,6 +158,14 @@ export function A2UIRenderer({
               </h3>
               <p className="card-body">{selectedPersona.description}</p>
 
+              {!isRunning && <div className="story-start">
+                <button type="button" className="primary-cta" onClick={() => startAudit(onWatchStory)}>
+                  <Play size={15} aria-hidden="true" />
+                  <span>Watch Gemini get blocked, then repair the page</span>
+                </button>
+                <p>Voice Control on Nimbus Cloud. About 70 seconds.</p>
+              </div>}
+
               <div className="challenge-box">
                 <span className="challenge-label">TRY THIS RIGHT NOW</span>
                 <p>{selectedPersona.try_it_prompt}</p>
@@ -179,7 +188,7 @@ export function A2UIRenderer({
                   type="button"
                   className="btn-secondary empathy-run-btn"
                   disabled={isRunning}
-                  onClick={startAudit}
+                  onClick={() => startAudit()}
                 >
                   <Play size={14} aria-hidden="true" />
                   <span>Run Audit with {selectedPersona.short_label}</span>
@@ -243,7 +252,7 @@ export function A2UIRenderer({
                     {Number(p.skippedClickablesCount || 0) > 0 ? ` · ${String(p.skippedClickablesCount)} skipped controls` : ""}
                   </p>
                   <div className="card-actions">
-                    <button type="button" className="btn-emerald" disabled={isRunning} onClick={startAudit}>
+                    <button type="button" className="btn-emerald" disabled={isRunning} onClick={() => startAudit()}>
                       <Play size={13} aria-hidden="true" />
                       <span>AI Audit &amp; Auto-Heal</span>
                     </button>
@@ -272,6 +281,9 @@ export function A2UIRenderer({
                     </span>
                   </div>
 
+                  <h3 className="card-title">
+                    {p.beforeStatus === "blocked" ? "Blocked" : "Completed"} → {healed ? "Completed" : "Blocked"}
+                  </h3>
                   <div className="proof-grid">
                     <div className="proof-metric">
                       <span className="label">Before the repair</span>

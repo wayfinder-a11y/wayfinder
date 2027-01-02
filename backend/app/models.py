@@ -112,6 +112,7 @@ class KeyboardAuditSummary(BaseModel):
     trap_selectors: list[str] = Field(default_factory=list)
     invisible_focus_selectors: list[str] = Field(default_factory=list)
     skipped_clickable_selectors: list[str] = Field(default_factory=list)
+    spoken_stops: list[str] = Field(default_factory=list)  # role and name of the first Tab stops, as the browser gives them to a screen reader
     duration_ms: int = 0
 
 
@@ -262,6 +263,8 @@ class RunSummary(BaseModel):
     remaining_findings: list[str] = Field(default_factory=list)
     repair_attempts: int = 0
     total_duration_s: float = 0.0
+    before_stops: list[str] = Field(default_factory=list)
+    after_stops: list[str] = Field(default_factory=list)
 
 
 class SourceDiffRequest(BaseModel):

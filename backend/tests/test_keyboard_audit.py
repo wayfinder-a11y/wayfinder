@@ -205,3 +205,16 @@ async def test_the_parts_of_a_video_or_a_date_field_are_not_a_trap():
         await browser.close()
     assert not probe.issues, probe.issues
     assert "#end" in probe.keyboard_audit.tab_order_selectors
+
+
+@pytest.mark.asyncio
+async def test_the_audit_lists_the_names_that_a_screen_reader_gets():
+    html = "<body><button>\u00d7</button><button aria-label='Close offer'>\u00d7</button><input placeholder='Email'><div tabindex=0></div><a href='#a'>Help</a></body>"
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        ctx = await browser.new_context()
+        page = await ctx.new_page()
+        await page.set_content(html)
+        audit = await PlaywrightCDPSession(ctx, page).audit_keyboard_navigation(max_tabs=12)
+        await browser.close()
+    assert audit.spoken_stops == ["\u00d7, button", "Close offer, button", "Email, text field", "No name, no role", "Help, link"]

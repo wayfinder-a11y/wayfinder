@@ -57,6 +57,8 @@ logger = logging.getLogger(__name__)
 # The slowest measured run, with a second repair, took about 160 s
 RUN_LIMIT_S = 420.0
 FINDING_SHOW_S = 3.0
+MARKS_SHOW_S = 1.5  # the repaired places, with marks
+REPAIRED_SHOW_S = 2.0  # the repaired page, without marks
 # Two attempts of 12 s to open the page, then the first picture and the scan
 PREVIEW_LIMIT_S = 45.0
 
@@ -113,6 +115,7 @@ class WayfinderSessionController:
         self._idle_timeout_s: float = 240.0
         self._idle_task: asyncio.Task[None] | None = None
         self._max_progress_pct: int = 0
+        self._hold_picture = False  # no picture of the page while it loads again
         self._stop_notes: dict[str, str] = {}  # why a pass stopped before the goal
 
     def _touch_activity(self) -> None:
@@ -632,7 +635,7 @@ class WayfinderSessionController:
                     target_origin=target_origin,
                 )
                 try:
-                    await browser.start_stream(self._sink.send_frame)
+                    await browser.start_stream(self._stream_picture)
                 except BaseException:
                     await browser.close()
                     raise
@@ -728,6 +731,10 @@ class WayfinderSessionController:
 
             if self._cancel_event.is_set():
                 return
+
+            await self._sink.send_json(
+                {"type": "pass_result", "phase": "before", "status": before_status, "steps": before_steps, "reason": self._stop_notes.get("before", "")}
+            )
 
             # --- PHASE 2: LIVE SURGERY AUTO-HEAL ---
             after_status: str = "skipped"
@@ -854,8 +861,10 @@ class WayfinderSessionController:
                 )
                 await self._push_inspector()
 
-                # Brief pause so viewer watches the Live Surgery morph the stuck page
-                await asyncio.sleep(1.0)
+                # Time to see what changed: first with the marks, then the repaired page alone
+                await asyncio.sleep(MARKS_SHOW_S)
+                await self._sink.send_json({"type": "overlay", "overlay": OverlayTelemetry(persona=payload.persona, phase=PhaseId.HEAL).model_dump()})
+                await asyncio.sleep(REPAIRED_SHOW_S)
 
                 if self._cancel_event.is_set():
                     return
@@ -863,8 +872,7 @@ class WayfinderSessionController:
                 # --- PHASE 3: CLOSED-LOOP VERIFICATION ---
                 await self._set_phase(PhaseId.VERIFY, "The page is repaired. The same user now tries the task again…")
                 self._focus_trail = []
-                await browser.navigate(payload.target_url)
-                self._patch_enabled, after_initial_probe = await self._apply_and_probe(browser, patch)
+                self._patch_enabled, after_initial_probe = await self._open_repaired(browser, payload, patch)
                 if open_findings(after_initial_probe):
                     patch, after_initial_probe = await self._repair_rest(
                         browser, payload, patch, after_initial_probe, started_at=t_start, before_issues=before_total
@@ -956,8 +964,7 @@ class WayfinderSessionController:
 
                         await self._set_phase(PhaseId.VERIFY, "The same user tries the task again with the second repair…")
                         self._focus_trail = []
-                        await browser.navigate(payload.target_url)
-                        self._patch_enabled, after_initial_probe = await self._apply_and_probe(browser, patch)
+                        self._patch_enabled, after_initial_probe = await self._open_repaired(browser, payload, patch)
                         after_status, r2_steps, _, r2_conf = await self._execute_agent_pass(
                             browser=browser,
                             payload=payload,
@@ -1045,6 +1052,8 @@ class WayfinderSessionController:
         return RunSummary(
             before_note=self._stop_notes.get("before", ""),
             after_note=self._stop_notes.get("after", ""),
+            before_stops=[self._safe_redact(s) for s in before.keyboard_audit.spoken_stops] if before.keyboard_audit else [],
+            after_stops=[self._safe_redact(s) for s in after.keyboard_audit.spoken_stops] if after.keyboard_audit else [],
             barriers_fixed=len(fixed),
             wcag_criteria_fixed=sorted({b.wcag_criterion for b in fixed}),
             before_issues_count=len(before.issues),
@@ -1137,8 +1146,7 @@ class WayfinderSessionController:
                 on_activity=self._emit_activity,
             )
             both = patch.followed_by(rest)
-            await browser.navigate(payload.target_url)
-            ok, new_probe = await self._apply_and_probe(browser, both)
+            ok, new_probe = await self._open_repaired(browser, payload, both)
             if ok and len(open_findings(new_probe)) < len(left):
                 both.self_check_passed, both.self_check_notes = True, patch.self_check_notes
                 self._patch, self._patch_enabled = both, True
@@ -1155,15 +1163,34 @@ class WayfinderSessionController:
                 await self._push_inspector()
                 patch, probe = both, new_probe
             else:
-                await browser.navigate(payload.target_url)
-                self._patch_enabled, probe = await self._apply_and_probe(browser, patch)
+                self._patch_enabled, probe = await self._open_repaired(browser, payload, patch)
         except Exception as exc:
             # The first repair is good enough to continue
             logger.warning("The repair of the open findings failed: %s", type(exc).__name__)
-            await browser.navigate(payload.target_url)
-            self._patch_enabled, probe = await self._apply_and_probe(browser, patch)
+            self._patch_enabled, probe = await self._open_repaired(browser, payload, patch)
         await self._set_phase(PhaseId.VERIFY, "The page is repaired. The same user now tries the task again…")
         return patch, probe
+
+    async def _stream_picture(self, jpeg_b64: str, width: int, height: int) -> None:
+        if not self._hold_picture:
+            await self._sink.send_frame(jpeg_b64, width, height)
+
+    async def _open_repaired(self, browser: BrowserSession, payload: StartRunPayload, patch: PatchProposal) -> tuple[bool, DOMProbeFacts]:
+        """Load the page again and repair it. The visitor sees the repaired page all the time, and never the broken one."""
+        self._hold_picture = True
+        try:
+            overlay = OverlayTelemetry(persona=payload.persona, phase=PhaseId.VERIFY)
+            await self._sink.send_json({"type": "overlay", "overlay": overlay.model_dump()})
+            await browser.navigate(payload.target_url)
+            return await self._apply_and_probe(browser, patch)
+        finally:
+            self._hold_picture = False
+            try:
+                picture = base64.b64encode(await browser.capture_jpeg(quality=68)).decode("ascii")
+                width, height = getattr(browser, "viewport_width", settings.viewport_width), getattr(browser, "viewport_height", settings.viewport_height)
+                await self._sink.send_frame(picture, width, height)
+            except Exception:
+                pass  # the stream sends the next picture
 
     async def _apply_and_probe(self, browser: BrowserSession, patch: PatchProposal) -> tuple[bool, DOMProbeFacts]:
         """Apply the patch to the fresh page and measure it. Repair what the patch missed and the probe can solve."""

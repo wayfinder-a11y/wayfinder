@@ -31,6 +31,8 @@ PAGE_SCRIPT_LIMIT_S = 8.0
 VOICE_LIMIT_S = 12.0
 # At most 25 pictures in one second, for a page with an animation
 FRAME_GAP_S = 0.04
+SPOKEN_STOPS = 10
+ROLE_WORDS = {"textbox": "text field", "combobox": "list", "generic": "no role", "searchbox": "search field", "Iframe": "frame", "menuitem": "menu item"}
 
 DEVICE_PROFILES: dict[str, dict[str, Any]] = {
     "desktop": {
@@ -535,6 +537,7 @@ class PlaywrightCDPSession:
         trap_detected = False
         trap_selectors: list[str] = []
         consecutive_same = 0
+        spoken: list[str] = []
 
         for _ in range(max_tabs):
             await self._input(self._page.keyboard.press("Tab"))
@@ -568,6 +571,8 @@ class PlaywrightCDPSession:
                 consecutive_same += 1
             else:
                 consecutive_same = 0
+            if sel not in visited and not info.get("isBody") and len(spoken) < SPOKEN_STOPS:
+                spoken.append(await self._spoken_focus())
             visited.append(sel)
 
             visible_focus = bool(info.get("visibleFocus"))
@@ -636,8 +641,23 @@ class PlaywrightCDPSession:
             trap_selectors=trap_selectors,
             invisible_focus_selectors=invisible_focus[:12],
             skipped_clickable_selectors=skipped_clickables,
+            spoken_stops=[s for s in spoken if s],
             duration_ms=int((time.perf_counter() - t0) * 1000),
         )
+
+    async def _spoken_focus(self) -> str:
+        """The role and the name of the focused element, from the accessibility tree of Chromium."""
+        try:
+            cdp = await self._connect_cdp()
+            found = await cdp.send("Runtime.evaluate", {"expression": "document.activeElement"})
+            tree = await cdp.send("Accessibility.getPartialAXTree", {"objectId": found["result"]["objectId"], "fetchRelatives": False})
+            node = tree["nodes"][0]
+            role = str(node.get("role", {}).get("value", "")) or "element"
+            name = " ".join(str(node.get("name", {}).get("value", "")).split())
+        except Exception:
+            return ""  # the list is an extra, the audit is complete without it
+        role = ROLE_WORDS.get(role, re.sub(r"(?<=[a-z])(?=[A-Z])", " ", role).lower())
+        return f"{name[:70] or 'No name'}, {role}"
 
     def _denorm_x(self, x: float) -> int:
         val = int(round((float(x) / 1000.0) * self.viewport_width))
