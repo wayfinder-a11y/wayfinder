@@ -220,6 +220,13 @@
     );
   }
 
+  // True when the page shows the element, also below the first screen. Content that a scroll effect still hides does not count.
+  function isShown(el) {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0 || r.right + window.scrollX <= 0 || r.bottom + window.scrollY <= 0) return false;
+    return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  }
+
   // True when nobody can use the element: it is in an inert part. While a dialog is open, the page behind it still counts.
   function isInert(el) {
     return el.closest("[inert]") !== null && !document.querySelector('dialog[open], [aria-modal="true"]');
@@ -381,7 +388,10 @@
   // Links in a sentence that only a small color difference marks. Links in a menu or a list of links have no text around them.
   function linksMarkedByColorOnly() {
     return Array.from(document.querySelectorAll("p a[href], li a[href], td a[href], dd a[href]")).slice(0, 300).filter((a) => {
-      const block = a.closest("p, li, td, dd");
+      // The line of text that holds the link. A title link in a card has a line of its own.
+      let block = a;
+      while (block.parentElement && /^(inline|contents)$/.test(getComputedStyle(block).display)) block = block.parentElement;
+      if (block === a) return false;
       const linkText = Array.from(block.querySelectorAll("a, ul, ol, button")).map((el) => el.textContent).join("");
       const letters = (text) => (text || "").replace(/[^\p{L}]/gu, "").length;
       if (!letters(a.innerText) || letters(block.textContent) - letters(linkText) < 8) return false;
@@ -551,7 +561,7 @@
     const candidates = Array.from(document.querySelectorAll("body *"))
       .slice(0, 4000)
       .filter((el) => el.matches(CONTROLS) || looksClickable(el))
-      .slice(0, 220);
+      .slice(0, 1000);
 
     const targets = candidates.filter((el) => {
       const st = getComputedStyle(el);
@@ -561,9 +571,8 @@
 
     for (const el of candidates) {
       const st = getComputedStyle(el);
-      if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) continue;
       const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0 || isInert(el)) continue;
+      if (!isShown(el) || isInert(el)) continue;
 
       if (!el.id && !el.getAttribute("data-wf-ext-id")) {
         el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
@@ -604,16 +613,14 @@
     // Low text contrast on every visible element that owns text (WCAG 1.4.3)
     const textOwners = new Set();
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(), i = 0; n && i < 4000 && textOwners.size < 600; n = walker.nextNode(), i++) {
+    for (let n = walker.nextNode(), i = 0; n && i < 12000 && textOwners.size < 3000; n = walker.nextNode(), i++) {
       if (n.data.trim()) textOwners.add(n.parentElement);
     }
     let contrastCount = 0;
     for (const el of textOwners) {
       if (contrastCount >= 8) break;
       if (/^(script|style|noscript|template|option)$/i.test(el.tagName)) continue;
-      const st = getComputedStyle(el);
-      const r = el.getBoundingClientRect();
-      if (st.visibility === "hidden" || parseFloat(st.opacity) === 0 || r.width === 0 || r.height === 0) continue;
+      if (!isShown(el)) continue;
       const fail = contrastFailure(el);
       if (!fail) continue;
       if (!el.id && !el.getAttribute("data-wf-ext-id")) el.setAttribute("data-wf-ext-id", `wfe-${counter++}`);
@@ -658,7 +665,7 @@
       issues.push({ selector: `#${CSS.escape(id)}`, kind: "duplicate_ids", detail: `${count} elements have id="${id}", and a label or an ARIA attribute uses it (WCAG 4.1.2)` });
     }
 
-    for (const img of Array.from(document.querySelectorAll("img")).slice(0, 120)) {
+    for (const img of Array.from(document.querySelectorAll("img")).slice(0, 600)) {
       const r = img.getBoundingClientRect();
       if (r.width <= 2 || r.height <= 2) continue;
       if (img.getAttribute("role") === "presentation" || img.getAttribute("aria-hidden") === "true") continue;
@@ -689,7 +696,7 @@
       issues.push({ selector: selectorFor(el), kind: "flash_hazard", detail: `${rate} flashes in one second; the limit is 3 (WCAG 2.3.1)` });
     }
 
-    for (const el of Array.from(document.querySelectorAll("body *")).slice(0, 300)) {
+    for (const el of Array.from(document.querySelectorAll("body *")).slice(0, 4000)) {
       const st = getComputedStyle(el);
       if (!flashing.has(el) && st.animationName && st.animationName !== "none" && st.animationIterationCount === "infinite") {
         const r = el.getBoundingClientRect();

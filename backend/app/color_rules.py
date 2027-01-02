@@ -116,7 +116,10 @@ COLOR_RULES_JS = r"""
   // Links in a sentence that only a small color difference marks. Links in a menu or a list of links have no text around them.
   function linksMarkedByColorOnly() {
     return Array.from(document.querySelectorAll("p a[href], li a[href], td a[href], dd a[href]")).slice(0, 300).filter((a) => {
-      const block = a.closest("p, li, td, dd");
+      // The line of text that holds the link. A title link in a card has a line of its own.
+      let block = a;
+      while (block.parentElement && /^(inline|contents)$/.test(getComputedStyle(block).display)) block = block.parentElement;
+      if (block === a) return false;
       const linkText = Array.from(block.querySelectorAll("a, ul, ol, button")).map((el) => el.textContent).join("");
       const letters = (text) => (text || "").replace(/[^\p{L}]/gu, "").length;
       if (!letters(a.innerText) || letters(block.textContent) - letters(linkText) < 8) return false;

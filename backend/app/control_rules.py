@@ -48,6 +48,13 @@ CONTROL_RULES_JS = r"""
     );
   }
 
+  // True when the page shows the element, also below the first screen. Content that a scroll effect still hides does not count.
+  function isShown(el) {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0 || r.right + window.scrollX <= 0 || r.bottom + window.scrollY <= 0) return false;
+    return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  }
+
   // True when nobody can use the element: it is in an inert part. While a dialog is open, the page behind it still counts.
   function isInert(el) {
     return el.closest("[inert]") !== null && !document.querySelector('dialog[open], [aria-modal="true"]');

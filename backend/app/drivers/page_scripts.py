@@ -115,14 +115,6 @@ DOM_PROBE_SCRIPT = r"""
     return "";
   }
 
-  function isVisible(el) {
-    if (!el || el.nodeType !== 1) return false;
-    const st = getComputedStyle(el);
-    if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) return false;
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < vh && r.left < vw;
-  }
-
   function accessibleName(el) {
     if (!el) return "";
     const aria = el.getAttribute("aria-label");
@@ -161,8 +153,8 @@ DOM_PROBE_SCRIPT = r"""
   const all = Array.from(document.querySelectorAll("body *"))
     .slice(0, 4000)
     .filter((el) => el.matches(CONTROLS) || looksClickable(el))
-    .slice(0, 320);
-  const targets = all.filter((el) => isVisible(el) && (NATIVE_CONTROL.test(el.tagName) || el.hasAttribute("onclick") || getComputedStyle(el).cursor === "pointer"));
+    .slice(0, 1000);
+  const targets = all.filter((el) => isShown(el) && (NATIVE_CONTROL.test(el.tagName) || el.hasAttribute("onclick") || getComputedStyle(el).cursor === "pointer"));
   const found = [];
   const seenIssueKeys = new Set();
   const MAX_ISSUES = 45;
@@ -186,6 +178,7 @@ DOM_PROBE_SCRIPT = r"""
       detail,
       rect: toRect(r),
       text: (target.innerText || target.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 60),
+      onScreen: r.top < vh && r.bottom > 0 && r.left < vw && r.right > 0,
       look: `${kind}|${target.tagName}|${target.getAttribute("class") || target.id}`,
       ...extra,
     });
@@ -200,7 +193,7 @@ DOM_PROBE_SCRIPT = r"""
     }
     const kindCounts = Object.create(null);
     const kept = new Set();
-    for (const issue of [...found].sort((a, b) => a.nth - b.nth)) {
+    for (const issue of [...found].sort((a, b) => a.nth - b.nth || b.onScreen - a.onScreen)) {
       if (kept.size >= MAX_ISSUES) break;
       if ((kindCounts[issue.kind] || 0) >= MAX_PER_KIND) continue;
       kindCounts[issue.kind] = (kindCounts[issue.kind] || 0) + 1;
@@ -208,7 +201,7 @@ DOM_PROBE_SCRIPT = r"""
     }
     return found
       .filter((issue) => kept.has(issue))
-      .map(({ look, nth, ...issue }) => {
+      .map(({ look, nth, onScreen, ...issue }) => {
         const total = lookCounts.get(look);
         return nth === 1 && total > 1 ? { ...issue, detail: `${issue.detail} The page has ${total} elements like this.` } : issue;
       });
@@ -218,7 +211,7 @@ DOM_PROBE_SCRIPT = r"""
     if (!el.getAttribute("data-wf-id")) {
       el.setAttribute("data-wf-id", `wf-${counter++}`);
     }
-    if (!isVisible(el) || isInert(el)) continue;
+    if (!isShown(el) || isInert(el)) continue;
 
     const tag = el.tagName.toLowerCase();
     const st = getComputedStyle(el);
@@ -279,11 +272,11 @@ DOM_PROBE_SCRIPT = r"""
   // 5. Low text contrast on every visible element that owns text (WCAG 1.4.3)
   const textOwners = new Set();
   const textWalker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
-  for (let n = textWalker.nextNode(), i = 0; n && i < 4000 && textOwners.size < 600; n = textWalker.nextNode(), i++) {
+  for (let n = textWalker.nextNode(), i = 0; n && i < 12000 && textOwners.size < 3000; n = textWalker.nextNode(), i++) {
     if (n.data.trim()) textOwners.add(n.parentElement);
   }
   for (const el of textOwners) {
-    if (/^(script|style|noscript|template|option)$/i.test(el.tagName) || !isVisible(el)) continue;
+    if (/^(script|style|noscript|template|option)$/i.test(el.tagName) || !isShown(el)) continue;
     const fail = contrastFailure(el);
     if (fail) {
       addIssue(el, "low_contrast", `Text in ${selectorFor(el)} has contrast ${fail.ratio.toFixed(2)}:1 (needs ${fail.required}:1, WCAG 1.4.3).`, { readable_color: fail.readable });
@@ -291,8 +284,8 @@ DOM_PROBE_SCRIPT = r"""
   }
 
   // 7. Missing image alt text (WCAG 1.1.1)
-  for (const img of Array.from(document.querySelectorAll("img")).slice(0, 120)) {
-    if (!isVisible(img)) continue;
+  for (const img of Array.from(document.querySelectorAll("img")).slice(0, 600)) {
+    if (!isShown(img)) continue;
     const r = img.getBoundingClientRect();
     if (r.width < 24 || r.height < 24) continue;
     if (img.getAttribute("role") === "presentation" || img.getAttribute("aria-hidden") === "true") continue;
@@ -323,7 +316,7 @@ DOM_PROBE_SCRIPT = r"""
     const tagLvl = parseInt(el.tagName[1], 10);
     return isNaN(tagLvl) ? null : tagLvl;
   };
-  const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6, [role='heading'][aria-level]")).filter((h) => isVisible(h) && headingLevel(h) !== null);
+  const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6, [role='heading'][aria-level]")).filter((h) => isShown(h) && headingLevel(h) !== null);
   if (headings.length > 0) {
     const hasH1 = headings.some((h) => headingLevel(h) === 1);
     if (!hasH1) {
@@ -355,7 +348,7 @@ DOM_PROBE_SCRIPT = r"""
       }
     }
   }
-  for (const lbl of Array.from(document.querySelectorAll("label[for]")).slice(0, 120)) {
+  for (const lbl of Array.from(document.querySelectorAll("label[for]")).slice(0, 600)) {
     const targetId = (lbl.getAttribute("for") || "").trim();
     if (targetId && !document.getElementById(targetId)) {
       addIssue(lbl, "broken_aria_ref", `<label for="${targetId}"> points to a nonexistent element ID (WCAG 4.1.2 / 3.3.2).`);
@@ -364,7 +357,7 @@ DOM_PROBE_SCRIPT = r"""
 
   // 13. Color-only indicator (prose links without underline/border & <3:1 vs parent text, or bare status dots) (WCAG 1.4.1)
   for (const a of linksMarkedByColorOnly()) {
-    if (isVisible(a)) {
+    if (isShown(a)) {
       addIssue(a, "color_only_indicator", `Inline link "${(a.innerText || "").trim().slice(0, 32)}" relies on color alone (<3:1 contrast vs surrounding text, no underline) (WCAG 1.4.1).`);
     }
   }
@@ -390,7 +383,7 @@ DOM_PROBE_SCRIPT = r"""
 
   // 14. Uncaptioned or unmuted autoplay media (WCAG 1.2.2 / 1.4.2)
   for (const vid of Array.from(document.querySelectorAll("video")).slice(0, 20)) {
-    if (!isVisible(vid)) continue;
+    if (!isShown(vid)) continue;
     if (!hasCaptions(vid)) {
       addIssue(vid, "uncaptioned_media", `<video> (${selectorFor(vid)}) has no real captions. A person must write or check them (WCAG 1.2.2).`);
     }
@@ -410,12 +403,12 @@ DOM_PROBE_SCRIPT = r"""
 /*FLASH_PROBE*/
   // 15. Uncontrolled motion (<marquee>/<blink> or infinite CSS animations) (WCAG 2.3.1 / 2.3.3)
   for (const m of Array.from(document.querySelectorAll("marquee, blink")).slice(0, 10)) {
-    if (isVisible(m)) {
+    if (isShown(m)) {
       addIssue(m, "uncontrolled_motion", `Deprecated <${m.tagName.toLowerCase()}> creates unstoppable moving content (WCAG 2.2.2 / 2.3.1).`);
     }
   }
-  for (const el of Array.from(document.querySelectorAll("body *")).slice(0, 280)) {
-    if (!isVisible(el) || isLoadingSign(el)) continue;
+  for (const el of Array.from(document.querySelectorAll("body *")).slice(0, 4000)) {
+    if (!isShown(el) || isLoadingSign(el)) continue;
     const st = getComputedStyle(el);
     if (
       st.animationName &&
@@ -451,7 +444,7 @@ DOM_PROBE_SCRIPT = r"""
 
   // 18. Visible <iframe> missing descriptive title (WCAG 4.1.2)
   for (const frame of Array.from(document.querySelectorAll("iframe")).slice(0, 20)) {
-    if (!isVisible(frame)) continue;
+    if (!isShown(frame)) continue;
     const fr = frame.getBoundingClientRect();
     if (fr.width <= 4 || fr.height <= 4) continue;
     if (frame.getAttribute("aria-hidden") === "true" || frame.getAttribute("tabindex") === "-1") continue;
@@ -514,8 +507,8 @@ DOM_PROBE_SCRIPT = r"""
 
   // 21–24. Mobile touch & readability usability checks (run on mobile viewports even when wide body zooms layout viewport)
   if (isMobileLike) {
-    for (const el of Array.from(document.querySelectorAll("a, button, input, select, textarea, [role='button'], [onclick]")).slice(0, 160)) {
-      if (!isVisible(el)) continue;
+    for (const el of Array.from(document.querySelectorAll("a, button, input, select, textarea, [role='button'], [onclick]")).slice(0, 1000)) {
+      if (!isShown(el)) continue;
       const tag = el.tagName.toLowerCase();
       const st = getComputedStyle(el);
       const r = el.getBoundingClientRect();
@@ -550,8 +543,8 @@ DOM_PROBE_SCRIPT = r"""
         }
       }
     }
-    for (const txtEl of Array.from(document.querySelectorAll("p, li, label, span, a, button, small")).slice(0, 180)) {
-      if (!isVisible(txtEl)) continue;
+    for (const txtEl of Array.from(document.querySelectorAll("p, li, label, span, a, button, small")).slice(0, 1500)) {
+      if (!isShown(txtEl)) continue;
       const t = (txtEl.innerText || "").trim();
       if (!t || t.length < 3) continue;
       const fs = parseFloat(getComputedStyle(txtEl).fontSize || "14");
@@ -613,6 +606,13 @@ DOM_PROBE_SCRIPT = r"""
   if (compactHtml.length > 7200) {
     compactHtml = compactHtml.slice(0, 7200) + "\n<!-- truncated -->";
   }
+  const issues = selectIssues().map((issue) => {
+    // Gemini must see the code of an element that is not in the short copy of the page
+    const el = document.querySelector(`[data-wf-id="${issue.wf_id}"]`);
+    const code = el && !/^(html|body)$/.test(issue.tag) ? el.outerHTML.replace(/ data-wf-id="[^"]*"/g, "").replace(/\s+/g, " ") : "";
+    const start = code.slice(0, code.indexOf(">") + 1).slice(0, 200);
+    return start && !compactHtml.replace(/\s+/g, " ").includes(start) ? { ...issue, html: start } : issue;
+  });
 
   return {
     url: location.href,
@@ -626,7 +626,7 @@ DOM_PROBE_SCRIPT = r"""
     focus_outline_visible: focusOutlineVisible,
     compact_html: compactHtml,
     visible_text_excerpt: bodyText.slice(0, 1600),
-    issues: selectIssues(),
+    issues,
     is_bot_challenge: isBot,
     bot_challenge_reason: botReason,
   };

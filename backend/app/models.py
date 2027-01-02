@@ -99,6 +99,7 @@ class DOMProbeIssue(BaseModel):
     detail: str
     rect: Rect | None = None
     text: str = ""
+    html: str = ""  # the start tag, only when the element is not in compact_html
     flash_rate: float = 0  # flash_hazard only: flashes in one second
     heading_level: int = 0  # heading_hierarchy only: the level that closes the gap
     readable_color: str = ""  # low_contrast only: the nearest text color that passes WCAG 1.4.3

@@ -223,6 +223,8 @@ LINK = "a{color:#1a4f9c;text-decoration:none}"  # 2.1:1 beside #222 text
     [
         (LINK, '<p>Read the rules before you <a href="#1">send the form</a> to us.</p>', "color_only_indicator", 1),
         (LINK, '<ul><li><a href="#1">News</a></li><li><a href="#2">Tickets</a></li></ul>', "color_only_indicator", 0),
+        (LINK, '<ul><li><h2><a href="#1">A title of a card</a></h2><p>Some words about this card.</p></li></ul>', "color_only_indicator", 0),
+        (LINK, '<ul><li><em>Some words before <a href="#1">the link</a></em></li></ul>', "color_only_indicator", 1),
         (LINK + "a{font-weight:700}", '<p>Read the rules before you <a href="#1">send the form</a> to us.</p>', "color_only_indicator", 0),
         ("select,textarea{width:90px;height:40px}", "<select><option>12 am</option></select> <textarea></textarea>", "unlabeled_control", 2),
         ("select{width:90px;height:40px}", '<label>Hour <select><option>12 am</option></select></label><select title="Day"><option>1</option></select>', "unlabeled_control", 0),
@@ -255,6 +257,24 @@ async def test_contrast_is_measured_after_a_theme_change():
         await session.close()
         await driver.stop()
     assert [i.kind for i in facts.issues if i.kind == "low_contrast"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scroll", [0, 2000])
+async def test_the_whole_page_is_checked(scroll):
+    """The app once checked only the first screen, so a long page looked better than it was."""
+    html = f"""<!doctype html><html lang="en"><head><title>t</title><style>input{{display:block;height:30px}} .later,.far p{{color:#bbb}} .later{{opacity:0}} .far{{position:absolute;left:-9999px}}</style></head><body><main><h1>t</h1>
+<input id="top"><div style="height:1900px">{"<p>Words that fill the short copy of the page.</p>" * 200}</div><div style="height:4000px"></div><input id="deep" class="deep-field">
+<section class="later"><p>A scroll effect shows this text later.</p></section><div class="far"><p>Text outside the page.</p></div></main></body></html>"""
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = await browser.new_page(viewport={"width": 1280, "height": 800})
+        await page.set_content(html)
+        await page.evaluate("(y) => window.scrollTo(0, y)", scroll)
+        issues = (await page.evaluate(DOM_PROBE_SCRIPT))["issues"]
+        await browser.close()
+    assert [(i["kind"], i["selector"]) for i in issues] == [("unlabeled_control", "#top"), ("unlabeled_control", "#deep")]
+    assert [i.get("html", "") for i in issues] == ["", '<input id="deep" class="deep-field">']
 
 
 def test_extension_uses_the_same_rules():
