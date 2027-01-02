@@ -15,6 +15,15 @@ Each number has a date and a script. The numbers belong to the version of that d
   | `/demo/media-hub` | Deaf, motion, epilepsy, 200% zoom | 9 of 12 | 12 of 12 | 12 → 1 (real captions need a person) |
 
   The list of problems holds at most 8 items of one type, so a page can have more. The repair prompt does not name parts of the demo pages. A separate test page that the prompt does not know went from 20 to 0 problems in 3 of 3 runs.
+- **A separate checker, and new prompts** (2027-01-02, one live run each). After the 39 runs, the prompts changed: the simulated user now writes plain sentences, without feelings. The results stayed as before. `axe-core` counted the elements with a WCAG A or AA error in the same runs:
+
+  | Demo page, lens | Task before → after | Our findings | `axe-core` |
+  |---|---|---|---|
+  | `/demo/checkout`, screen reader | blocked → completed | 11 → 0 | 3 → 0 |
+  | `/demo/checkout`, low vision | completed → completed | 11 → 0 | 3 → 0 |
+  | `/demo/civic-portal`, motor tremor | blocked → completed | 16 → 0 | 31 → 0 |
+  | `/demo/saas-billing`, voice control | blocked → completed | 7 → 0 | 1 → 0 |
+
 - **The repair alone** (`scripts/eval_repair.py`, 2027-01-02, 10 repairs on 5 pages): 10 of 10 tasks work with the keyboard alone, 0 findings are open, 0 keyboard traps stay, and `axe-core` finds no new problem. One repair took 10 s and cost $0.034. With `gemini-4-neon` as the only model it took 21 s and cost $0.074. The script stops with an error when a model does not pass these limits.
 - **The changed source file, measured separately** (2027-01-01, one run for each demo page): `git apply` accepted 4 of 4 diffs, and the findings of the four files went from 45 to 1. The open one is the missing captions.
 - **Our own pages** (`scripts/verify_e2e_a11y.py`): 7 pages in 2 themes and 4 screen sizes, and the main actions of the studio. `axe-core` finds 0 violations of WCAG 2.0, 2.1 and 2.2 A/AA and of its best-practice rules. No page scrolls sideways.

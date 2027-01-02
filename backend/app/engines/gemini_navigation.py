@@ -143,7 +143,7 @@ class NavigationEngine(GeminiClient):
                 '{"action": "Tab|Enter|Space|type_text|complete|blocked", '
                 '"text": "text to type when action is type_text else empty string", '
                 '"presses": number of Tab presses in a row, 1 to 6 (1 for every other action), '
-                '"monologue": "1 short vivid first-person sentence (max 22 words) describing scanning forward and what blocks you", '
+                '"monologue": "1 short plain first-person sentence (max 22 words): where the focus is, what you try, and what stops you. No feelings.", '
                 '"summary": "3-6 word action label"}. '
                 "Rules: "
                 "1) If the goal confirmation clearly appears in the accessibility tree, return action='complete'. "
@@ -173,7 +173,7 @@ class NavigationEngine(GeminiClient):
                 '{"action": "Tab|Shift+Tab|Enter|Space|Escape|ArrowDown|ArrowUp|type_text|complete|blocked", '
                 '"text": "text to type when action is type_text else empty string", '
                 '"presses": number of Tab presses in a row, 1 to 6 (1 for every other action), '
-                '"monologue": "1 short vivid first-person sentence (max 22 words) describing what you hear and try", '
+                '"monologue": "1 short plain first-person sentence (max 22 words): what you hear, and what you try. No feelings.", '
                 '"summary": "3-6 word action label"}. '
                 "Rules: "
                 "1) If the goal confirmation clearly appears in the accessibility tree, return action='complete'. "
@@ -314,7 +314,7 @@ class NavigationEngine(GeminiClient):
             "Respond strictly as JSON. Put one spoken command in `say`. The commands are: "
             '"click <visible words>", "type <text>" (after you click a text field), "scroll down", "scroll up", '
             '"press escape", "press enter". '
-            "`monologue`: one short first-person sentence (max 22 words) about what you see, say, and notice. `summary`: 3-6 words. "
+            "`monologue`: one short plain first-person sentence (max 22 words) about what you see, say, and notice. No feelings. `summary`: 3-6 words. "
             "Rules: 1) Set status to 'completed' only when the page visibly confirms the goal. "
             "2) When a command does nothing, try ONE other wording of visible words. When that also fails, and the goal needs "
             "that control, set status to 'blocked' and say which visible words did not work. "
@@ -459,10 +459,10 @@ class NavigationEngine(GeminiClient):
         sys_instruction = (
             f"You are simulating a real user with {spec.label} trying to complete a task in a web browser. "
             f"{extra_hint} "
-            "On every step, invoke a single browser action using the computer_use tool with a brief vivid first-person "
-            "sentence in `intent` (max 22 words) describing what you see or struggle with. "
+            "On every step, invoke a single browser action using the computer_use tool with one plain first-person "
+            "sentence in `intent` (max 22 words): what you try, and what happened. Do not write about pain, fear, relief, or your body. "
             "Attempt to interact with the UI first (do NOT give up on step 1 before trying a real action!). "
-            "If the goal is visibly confirmed on screen (e.g. a confirmation banner appears), do NOT call a tool — reply starting with 'COMPLETED: ' and a short relief sentence. "
+            "If the goal is visibly confirmed on screen (e.g. a confirmation banner appears), do NOT call a tool — reply starting with 'COMPLETED: ' and one short sentence that says what the page confirms. "
             "Only if you actually tried and were blocked by an accessibility barrier (e.g. indistinguishable red/green color-only UI, tremor slip off tiny target, unreachable hover-only menu, unreadable low-contrast text, or stuck overlay), "
             "do NOT call a tool — reply starting with 'BLOCKED: ' and a short first-person sentence explaining what stopped you."
         )

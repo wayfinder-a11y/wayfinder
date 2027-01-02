@@ -139,6 +139,7 @@ async def run_one(persona: str, url: str, goal: str, severity: float = 0.85, tim
         "before_issues": summary.get("before_issues_count", 0) if summary else 0,
         "after_issues": summary.get("after_issues_count", 0) if summary else 0,
         "resolved_issues": summary.get("resolved_issues_count", 0) if summary else 0,
+        "axe": [summary.get("before_axe_count"), summary.get("after_axe_count")] if summary else None,
         "before_by_kind": summary.get("before_issues_by_kind", {}) if summary else {},
         "after_by_kind": summary.get("after_issues_by_kind", {}) if summary else {},
         "remaining": summary.get("remaining_findings", []) if summary else [],

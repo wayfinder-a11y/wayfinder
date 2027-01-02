@@ -56,7 +56,7 @@ def leave_flashing_page(rate: float) -> AgentAction:
     return AgentAction(
         kind="blocked",
         name="blocked",
-        monologue=f"This page flashes {rate:g} times in one second. I must look away and close it now.",
+        monologue=f"This page flashes {rate:g} times in one second. The limit is 3, so I leave the page.",
         summary="Left the page: dangerous flashes",
     )
 
